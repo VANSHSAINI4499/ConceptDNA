@@ -45,6 +45,19 @@ class Question(Base):
     # by a later phase's classification pass.
     bloom_taxonomy: Mapped[str | None] = mapped_column(String, nullable=True)
     ncert_mapping: Mapped[str | None] = mapped_column(String, nullable=True)
+    # --- Provenance (Phase 2) ---
+    # Nullable because a question may be authored manually rather than
+    # extracted from a PDF.
+    upload_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("uploads.id", ondelete="SET NULL"), nullable=True
+    )
+    source_page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Question number as printed on the paper (1..180) — distinct from any
+    # internal ordering, and a high-confidence anchor per Architecture.md.
+    source_question_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Which model produced this extraction. Recorded because the model tier
+    # will change over time and re-review needs to know what produced it.
+    extraction_model: Mapped[str | None] = mapped_column(String, nullable=True)
     # Type-specific structured data that doesn't fit the common columns above
     # (e.g. match_following's List-I/List-II pairs, assertion/reason parts).
     extra: Mapped[dict | None] = mapped_column("metadata", JSONB, nullable=True)

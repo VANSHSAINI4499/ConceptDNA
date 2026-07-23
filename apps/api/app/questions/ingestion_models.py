@@ -1,0 +1,73 @@
+import uuid
+from datetime import datetime
+
+from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text, func
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.db import Base
+
+UPLOAD_STATUSES = (
+    "uploaded",       # PDF stored in R2, nothing processed yet
+    "processing",     # a worker is rendering/extracting
+    "extracted",      # questions produced, sitting in the review queue
+    "failed",         # see ExtractionJob.error_message
+)
+
+# Per Rules.md: a Celery failure must be visible to Admin, never just logged.
+JOB_STATUSES = ("queued", "running", "succeeded", "failed")
+
+
+class Upload(Base):
+    """A source question-paper PDF uploaded by an Admin."""
+
+    __tablename__ = "uploads"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    filename: Mapped[str] = mapped_column(String, nullable=False)
+    # Object key in R2 — the original PDF is never discarded.
+    r2_key: Mapped[str] = mapped_column(String, nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        Enum(*UPLOAD_STATUSES, name="upload_status"), nullable=False, default="uploaded"
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    jobs: Mapped[list["ExtractionJob"]] = relationship(
+        back_populates="upload", cascade="all, delete-orphan", order_by="ExtractionJob.created_at"
+    )
+
+
+class ExtractionJob(Base):
+    """One background extraction run over an Upload.
+
+    Kept separate from Upload so a re-run after a failure is a new row and the
+    failure history stays auditable rather than being overwritten.
+    """
+
+    __tablename__ = "extraction_jobs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    upload_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("uploads.id", ondelete="CASCADE"), nullable=False
+    )
+    celery_task_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    status: Mapped[str] = mapped_column(
+        Enum(*JOB_STATUSES, name="job_status"), nullable=False, default="queued"
+    )
+    pages_total: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pages_done: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    questions_extracted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    upload: Mapped["Upload"] = relationship(back_populates="jobs")

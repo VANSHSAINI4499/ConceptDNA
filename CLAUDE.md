@@ -39,4 +39,4 @@ Say so and ask. Don't silently deviate from `Rules.md`, and don't silently compl
 
 ## Current status
 
-Phase: not started — Phase 1 (Foundations) has not begun. `Memory.md` does not exist yet.
+Phase: Phase 1 (Foundations) complete and verified. Phase 2 (Admin ingestion pipeline) in progress — all code paths built and dry-run verified; blocked on Redis/R2/OpenAI credentials for a live run. See `Memory.md`.

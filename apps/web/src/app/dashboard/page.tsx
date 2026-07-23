@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getMe } from "@/lib/api";
+import { completeSignup, getMeOrNull } from "@/lib/api";
 import SignOutButton from "./sign-out-button";
 
 export default async function DashboardPage() {
@@ -13,7 +13,24 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
-  const profile = await getMe(session.access_token);
+  let profile = await getMeOrNull(session.access_token);
+
+  if (!profile) {
+    // First login after email confirmation happened out-of-band — the
+    // profile was never created at signup time (no session existed then).
+    // Finish it now from the user_metadata captured at signup.
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const metadata = (user?.user_metadata ?? {}) as {
+      full_name?: string;
+      date_of_birth?: string;
+    };
+    profile = await completeSignup(session.access_token, {
+      full_name: metadata.full_name ?? "",
+      date_of_birth: metadata.date_of_birth ?? "",
+    });
+  }
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12">

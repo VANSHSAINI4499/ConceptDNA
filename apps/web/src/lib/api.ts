@@ -44,3 +44,15 @@ export async function getMe(accessToken: string): Promise<ProfileResponse> {
   if (!res.ok) return parseError(res);
   return res.json();
 }
+
+// Returns null instead of throwing on a 404 — the one expected case being a
+// Student whose email confirmation happened after signup (see signup/page.tsx).
+export async function getMeOrNull(accessToken: string): Promise<ProfileResponse | null> {
+  const res = await fetch(`${API_BASE_URL}/auth/me`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) return parseError(res);
+  return res.json();
+}

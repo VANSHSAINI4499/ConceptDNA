@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.admin.router import router as admin_router
 from app.auth.router import router as auth_router
 from app.core.config import get_settings
 
@@ -55,6 +56,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 
 app.include_router(auth_router)
+app.include_router(admin_router)
 
 
 @app.get("/health")

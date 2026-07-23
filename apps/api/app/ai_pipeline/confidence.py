@@ -1,0 +1,87 @@
+"""Confidence scoring for extracted questions.
+
+A model's self-reported confidence is necessary but not sufficient — it can be
+confidently wrong. We combine it with deterministic structural checks that
+don't depend on the model's judgement at all, and take the lower result.
+
+Per Rules.md, low confidence never causes a question to be dropped or hidden;
+it only changes where it lands in the review queue.
+"""
+
+import re
+from dataclasses import dataclass, field
+
+from app.ai_pipeline.schemas import ExtractedQuestion
+
+# Below this, a question is surfaced for priority human review.
+REVIEW_PRIORITY_THRESHOLD = 0.85
+
+# NEET MCQs carry exactly four options. A different count means the extraction
+# split, merged, or dropped something.
+EXPECTED_OPTION_COUNT = 4
+
+# Detects the collapsed-word-spacing defect (long unbroken letter runs).
+_COLLAPSED_SPACING = re.compile(r"[A-Za-z]{25,}")
+
+
+@dataclass
+class ConfidenceResult:
+    score: float
+    reasons: list[str] = field(default_factory=list)
+
+    @property
+    def needs_priority_review(self) -> bool:
+        return self.score < REVIEW_PRIORITY_THRESHOLD
+
+
+def score_question(q: ExtractedQuestion, expected_number: int | None = None) -> ConfidenceResult:
+    score = q.model_confidence
+    reasons: list[str] = []
+
+    if q.uncertainty_notes.strip():
+        reasons.append(f"Model flagged uncertainty: {q.uncertainty_notes.strip()}")
+
+    if len(q.options) != EXPECTED_OPTION_COUNT:
+        score = min(score, 0.4)
+        reasons.append(f"Expected {EXPECTED_OPTION_COUNT} options, extracted {len(q.options)}.")
+
+    if not q.stem_text.strip():
+        score = min(score, 0.2)
+        reasons.append("Empty question stem.")
+
+    if any(not o.content.strip() for o in q.options):
+        score = min(score, 0.3)
+        reasons.append("One or more options extracted empty.")
+
+    # Duplicate option text usually means the same option was read twice.
+    texts = [o.content.strip().lower() for o in q.options if o.option_type != "image"]
+    if len(texts) != len(set(texts)):
+        score = min(score, 0.5)
+        reasons.append("Duplicate option content — options may have been misread.")
+
+    if expected_number is not None and q.source_question_number != expected_number:
+        score = min(score, 0.6)
+        reasons.append(
+            f"Question number {q.source_question_number} breaks the expected "
+            f"sequence (expected {expected_number})."
+        )
+
+    if _COLLAPSED_SPACING.search(q.stem_text):
+        score = min(score, 0.7)
+        reasons.append("Collapsed word spacing in stem — segmentation may be imperfect.")
+
+    # These types were mis-structured most often by text-based extraction, so
+    # they get human eyes regardless of what the model reports.
+    if q.question_type in ("match_following", "image_dependent", "multi_part_numerical"):
+        score = min(score, 0.8)
+        reasons.append(f"Type '{q.question_type}' always gets human verification.")
+
+    if any(o.option_type == "image" for o in q.options):
+        score = min(score, 0.75)
+        reasons.append("Has image options — the graphic must be checked against the source crop.")
+
+    if q.has_figure:
+        score = min(score, 0.8)
+        reasons.append("Stem depends on a figure.")
+
+    return ConfidenceResult(score=round(max(0.0, min(1.0, score)), 3), reasons=reasons)

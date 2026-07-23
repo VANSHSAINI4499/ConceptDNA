@@ -24,6 +24,10 @@ export default function SignupPage() {
     const { data, error: signUpError } = await supabase.auth.signUp({
       email,
       password,
+      // Stored in Supabase's user_metadata even before email confirmation —
+      // the dashboard reads it back to provision the profile on first login
+      // when confirmation happens out-of-band (see dashboard/page.tsx).
+      options: { data: { full_name: fullName, date_of_birth: dateOfBirth } },
     });
 
     if (signUpError) {
@@ -33,9 +37,9 @@ export default function SignupPage() {
     }
 
     if (!data.session) {
-      // Email confirmation is enabled on this Supabase project — there is no
-      // session yet to create the profile with, so we stop here. See
-      // apps/api README for the assumption this flow makes.
+      // This project has email confirmation enabled — there is no session
+      // yet to create the profile with, so we stop here. The dashboard
+      // finishes profile creation from user_metadata on first login instead.
       setPendingConfirmation(true);
       setSubmitting(false);
       return;

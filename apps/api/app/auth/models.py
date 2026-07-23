@@ -11,6 +11,19 @@ ROLES = ("student", "admin")
 CONSENT_STATUSES = ("pending", "verified", "rejected")
 
 
+class AuthUser(Base):
+    """Minimal stub mapping of Supabase's managed auth.users table — exists
+    only so ForeignKey("auth.users.id") can resolve during ORM relationship
+    configuration. Never created/altered by our migrations (Supabase owns
+    this table); Alembic autogeneration must keep excluding schema="auth".
+    """
+
+    __tablename__ = "users"
+    __table_args__ = {"schema": "auth"}
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+
+
 class Profile(Base):
     """Extends Supabase's auth.users with app-specific fields.
 

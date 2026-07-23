@@ -12,3 +12,4 @@ apps/api/.env
 # OS
 .DS_Store
 Thumbs.db
+apps/api/.dryrun_store/

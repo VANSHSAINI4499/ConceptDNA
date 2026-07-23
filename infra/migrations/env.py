@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "apps", "
 from app.auth import models as auth_models  # noqa: F401,E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import Base  # noqa: E402
+from app.questions import ingestion_models as questions_ingestion_models  # noqa: F401,E402
 from app.questions import models as questions_models  # noqa: F401,E402
 from app.tests import models as tests_models  # noqa: F401,E402
 
@@ -24,7 +25,9 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# configparser's interpolation treats "%" specially (e.g. a URL-encoded
+# password like "%40"), so it must be escaped as "%%" going in.
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:

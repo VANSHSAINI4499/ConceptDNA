@@ -1,0 +1,49 @@
+# Local development stack.
+# Postgres/Supabase and Cloudflare R2 are managed services and are NOT
+# containerised here (see Architecture.md) — point at them via apps/api/.env.
+#
+# If you're using hosted Redis (e.g. Upstash), skip the redis service and set
+# CELERY_BROKER_URL to the rediss:// URL instead:
+#   docker compose up api worker
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: ../../apps/api
+      dockerfile: ../../infra/docker/api.Dockerfile
+    env_file:
+      - ../../apps/api/.env
+    ports:
+      - "8000:8000"
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ../../apps/api
+      dockerfile: ../../infra/docker/api.Dockerfile
+    env_file:
+      - ../../apps/api/.env
+    # Concurrency stays low on purpose: each task is long-running and every
+    # page is a paid vision call, so queue depth is cheaper than parallelism.
+    # gossip/mingle/heartbeat are disabled because they chatter at the broker
+    # even when idle, which costs real money on metered Redis (Upstash).
+    command: >
+      celery -A workers.celery_app.celery_app worker
+      --loglevel=info --concurrency=2
+      --without-gossip --without-mingle --without-heartbeat
+    depends_on:
+      redis:
+        condition: service_healthy
