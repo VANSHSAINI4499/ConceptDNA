@@ -1,0 +1,8 @@
+{
+  "name": "conceptdna",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "packages/*"
+  ]
+}

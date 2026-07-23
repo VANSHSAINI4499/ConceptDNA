@@ -1,0 +1,62 @@
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import HTTPException as FastAPIHTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.auth.router import router as auth_router
+from app.core.config import get_settings
+
+logger = logging.getLogger("conceptdna")
+
+app = FastAPI(title="ConceptDNA API")
+
+settings = get_settings()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(FastAPIHTTPException)
+async def http_exception_handler(request: Request, exc: FastAPIHTTPException) -> JSONResponse:
+    detail = exc.detail
+    if isinstance(detail, dict) and "code" in detail and "message" in detail:
+        body = detail
+    else:
+        body = {"code": "error", "message": str(detail)}
+    return JSONResponse(status_code=exc.status_code, content=body)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    errors = exc.errors()
+    first = errors[0] if errors else {}
+    field = ".".join(str(part) for part in first.get("loc", [])[1:]) or None
+    return JSONResponse(
+        status_code=422,
+        content={
+            "code": "validation_error",
+            "message": first.get("msg", "Invalid request."),
+            "field": field,
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled error")
+    return JSONResponse(status_code=500, content={"code": "internal_error", "message": "Something went wrong."})
+
+
+app.include_router(auth_router)
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}

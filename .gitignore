@@ -1,0 +1,14 @@
+# Node / Next.js
+node_modules/
+.next/
+apps/web/.env.local
+
+# Python
+apps/api/.venv/
+**/__pycache__/
+*.pyc
+apps/api/.env
+
+# OS
+.DS_Store
+Thumbs.db

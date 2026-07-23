@@ -1,0 +1,60 @@
+import uuid
+from datetime import date, datetime
+
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, String, func
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.db import Base
+
+ROLES = ("student", "admin")
+CONSENT_STATUSES = ("pending", "verified", "rejected")
+
+
+class Profile(Base):
+    """Extends Supabase's auth.users with app-specific fields.
+
+    date_of_birth / is_minor are nullable at the schema level: they only
+    apply to the Student consent gate (see PRD.md). Admin accounts, created
+    via scripts/create_admin.py rather than public signup, never populate
+    them — a fabricated DOB for a staff account would be worse than a null.
+    """
+
+    __tablename__ = "profiles"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("auth.users.id", ondelete="CASCADE"), primary_key=True
+    )
+    email: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    full_name: Mapped[str] = mapped_column(String, nullable=False)
+    role: Mapped[str] = mapped_column(Enum(*ROLES, name="role"), nullable=False, default="student")
+    date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)
+    is_minor: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    consent_record: Mapped["ConsentRecord | None"] = relationship(
+        back_populates="student", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+class ConsentRecord(Base):
+    """Stub for the parental-consent gate — status=pending only, no
+    verification mechanism yet (that's a separate decision, see PRD.md).
+    """
+
+    __tablename__ = "consent_records"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    status: Mapped[str] = mapped_column(
+        Enum(*CONSENT_STATUSES, name="consent_status"), nullable=False, default="pending"
+    )
+    method: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    student: Mapped["Profile"] = relationship(back_populates="consent_record")
