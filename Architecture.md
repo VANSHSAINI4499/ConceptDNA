@@ -8,8 +8,10 @@
 - **Database:** PostgreSQL via Supabase
 - **Auth:** SUPABASE AUTH
 - **AI:** OpenAI, multimodal. Current flagship family as of mid-2026 is GPT-5.6 (Sol/Terra/Luna tiers) — use a mid-tier model for high-volume question extraction and reserve the top tier for harder classification/reasoning calls (difficulty prediction, Learning DNA inference). Re-confirm the exact model at implementation time; this space moves every few months, so specify capability (multimodal, structured JSON output, cost ceiling per question) rather than hard-pinning a version.
+  **Interim (see Memory.md): running on Gemini, not OpenAI, until OpenAI credentials arrive.**
 - **Vector search:** pgvector
-- **Object storage:** Cloudflare R2 (page images, question-image crops)
+- **Object storage:** Cloudflare R2 (page images, question-image crops).
+  **Interim (see Memory.md): running on Supabase Storage, not R2, until R2 credentials arrive.**
 - **Cache:** Redis
 - **Background workers:** Celery
 - **Deployment:** Docker
