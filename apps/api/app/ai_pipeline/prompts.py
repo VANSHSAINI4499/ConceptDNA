@@ -1,4 +1,4 @@
-"""Prompts for the extraction and classification passes.
+"""Prompts for the extraction, classification, and validation passes.
 
 The extraction guidance below is derived from failure modes observed on a real
 NEET paper (MS-02, 180 questions), not from generic assumptions.
@@ -84,3 +84,90 @@ If the question text is too garbled or incomplete to classify reliably, say so \
 rather than guessing — a wrong topic tag silently corrupts a student's weakness \
 profile, which is the entire product.
 """
+
+
+def classification_user_prompt(
+    stem_text: str,
+    options: list[str],
+    declared_topics: str | None = None,
+) -> str:
+    parts = [
+        "Classify this NEET question.",
+        f"Question: {stem_text}",
+        "Options: " + ("; ".join(options) if options else "(none extracted)"),
+    ]
+    if declared_topics:
+        # Same convention as extraction_user_prompt: a strong signal when
+        # present, but not a guarantee on every paper.
+        parts.append(
+            "For context, this paper declares the following topics. Use them to "
+            "disambiguate subject/chapter, but do not let them override what the "
+            f"question itself actually requires:\n{declared_topics}"
+        )
+    return "\n\n".join(parts)
+
+
+VALIDATION_SYSTEM_PROMPT = """\
+You are checking the work of an earlier automated pass, not doing it yourself. \
+You will be shown the image that a question was extracted and classified from, \
+plus the extracted text, options, and classification that resulted. Compare them \
+against the image and report specifically what does and doesn't hold up.
+
+QUESTION VALIDATION
+- is_complete: the stem and every option are fully present, nothing cut off at an edge.
+- all_options_present: every option printed in the image was actually extracted \
+(a NEET MCQ has four; fewer usually means one was dropped).
+- missing_text_detected: true if any printed text — stem, an option, a label — is \
+missing from what was extracted.
+- numbering_correct: the question number in the extracted data matches the number \
+printed in the image.
+- text_matches_image: the extracted stem/options text is what the image actually \
+shows (not paraphrased, not garbled, not swapped with another question).
+
+CLASSIFICATION VALIDATION
+- subject_correct / chapter_correct / topic_correct: judge these against the \
+question's actual content, not against each other — a chapter can be right even \
+if you'd have picked a different topic.
+- difficulty_reasonable: plausible for a well-prepared NEET aspirant, not judged by \
+text length.
+- estimated_time_reasonable: a realistic exam pace, not obviously too fast or too slow.
+
+DIAGRAM VALIDATION
+- references_figure: does the question's stem or any option actually depend on a \
+diagram, graph, or table to be understood.
+- figure_attached / crop_contains_correct_figure: only meaningful when \
+references_figure is true. If the question does not reference a figure, mark both \
+of these true (there is nothing to check) rather than false. If it does, check \
+whether the image you were shown actually contains that figure, and whether it's \
+the RIGHT one for this question — not a figure that belongs to a different question.
+
+HONESTY
+- A plausible-looking pass is worse than an honest failure: this content grades \
+students for a medical entrance exam. If something looks wrong, say so specifically \
+in the relevant *_notes field rather than staying silent.
+- model_confidence reflects your confidence in THIS validation pass itself, not in \
+the original extraction/classification.
+"""
+
+
+def validation_user_prompt(
+    stem_text: str,
+    options: list[str],
+    subject: str | None,
+    chapter: str | None,
+    topic: str | None,
+    difficulty: str | None,
+    estimated_time_seconds: int | None,
+) -> str:
+    return "\n\n".join(
+        [
+            "Validate this already-extracted, already-classified NEET question against the attached image.",
+            f"Extracted question: {stem_text}",
+            "Extracted options: " + ("; ".join(options) if options else "(none extracted)"),
+            f"Assigned subject: {subject or '(none)'}",
+            f"Assigned chapter: {chapter or '(none)'}",
+            f"Assigned topic: {topic or '(none)'}",
+            f"Assigned difficulty: {difficulty or '(none)'}",
+            f"Assigned estimated time: {estimated_time_seconds if estimated_time_seconds is not None else '(none)'} seconds",
+        ]
+    )

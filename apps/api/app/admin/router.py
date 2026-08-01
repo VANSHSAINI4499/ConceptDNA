@@ -1,15 +1,32 @@
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
-from app.admin.schemas import ExtractionJobResponse, UploadResponse
+from app.admin.schemas import (
+    ClassificationJobCreate,
+    ClassificationJobResponse,
+    ExtractionJobResponse,
+    OptionResponse,
+    PaginatedQuestions,
+    QuestionDetailResponse,
+    QuestionListItem,
+    QuestionRejectRequest,
+    QuestionUpdate,
+    UploadResponse,
+    ValidationJobCreate,
+    ValidationJobResponse,
+    ValidationNotes,
+)
 from app.auth.models import Profile
 from app.core import storage
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.security import require_role
+from app.questions.classification_models import ClassificationJob
 from app.questions.ingestion_models import ExtractionJob, Upload
+from app.questions.models import Option, Question
+from app.questions.validation_models import ValidationJob
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -22,11 +39,126 @@ def _job_response(job: ExtractionJob) -> ExtractionJobResponse:
         status=job.status,
         pages_total=job.pages_total,
         pages_done=job.pages_done,
+        pages_failed=job.pages_failed,
+        failed_pages=job.failed_pages,
         questions_extracted=job.questions_extracted,
+        quality_report=job.quality_report,
         error_message=job.error_message,
         created_at=job.created_at,
         started_at=job.started_at,
         finished_at=job.finished_at,
+    )
+
+
+def _classification_job_response(job: ClassificationJob) -> ClassificationJobResponse:
+    return ClassificationJobResponse(
+        id=str(job.id),
+        status=job.status,
+        upload_id=str(job.upload_id) if job.upload_id else None,
+        questions_total=job.questions_total,
+        questions_done=job.questions_done,
+        questions_remaining=job.questions_remaining,
+        questions_failed=job.questions_failed,
+        questions_retried=job.questions_retried,
+        failed_questions=job.failed_questions,
+        error_message=job.error_message,
+        created_at=job.created_at,
+        started_at=job.started_at,
+        finished_at=job.finished_at,
+    )
+
+
+def _validation_job_response(job: ValidationJob) -> ValidationJobResponse:
+    return ValidationJobResponse(
+        id=str(job.id),
+        status=job.status,
+        upload_id=str(job.upload_id) if job.upload_id else None,
+        questions_total=job.questions_total,
+        questions_done=job.questions_done,
+        questions_remaining=job.questions_remaining,
+        questions_failed=job.questions_failed,
+        questions_retried=job.questions_retried,
+        failed_questions=job.failed_questions,
+        error_message=job.error_message,
+        created_at=job.created_at,
+        started_at=job.started_at,
+        finished_at=job.finished_at,
+    )
+
+
+def _question_list_item(q: Question) -> QuestionListItem:
+    extra = q.extra or {}
+    classification = extra.get("classification") or {}
+    return QuestionListItem(
+        id=str(q.id),
+        upload_id=str(q.upload_id) if q.upload_id else None,
+        source_page_number=q.source_page_number,
+        source_question_number=q.source_question_number,
+        question_type=q.question_type,
+        subject=q.subject,
+        chapter=q.chapter,
+        topic=q.topic,
+        difficulty=q.difficulty,
+        status=q.status,
+        confidence_score=q.confidence_score,
+        extraction_confidence=q.extraction_confidence,
+        classification_confidence=q.classification_confidence,
+        validation_confidence=q.validation_confidence,
+        needs_priority_review=bool(extra.get("needs_priority_review", False)),
+        extraction_model=q.extraction_model,
+        classification_model=classification.get("model"),
+        crop_source=extra.get("crop_source"),
+        created_at=q.created_at,
+    )
+
+
+def _question_detail_response(q: Question) -> QuestionDetailResponse:
+    extra = q.extra or {}
+    classification = extra.get("classification") or {}
+    validation = extra.get("validation") or {}
+    return QuestionDetailResponse(
+        id=str(q.id),
+        upload_id=str(q.upload_id) if q.upload_id else None,
+        source_page_number=q.source_page_number,
+        source_question_number=q.source_question_number,
+        question_type=q.question_type,
+        stem_text=q.stem_text,
+        options=[
+            OptionResponse(
+                id=str(o.id),
+                option_type=o.option_type,
+                content=o.content,
+                is_correct=o.is_correct,
+                order_index=o.order_index,
+                label=o.label,
+            )
+            for o in sorted(q.options, key=lambda o: o.order_index)
+        ],
+        subject=q.subject,
+        chapter=q.chapter,
+        topic=q.topic,
+        difficulty=q.difficulty,
+        estimated_time_seconds=q.estimated_time_seconds,
+        status=q.status,
+        confidence_score=q.confidence_score,
+        extraction_confidence=q.extraction_confidence,
+        classification_confidence=q.classification_confidence,
+        validation_confidence=q.validation_confidence,
+        needs_priority_review=bool(extra.get("needs_priority_review", False)),
+        confidence_reasons=extra.get("confidence_reasons", []),
+        has_figure=bool(extra.get("has_figure", False)),
+        structured_data=extra.get("structured_data", {}),
+        uncertainty_notes=extra.get("uncertainty_notes", ""),
+        extraction_model=q.extraction_model,
+        classification_model=classification.get("model"),
+        classification_uncertainty_notes=classification.get("uncertainty_notes"),
+        crop_source=extra.get("crop_source"),
+        image_url=storage.presigned_url(q.source_page_image_url),
+        validation_model=validation.get("model"),
+        validation_notes=ValidationNotes(**validation) if validation else None,
+        metadata=q.extra,
+        created_at=q.created_at,
+        updated_at=q.updated_at,
     )
 
 
@@ -144,3 +276,290 @@ def list_failed_jobs(
         .all()
     )
     return [_job_response(j) for j in jobs]
+
+
+@router.post("/classification-jobs", response_model=ClassificationJobResponse, status_code=201)
+def create_classification_job(
+    body: ClassificationJobCreate,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> ClassificationJobResponse:
+    """Queues classification (subject/chapter/topic/difficulty) for every
+    currently-unclassified question, optionally scoped to one upload."""
+    upload_id = None
+    if body.upload_id is not None:
+        upload_id = uuid.UUID(body.upload_id)
+        if db.get(Upload, upload_id) is None:
+            raise HTTPException(
+                status_code=404, detail={"code": "not_found", "message": "No such upload."}
+            )
+
+    job = ClassificationJob(upload_id=upload_id, status="queued")
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    # Imported here so the API can boot and serve auth routes without a
+    # broker configured — same reason as create_upload's deferred import.
+    from workers.tasks import classify_questions
+
+    async_result = classify_questions.delay(str(job.id))
+    job.celery_task_id = async_result.id
+    db.commit()
+    db.refresh(job)
+
+    return _classification_job_response(job)
+
+
+@router.get("/classification-jobs", response_model=list[ClassificationJobResponse])
+def list_classification_jobs(
+    upload_id: uuid.UUID | None = Query(default=None),
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> list[ClassificationJobResponse]:
+    query = db.query(ClassificationJob)
+    if upload_id is not None:
+        query = query.filter(ClassificationJob.upload_id == upload_id)
+    jobs = query.order_by(ClassificationJob.created_at.desc()).all()
+    return [_classification_job_response(j) for j in jobs]
+
+
+@router.get("/classification-jobs/{job_id}", response_model=ClassificationJobResponse)
+def get_classification_job(
+    job_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> ClassificationJobResponse:
+    job = db.get(ClassificationJob, job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such classification job."}
+        )
+    return _classification_job_response(job)
+
+
+@router.post("/validation-jobs", response_model=ValidationJobResponse, status_code=201)
+def create_validation_job(
+    body: ValidationJobCreate,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> ValidationJobResponse:
+    """Queues validation (checks an already-extracted/classified question
+    against its own stored crop) for every currently-unvalidated question,
+    optionally scoped to one upload."""
+    upload_id = None
+    if body.upload_id is not None:
+        upload_id = uuid.UUID(body.upload_id)
+        if db.get(Upload, upload_id) is None:
+            raise HTTPException(
+                status_code=404, detail={"code": "not_found", "message": "No such upload."}
+            )
+
+    job = ValidationJob(upload_id=upload_id, status="queued")
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    # Imported here so the API can boot and serve auth routes without a
+    # broker configured — same reason as create_upload's deferred import.
+    from workers.tasks import validate_questions
+
+    async_result = validate_questions.delay(str(job.id))
+    job.celery_task_id = async_result.id
+    db.commit()
+    db.refresh(job)
+
+    return _validation_job_response(job)
+
+
+@router.get("/validation-jobs", response_model=list[ValidationJobResponse])
+def list_validation_jobs(
+    upload_id: uuid.UUID | None = Query(default=None),
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> list[ValidationJobResponse]:
+    query = db.query(ValidationJob)
+    if upload_id is not None:
+        query = query.filter(ValidationJob.upload_id == upload_id)
+    jobs = query.order_by(ValidationJob.created_at.desc()).all()
+    return [_validation_job_response(j) for j in jobs]
+
+
+@router.get("/validation-jobs/{job_id}", response_model=ValidationJobResponse)
+def get_validation_job(
+    job_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> ValidationJobResponse:
+    job = db.get(ValidationJob, job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such validation job."}
+        )
+    return _validation_job_response(job)
+
+
+# --- Question review (Phase 3, brought forward) ---
+
+QUESTION_SUBJECTS = ("Physics", "Chemistry", "Botany", "Zoology")
+QUESTION_DIFFICULTIES = ("easy", "medium", "hard")
+QUESTION_STATUSES = ("pending_review", "approved", "rejected")
+
+
+@router.get("/questions", response_model=PaginatedQuestions)
+def list_questions(
+    upload_id: uuid.UUID | None = Query(default=None),
+    subject: str | None = Query(default=None),
+    chapter: str | None = Query(default=None),
+    topic: str | None = Query(default=None),
+    difficulty: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> PaginatedQuestions:
+    """The confidence-gated review queue (Architecture.md) — default sort is
+    confidence_score ascending, using the ix_questions_status_confidence
+    index (migration 0002) that was built for exactly this and unused until
+    now."""
+    query = db.query(Question)
+    if upload_id is not None:
+        query = query.filter(Question.upload_id == upload_id)
+    if subject is not None:
+        query = query.filter(Question.subject == subject)
+    if chapter is not None:
+        query = query.filter(Question.chapter.ilike(f"%{chapter}%"))
+    if topic is not None:
+        query = query.filter(Question.topic.ilike(f"%{topic}%"))
+    if difficulty is not None:
+        query = query.filter(Question.difficulty == difficulty)
+    if status is not None:
+        query = query.filter(Question.status == status)
+    if search is not None:
+        query = query.filter(Question.stem_text.ilike(f"%{search}%"))
+
+    total = query.count()
+    rows = (
+        query.order_by(Question.confidence_score.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return PaginatedQuestions(
+        items=[_question_list_item(q) for q in rows], total=total, page=page, page_size=page_size
+    )
+
+
+@router.get("/questions/{question_id}", response_model=QuestionDetailResponse)
+def get_question(
+    question_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionDetailResponse:
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such question."}
+        )
+    return _question_detail_response(question)
+
+
+@router.patch("/questions/{question_id}", response_model=QuestionDetailResponse)
+def update_question(
+    question_id: uuid.UUID,
+    body: QuestionUpdate,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionDetailResponse:
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such question."}
+        )
+
+    if body.stem_text is not None:
+        question.stem_text = body.stem_text
+    if body.subject is not None:
+        question.subject = body.subject
+    if body.chapter is not None:
+        question.chapter = body.chapter
+    if body.topic is not None:
+        question.topic = body.topic
+    if body.difficulty is not None:
+        question.difficulty = body.difficulty
+    if body.estimated_time_seconds is not None:
+        question.estimated_time_seconds = body.estimated_time_seconds
+
+    if body.options is not None:
+        for opt in list(question.options):
+            db.delete(opt)
+        db.flush()
+        for opt in body.options:
+            db.add(
+                Option(
+                    question_id=question.id,
+                    option_type=opt.option_type,
+                    content=opt.content,
+                    is_correct=opt.is_correct,
+                    order_index=opt.order_index,
+                    label=opt.label,
+                )
+            )
+
+    db.commit()
+    db.refresh(question)
+    return _question_detail_response(question)
+
+
+@router.post("/questions/{question_id}/approve", response_model=QuestionDetailResponse)
+def approve_question(
+    question_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionDetailResponse:
+    """Publishing an approved question with no correct option marked would
+    silently break scoring in Phase 4 (Memory.md) — refuse it here, at the
+    one place that flips status to "approved", rather than trusting every
+    future caller to remember."""
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such question."}
+        )
+    if not any(o.is_correct for o in question.options):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "no_correct_option",
+                "message": "Mark which option is correct before approving this question.",
+                "field": "options",
+            },
+        )
+    question.status = "approved"
+    db.commit()
+    db.refresh(question)
+    return _question_detail_response(question)
+
+
+@router.post("/questions/{question_id}/reject", response_model=QuestionDetailResponse)
+def reject_question(
+    question_id: uuid.UUID,
+    body: QuestionRejectRequest,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionDetailResponse:
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such question."}
+        )
+    question.status = "rejected"
+    if body.reason:
+        extra = dict(question.extra or {})
+        extra["rejection_reason"] = body.reason
+        question.extra = extra
+    db.commit()
+    db.refresh(question)
+    return _question_detail_response(question)

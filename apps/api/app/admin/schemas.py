@@ -1,7 +1,13 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel
+
+
+class FailedPage(BaseModel):
+    page_number: int
+    error: str
+    attempts: int
 
 
 class ExtractionJobResponse(BaseModel):
@@ -9,7 +15,10 @@ class ExtractionJobResponse(BaseModel):
     status: Literal["queued", "running", "succeeded", "failed"]
     pages_total: int | None
     pages_done: int
+    pages_failed: int
+    failed_pages: list[FailedPage]
     questions_extracted: int
+    quality_report: dict[str, Any] | None
     error_message: str | None
     created_at: datetime
     started_at: datetime | None
@@ -24,3 +33,182 @@ class UploadResponse(BaseModel):
     status: Literal["uploaded", "processing", "extracted", "failed"]
     created_at: datetime
     jobs: list[ExtractionJobResponse] = []
+
+
+class FailedQuestion(BaseModel):
+    question_id: str
+    error: str
+    attempts: int
+
+
+class ClassificationJobCreate(BaseModel):
+    # Omit or null to classify every currently-unclassified pending_review
+    # question system-wide; set to scope the job to one upload's questions.
+    upload_id: str | None = None
+
+
+class ClassificationJobResponse(BaseModel):
+    id: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    upload_id: str | None
+    questions_total: int | None
+    questions_done: int
+    questions_remaining: int
+    questions_failed: int
+    questions_retried: int
+    failed_questions: list[FailedQuestion]
+    error_message: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class ValidationJobCreate(BaseModel):
+    # Omit or null to validate every currently-unvalidated question
+    # system-wide; set to scope the job to one upload's questions.
+    upload_id: str | None = None
+
+
+class ValidationJobResponse(BaseModel):
+    id: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    upload_id: str | None
+    questions_total: int | None
+    questions_done: int
+    questions_remaining: int
+    questions_failed: int
+    questions_retried: int
+    failed_questions: list[FailedQuestion]
+    error_message: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+# --- Question review (Phase 3, brought forward) ---
+
+QuestionTypeLiteral = Literal[
+    "single_correct",
+    "assertion_reason",
+    "statement_pair",
+    "match_following",
+    "multi_statement_count",
+    "multi_part_numerical",
+    "image_dependent",
+]
+OptionTypeLiteral = Literal["text", "image", "latex"]
+QuestionStatusLiteral = Literal["pending_review", "approved", "rejected"]
+
+
+class OptionResponse(BaseModel):
+    id: str
+    option_type: OptionTypeLiteral
+    content: str
+    is_correct: bool
+    order_index: int
+    label: str | None
+
+
+class OptionUpdate(BaseModel):
+    option_type: OptionTypeLiteral
+    content: str
+    is_correct: bool = False
+    order_index: int
+    label: str | None = None
+
+
+class ValidationNotes(BaseModel):
+    is_complete: bool
+    all_options_present: bool
+    missing_text_detected: bool
+    numbering_correct: bool
+    text_matches_image: bool
+    question_notes: str
+    subject_correct: bool
+    chapter_correct: bool
+    topic_correct: bool
+    difficulty_reasonable: bool
+    estimated_time_reasonable: bool
+    classification_notes: str
+    references_figure: bool
+    figure_attached: bool
+    crop_contains_correct_figure: bool
+    diagram_notes: str
+
+
+class QuestionListItem(BaseModel):
+    id: str
+    upload_id: str | None
+    source_page_number: int | None
+    source_question_number: int | None
+    question_type: QuestionTypeLiteral
+    subject: str | None
+    chapter: str | None
+    topic: str | None
+    difficulty: str | None
+    status: QuestionStatusLiteral
+    confidence_score: float | None
+    extraction_confidence: float | None
+    classification_confidence: float | None
+    validation_confidence: float | None
+    needs_priority_review: bool
+    extraction_model: str | None
+    classification_model: str | None
+    crop_source: Literal["embedded", "yolo", "full_page"] | None
+    created_at: datetime
+
+
+class QuestionDetailResponse(BaseModel):
+    id: str
+    upload_id: str | None
+    source_page_number: int | None
+    source_question_number: int | None
+    question_type: QuestionTypeLiteral
+    stem_text: str | None
+    options: list[OptionResponse]
+    subject: str | None
+    chapter: str | None
+    topic: str | None
+    difficulty: str | None
+    estimated_time_seconds: int | None
+    status: QuestionStatusLiteral
+    confidence_score: float | None
+    extraction_confidence: float | None
+    classification_confidence: float | None
+    validation_confidence: float | None
+    needs_priority_review: bool
+    confidence_reasons: list[str]
+    has_figure: bool
+    structured_data: dict[str, Any]
+    uncertainty_notes: str
+    extraction_model: str | None
+    classification_model: str | None
+    classification_uncertainty_notes: str | None
+    crop_source: Literal["embedded", "yolo", "full_page"] | None
+    image_url: str
+    validation_model: str | None
+    validation_notes: ValidationNotes | None
+    metadata: dict[str, Any] | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class QuestionUpdate(BaseModel):
+    stem_text: str | None = None
+    subject: str | None = None
+    chapter: str | None = None
+    topic: str | None = None
+    difficulty: str | None = None
+    estimated_time_seconds: int | None = None
+    options: list[OptionUpdate] | None = None
+
+
+class QuestionRejectRequest(BaseModel):
+    reason: str | None = None
+
+
+class PaginatedQuestions(BaseModel):
+    items: list[QuestionListItem]
+    total: int
+    page: int
+    page_size: int

@@ -12,7 +12,6 @@ supabase>=2.9
 # Phase 2 — Admin ingestion pipeline
 celery>=5.4
 redis>=5.1
-boto3>=1.35
-openai>=1.54
+google-genai>=1.0
 pymupdf>=1.24
 python-multipart>=0.0.9

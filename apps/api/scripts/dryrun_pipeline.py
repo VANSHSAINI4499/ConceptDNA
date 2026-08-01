@@ -78,6 +78,29 @@ def _fixture(page_number: int) -> PageExtraction:
     )
 
 
+def _placeholder(page_number: int) -> PageExtraction:
+    """A minimal single-question stand-in for every page except 2 (detailed
+    real fixture) and 1 (the cover page, correctly empty). Needed because
+    app/ai_pipeline/extractor.py's ExtractionQualityError now treats a
+    genuinely empty result on a non-cover page as a failure worth retrying —
+    this dry run simulates every page having *something* on it, matching the
+    real paper (every page but the cover has real questions)."""
+    return PageExtraction(
+        questions=[
+            ExtractedQuestion(
+                source_question_number=page_number * 100 + 1,
+                question_type="single_correct",
+                stem_text=f"Placeholder question for page {page_number}.",
+                options=[
+                    ExtractedOption(order_index=i, label=f"({i + 1})", option_type="text", content=f"option {i + 1}")
+                    for i in range(4)
+                ],
+                model_confidence=0.95,
+            )
+        ],
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep", action="store_true", help="Don't delete the test records.")
@@ -104,7 +127,12 @@ def main() -> int:
     import workers.tasks as tasks
 
     tasks.extract_page = lambda png, page_number, topics=None: (
-        _fixture(page_number) if page_number == 2 else PageExtraction()
+        (
+            _fixture(page_number)
+            if page_number == 2
+            else PageExtraction() if page_number == 1 else _placeholder(page_number)
+        ),
+        "dryrun-fixture",
     )
     tasks.storage.put_bytes = fake_put
     tasks.storage.get_bytes = lambda key: PDF.read_bytes()

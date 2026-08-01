@@ -79,3 +79,82 @@ class PageExtraction(BaseModel):
     # needs to know rather than silently receiving a truncated stem.
     continues_from_previous_page: bool = False
     continues_onto_next_page: bool = False
+
+
+Subject = Literal["Physics", "Chemistry", "Botany", "Zoology"]
+Difficulty = Literal["easy", "medium", "hard"]
+
+
+class QuestionClassification(BaseModel):
+    """Structured output for the classification pass.
+
+    Deliberately limited to subject/chapter/topic/difficulty/estimated time —
+    exactly what Architecture.md's data-flow section and PRD.md's ingestion
+    flow document, nothing more (no subtopic, Bloom's taxonomy, cognitive
+    level, etc. — see Memory.md for that scope discussion).
+    """
+
+    subject: Subject
+    chapter: str = Field(description="Standard NEET/NCERT chapter naming.")
+    topic: str = Field(description="Standard NEET/NCERT topic naming, within the chapter.")
+    difficulty: Difficulty = Field(
+        description="Judged by reasoning steps and recall required for a well-prepared NEET aspirant, not text length."
+    )
+    # ge=1, not gt=0: Gemini's Developer-API schema converter rejects
+    # exclusiveMinimum (what `gt` produces) — verified empirically, same
+    # family of restriction as extraction's additionalProperties issue.
+    # ge/le (inclusive bounds, used by model_confidence below) are fine.
+    estimated_time_seconds: int = Field(ge=1, description="Realistic exam pace for a well-prepared NEET aspirant.")
+    model_confidence: float = Field(
+        ge=0.0, le=1.0,
+        description="Self-reported confidence the classification is correct and complete.",
+    )
+    uncertainty_notes: str = Field(
+        default="",
+        description="What specifically was unclear, if anything. Shown to the reviewing Admin.",
+    )
+
+
+class QuestionValidationResult(BaseModel):
+    """Structured output for the validation pass — a second look at an
+    already-extracted, already-classified question against its own stored
+    crop image. One combined call covers all three validation dimensions
+    (question/classification/diagram) since they all need the same context;
+    splitting into three calls would triple cost for no real benefit.
+
+    No `dict` fields, `ge`/`le` not `gt`/`lt` — same Gemini Developer-API
+    schema restrictions already documented for the other two AI stages.
+    """
+
+    # --- Question validation ---
+    is_complete: bool = Field(description="The stem and all options are fully present, nothing cut off.")
+    all_options_present: bool = Field(description="Every option printed in the image was actually extracted.")
+    missing_text_detected: bool = Field(description="True if any part of the printed text appears missing.")
+    numbering_correct: bool = Field(description="The question number matches what's printed in the image.")
+    text_matches_image: bool = Field(description="The extracted stem/options text matches what the image shows.")
+    question_notes: str = Field(default="", description="Specifics on any question-validation problem found.")
+
+    # --- Classification validation ---
+    subject_correct: bool = Field(description="The assigned subject matches the question's actual content.")
+    chapter_correct: bool = Field(description="The assigned chapter matches the question's actual content.")
+    topic_correct: bool = Field(description="The assigned topic matches the question's actual content.")
+    difficulty_reasonable: bool = Field(
+        description="The difficulty rating is plausible for a well-prepared NEET aspirant."
+    )
+    estimated_time_reasonable: bool = Field(description="The estimated solving time is a realistic exam pace.")
+    classification_notes: str = Field(default="", description="Specifics on any classification problem found.")
+
+    # --- Diagram validation ---
+    references_figure: bool = Field(description="The question stem or an option depends on a diagram/graph/table.")
+    figure_attached: bool = Field(
+        description="If a figure is referenced, the stored crop actually includes it. True (N/A) if no figure is referenced."
+    )
+    crop_contains_correct_figure: bool = Field(
+        description="If a figure is referenced, the crop shows the RIGHT figure for this question, not a wrong or unrelated one. True (N/A) if no figure is referenced."
+    )
+    diagram_notes: str = Field(default="", description="Specifics on any diagram problem found.")
+
+    model_confidence: float = Field(
+        ge=0.0, le=1.0,
+        description="Self-reported confidence that this validation pass itself is correct and complete.",
+    )

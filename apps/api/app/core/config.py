@@ -16,26 +16,84 @@ class Settings(BaseSettings):
     celery_broker_url: str = ""
     celery_result_backend: str = ""
 
-    r2_account_id: str = ""
-    r2_access_key_id: str = ""
-    r2_secret_access_key: str = ""
-    r2_bucket: str = ""
-    # Public base URL for served objects; empty means serve via presigned URLs.
-    r2_public_base_url: str = ""
+    # Interim (see Memory.md): Supabase Storage bucket instead of R2, until R2
+    # credentials arrive. R2_* settings live here when that switch happens.
+    supabase_storage_bucket: str = ""
 
-    openai_api_key: str = ""
-    # Per Architecture.md: specify capability, don't hard-pin a version that
-    # will be superseded. Mid-tier multimodal for high-volume extraction,
-    # top tier for harder reasoning. CONFIRM BOTH before the first real run.
-    openai_extraction_model: str = "gpt-5.6-terra"
-    openai_reasoning_model: str = "gpt-5.6-sol"
+    # Interim (see Memory.md): Gemini instead of OpenAI, until OpenAI
+    # credentials arrive. gemini-3.6-flash was verified live against the real
+    # sample paper (all 10 questions on page 2 read correctly, including the
+    # collapsed-word-spacing and image-option cases) but its free-tier quota
+    # is only 20 requests/day. Quota is metered per-model, so
+    # gemini_extraction_models is an ordered fallback chain: extractor.py
+    # tries each in turn and only advances on a 429 RESOURCE_EXHAUSTED — any
+    # other error still raises immediately, per Rules.md (never silently
+    # paper over a real extraction failure). Order favours flash-lite models
+    # first (cheapest/fastest, and per user direction 2026-07-31), ending
+    # with the highest-fidelity gemini-3.6-flash as the last resort.
+    gemini_api_key: str = ""
+    gemini_extraction_models: list[str] = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash-lite",
+        "gemini-2.0-flash-lite-001",
+        "gemini-flash-lite-latest",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-001",
+        "gemini-2.5-flash",
+        "gemini-flash-latest",
+        "gemini-3.6-flash",
+    ]
+    # Same fallback-chain mechanism as gemini_extraction_models, used by the
+    # classification pass (app/ai_pipeline/classifier.py). Separate list and
+    # deliberately quality-first, not cost-first: per Architecture.md,
+    # classification/reasoning calls should favour the top-tier model since a
+    # wrong subject/chapter/topic silently corrupts a student's weakness
+    # profile — cheap/fast lite models are the last resort here, not the
+    # first choice like extraction's chain.
+    gemini_reasoning_models: list[str] = [
+        "gemini-2.5-pro",
+        "gemini-3.6-flash",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-flash-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash-lite",
+    ]
 
     # Page render resolution for vision extraction. 200 DPI verified legible
     # on the sample NEET paper incl. superscripts like "m s^-2"; 150 is not
     # reliably so.
     render_dpi: int = 200
 
+    # Resolution for per-question crops (app/ai_pipeline/crop_provider.py).
+    # Higher than render_dpi: the sample paper's own embedded question-block
+    # images are ~300 DPI equivalent at their physical size on the page —
+    # rendering the clip at 300 matches or exceeds that, satisfying "extract
+    # at original quality" without needing extract_image()'s broken SMask path.
+    question_crop_dpi: int = 300
+
+    # Shared bounded-concurrency setting for I/O-bound AI pipeline stages
+    # (app/core/parallel.py) — page extraction today, question classification
+    # and any future stage (summaries, tagging, ...) once built.
+    ai_pipeline_max_workers: int = 5
+
     max_upload_mb: int = 50
+
+    # Configurable pipeline-orchestration layer (Memory.md, deferred since
+    # Phase 2 planning until now): each stage (extraction, classification,
+    # validation) stays independently callable either way — these only
+    # control whether finishing one automatically queues the next. Default
+    # False preserves today's manual-trigger-per-stage behavior; flip on via
+    # env once auto-chaining is actually wanted. Deliberately two separate
+    # flags, not one, since a paper's owner may want e.g. auto-classification
+    # but still want to manually decide when to spend validation's Gemini
+    # calls.
+    auto_chain_classification: bool = False
+    auto_chain_validation: bool = False
 
     def require(self, *names: str) -> None:
         """Fail loudly and specifically when a pipeline call needs config

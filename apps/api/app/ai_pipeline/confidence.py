@@ -11,7 +11,7 @@ it only changes where it lands in the review queue.
 import re
 from dataclasses import dataclass, field
 
-from app.ai_pipeline.schemas import ExtractedQuestion
+from app.ai_pipeline.schemas import ExtractedQuestion, QuestionValidationResult
 
 # Below this, a question is surfaced for priority human review.
 REVIEW_PRIORITY_THRESHOLD = 0.85
@@ -85,3 +85,62 @@ def score_question(q: ExtractedQuestion, expected_number: int | None = None) -> 
         reasons.append("Stem depends on a figure.")
 
     return ConfidenceResult(score=round(max(0.0, min(1.0, score)), 3), reasons=reasons)
+
+
+def score_validation(result: QuestionValidationResult) -> ConfidenceResult:
+    """Same philosophy as score_question: the validator's own self-reported
+    confidence is necessary but not sufficient — a False on any specific
+    check pulls the score down regardless of what model_confidence claims."""
+    score = result.model_confidence
+    reasons: list[str] = []
+
+    def _flag(condition: bool, cap: float, message: str) -> None:
+        nonlocal score
+        if condition:
+            score = min(score, cap)
+            reasons.append(message)
+
+    _flag(not result.is_complete, 0.2, "Validator flagged the question as incomplete.")
+    _flag(not result.all_options_present, 0.3, "Validator flagged one or more options as missing.")
+    _flag(result.missing_text_detected, 0.4, "Validator detected missing text.")
+    _flag(not result.numbering_correct, 0.5, "Validator flagged the question number as incorrect.")
+    _flag(not result.text_matches_image, 0.3, "Validator flagged the extracted text as not matching the image.")
+    _flag(not result.subject_correct, 0.5, "Validator flagged the subject as incorrect.")
+    _flag(not result.chapter_correct, 0.6, "Validator flagged the chapter as incorrect.")
+    _flag(not result.topic_correct, 0.7, "Validator flagged the topic as incorrect.")
+    _flag(not result.difficulty_reasonable, 0.7, "Validator flagged the difficulty as unreasonable.")
+    _flag(not result.estimated_time_reasonable, 0.8, "Validator flagged the estimated time as unreasonable.")
+    _flag(
+        result.references_figure and not result.figure_attached,
+        0.2,
+        "Validator flagged: question references a figure but none is attached.",
+    )
+    _flag(
+        result.references_figure and not result.crop_contains_correct_figure,
+        0.3,
+        "Validator flagged the crop as showing the wrong figure.",
+    )
+
+    if result.question_notes:
+        reasons.append(f"Question notes: {result.question_notes}")
+    if result.classification_notes:
+        reasons.append(f"Classification notes: {result.classification_notes}")
+    if result.diagram_notes:
+        reasons.append(f"Diagram notes: {result.diagram_notes}")
+
+    return ConfidenceResult(score=round(max(0.0, min(1.0, score)), 3), reasons=reasons)
+
+
+def compute_overall_confidence(
+    extraction: float | None,
+    classification: float | None = None,
+    validation: float | None = None,
+) -> float | None:
+    """The one field the review queue actually sorts/gates on
+    (Question.confidence_score) — the lower of whichever sub-scores exist so
+    far. Extraction-only today, extraction+classification once classified,
+    all three once validated; no behavior change for a question that hasn't
+    reached a later stage yet, since a stage that hasn't run contributes
+    nothing to the min()."""
+    scores = [s for s in (extraction, classification, validation) if s is not None]
+    return min(scores) if scores else None

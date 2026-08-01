@@ -2,13 +2,13 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
 
 UPLOAD_STATUSES = (
-    "uploaded",       # PDF stored in R2, nothing processed yet
+    "uploaded",       # PDF stored in object storage, nothing processed yet
     "processing",     # a worker is rendering/extracting
     "extracted",      # questions produced, sitting in the review queue
     "failed",         # see ExtractionJob.error_message
@@ -25,7 +25,8 @@ class Upload(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     filename: Mapped[str] = mapped_column(String, nullable=False)
-    # Object key in R2 — the original PDF is never discarded.
+    # Object key in the active storage backend (see app/core/storage.py) — the
+    # original PDF is never discarded. Column name predates the current backend.
     r2_key: Mapped[str] = mapped_column(String, nullable=False)
     file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -63,11 +64,29 @@ class ExtractionJob(Base):
         Enum(*JOB_STATUSES, name="job_status"), nullable=False, default="queued"
     )
     pages_total: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Pages that completed successfully. Pages are now processed concurrently
+    # (app/core/parallel.py) so this is a plain count, not a "highest page
+    # number reached" — concurrent pages don't finish in page order.
     pages_done: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     questions_extracted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Pages that failed even after their own independent retries: each entry
+    # is {"page_number": int, "error": str, "attempts": int}. A non-empty list
+    # is why the job is marked "failed" even when most pages succeeded — per
+    # Rules.md, a partial failure must stay visible to Admin, not just the
+    # pages that did work.
+    failed_pages: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    # Populated once at the end of a successful/failed run (see
+    # app/ai_pipeline/quality_report.py + workers/tasks.py's extract_upload):
+    # expected/extracted counts, missing question numbers, per-page failures,
+    # retry/suspicious-page counters. Null until the job actually finishes.
+    quality_report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     upload: Mapped["Upload"] = relationship(back_populates="jobs")
+
+    @property
+    def pages_failed(self) -> int:
+        return len(self.failed_pages or [])

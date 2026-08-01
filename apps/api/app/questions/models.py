@@ -37,7 +37,15 @@ class Question(Base):
     # nullable: vision-first extraction has no path that produces a question
     # without one.
     source_page_image_url: Mapped[str] = mapped_column(String, nullable=False)
+    # The overall confidence — min() of whichever of the three below exist so
+    # far (app/ai_pipeline/confidence.py's compute_overall_confidence). Kept
+    # as the one field the review queue sorts/gates on (existing index,
+    # existing threshold) even though it's now a composite, not a single
+    # score — see Memory.md for why this wasn't renamed.
     confidence_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    extraction_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    classification_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    validation_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[str] = mapped_column(
         Enum(*QUESTION_STATUSES, name="question_status"), nullable=False, default="pending_review"
     )
