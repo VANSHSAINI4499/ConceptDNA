@@ -13,6 +13,12 @@ export type OptionType = "text" | "image" | "latex";
 // Never auto-published — see Rules.md. approved is the only status a Student may see.
 export type QuestionStatus = "pending_review" | "approved" | "rejected";
 
+// Which crop-provider produced source_page_image_url/image_url — "embedded"
+// (extracted from the PDF's own embedded images), "yolo" (reserved for a
+// future detection-based fallback, not built yet), or "full_page" (no
+// confident per-question crop found, per app/ai_pipeline/crop_provider.py).
+export type CropSource = "embedded" | "yolo" | "full_page";
+
 export interface QuestionOption {
   id: string;
   question_id: string;
@@ -35,6 +41,9 @@ export interface Question {
   // Source page-image crop — always persisted, per Architecture.md.
   source_page_image_url: string;
   confidence_score: number | null;
+  extraction_confidence: number | null;
+  classification_confidence: number | null;
+  validation_confidence: number | null;
   status: QuestionStatus;
   bloom_taxonomy: string | null;
   ncert_mapping: string | null;
@@ -43,4 +52,131 @@ export interface Question {
   options: QuestionOption[];
   created_at: string;
   updated_at: string;
+  // --- Provenance (Phase 2) ---
+  upload_id: string | null;
+  source_page_number: number | null;
+  source_question_number: number | null;
+  extraction_model: string | null;
+}
+
+// --- Admin Review UI (Phase 3, brought forward) response/request shapes ---
+// These mirror app/admin/schemas.py exactly — they're API DTOs, not the raw
+// domain model above (e.g. classification_model/needs_priority_review are
+// derived from Question.metadata server-side, not stored fields).
+
+export interface QuestionListItem {
+  id: string;
+  upload_id: string | null;
+  source_page_number: number | null;
+  source_question_number: number | null;
+  question_type: QuestionType;
+  subject: string | null;
+  chapter: string | null;
+  topic: string | null;
+  difficulty: string | null;
+  status: QuestionStatus;
+  confidence_score: number | null;
+  extraction_confidence: number | null;
+  classification_confidence: number | null;
+  validation_confidence: number | null;
+  needs_priority_review: boolean;
+  extraction_model: string | null;
+  classification_model: string | null;
+  crop_source: CropSource | null;
+  created_at: string;
+}
+
+export interface ValidationNotes {
+  is_complete: boolean;
+  all_options_present: boolean;
+  missing_text_detected: boolean;
+  numbering_correct: boolean;
+  text_matches_image: boolean;
+  question_notes: string;
+  subject_correct: boolean;
+  chapter_correct: boolean;
+  topic_correct: boolean;
+  difficulty_reasonable: boolean;
+  estimated_time_reasonable: boolean;
+  classification_notes: string;
+  references_figure: boolean;
+  figure_attached: boolean;
+  crop_contains_correct_figure: boolean;
+  diagram_notes: string;
+}
+
+export interface QuestionDetailResponse {
+  id: string;
+  upload_id: string | null;
+  source_page_number: number | null;
+  source_question_number: number | null;
+  question_type: QuestionType;
+  stem_text: string | null;
+  options: QuestionOption[];
+  subject: string | null;
+  chapter: string | null;
+  topic: string | null;
+  difficulty: string | null;
+  estimated_time_seconds: number | null;
+  status: QuestionStatus;
+  confidence_score: number | null;
+  extraction_confidence: number | null;
+  classification_confidence: number | null;
+  validation_confidence: number | null;
+  needs_priority_review: boolean;
+  confidence_reasons: string[];
+  has_figure: boolean;
+  structured_data: Record<string, unknown>;
+  uncertainty_notes: string;
+  extraction_model: string | null;
+  classification_model: string | null;
+  classification_uncertainty_notes: string | null;
+  crop_source: CropSource | null;
+  image_url: string;
+  validation_model: string | null;
+  validation_notes: ValidationNotes | null;
+  metadata: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OptionUpdate {
+  option_type: OptionType;
+  content: string;
+  is_correct: boolean;
+  order_index: number;
+  label: string | null;
+}
+
+export interface QuestionUpdate {
+  stem_text?: string;
+  subject?: string;
+  chapter?: string;
+  topic?: string;
+  difficulty?: string;
+  estimated_time_seconds?: number;
+  options?: OptionUpdate[];
+}
+
+export interface QuestionRejectRequest {
+  reason?: string | null;
+}
+
+export interface PaginatedQuestions {
+  items: QuestionListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface QuestionListFilters {
+  upload_id?: string;
+  subject?: string;
+  chapter?: string;
+  topic?: string;
+  difficulty?: string;
+  status?: string;
+  search?: string;
+  page?: number;
+  page_size?: number;
 }

@@ -53,7 +53,9 @@ export default async function DashboardPage() {
 
       {profile.role === "admin" ? (
         <p className="mt-6 text-sm text-ink-60">
-          No question bank uploads yet — the ingestion pipeline is Phase 2.
+          <a href="/admin" className="text-helix underline">
+            Go to Admin →
+          </a>
         </p>
       ) : (
         <p className="mt-6 text-sm text-ink-60">

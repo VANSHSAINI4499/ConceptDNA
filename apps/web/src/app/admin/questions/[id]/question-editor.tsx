@@ -1,0 +1,294 @@
+"use client";
+
+import { useState } from "react";
+import Image from "next/image";
+import type { OptionUpdate, QuestionDetailResponse } from "@conceptdna/shared-types";
+import { ApiError, approveQuestion, rejectQuestion, updateQuestion } from "@/lib/api";
+import Badge from "@/components/Badge";
+import Button from "@/components/Button";
+
+const SUBJECTS = ["Physics", "Chemistry", "Botany", "Zoology"];
+const DIFFICULTIES = ["easy", "medium", "hard"];
+
+const inputClass =
+  "w-full rounded border border-ink-60/30 bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-helix";
+
+const STATUS_TONE = {
+  pending_review: "signal",
+  approved: "helix",
+  rejected: "neutral",
+} as const;
+
+export default function QuestionEditor({
+  accessToken,
+  initial,
+}: {
+  accessToken: string;
+  initial: QuestionDetailResponse;
+}) {
+  const [question, setQuestion] = useState(initial);
+  const [stemText, setStemText] = useState(initial.stem_text ?? "");
+  const [subject, setSubject] = useState(initial.subject ?? "");
+  const [chapter, setChapter] = useState(initial.chapter ?? "");
+  const [topic, setTopic] = useState(initial.topic ?? "");
+  const [difficulty, setDifficulty] = useState(initial.difficulty ?? "");
+  const [estimatedTime, setEstimatedTime] = useState(initial.estimated_time_seconds ?? 0);
+  const [options, setOptions] = useState<OptionUpdate[]>(
+    initial.options.map((o) => ({
+      option_type: o.option_type,
+      content: o.content,
+      is_correct: o.is_correct,
+      order_index: o.order_index,
+      label: o.label,
+    })),
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+
+  function updateOption(index: number, patch: Partial<OptionUpdate>) {
+    setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, ...patch } : o)));
+  }
+
+  function markCorrect(index: number) {
+    setOptions((prev) => prev.map((o, i) => ({ ...o, is_correct: i === index })));
+  }
+
+  async function handleSave() {
+    setError(null);
+    setFieldError(null);
+    setSaving(true);
+    try {
+      const updated = await updateQuestion(accessToken, question.id, {
+        stem_text: stemText,
+        subject: subject || undefined,
+        chapter: chapter || undefined,
+        topic: topic || undefined,
+        difficulty: difficulty || undefined,
+        estimated_time_seconds: estimatedTime || undefined,
+        options,
+      });
+      setQuestion(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save changes.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleApprove() {
+    setError(null);
+    setFieldError(null);
+    setSaving(true);
+    try {
+      await handleSave();
+      const approved = await approveQuestion(accessToken, question.id);
+      setQuestion(approved);
+    } catch (err) {
+      if (err instanceof ApiError && err.field) {
+        setFieldError(err.message);
+      } else {
+        setError(err instanceof Error ? err.message : "Could not approve.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleReject() {
+    setError(null);
+    setSaving(true);
+    try {
+      const rejected = await rejectQuestion(accessToken, question.id, {
+        reason: rejectReason || undefined,
+      });
+      setQuestion(rejected);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not reject.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-8 md:grid-cols-2">
+      <div>
+        <div className="relative aspect-[3/4] w-full overflow-hidden rounded border border-ink-60/20 bg-ink-60/5">
+          <Image src={question.image_url} alt="Source page crop" fill className="object-contain" unoptimized />
+        </div>
+
+        <div className="mt-4 rounded border border-ink-60/20 p-3 text-sm">
+          <div className="flex items-center justify-between">
+            <span className="font-serif">Extraction &amp; classification</span>
+            <Badge tone={STATUS_TONE[question.status]}>{question.status}</Badge>
+          </div>
+          <dl className="mt-2 space-y-1 text-ink-60">
+            <Row label="Overall confidence" value={question.confidence_score?.toFixed(2) ?? "—"} />
+            <Row label="Extraction confidence" value={question.extraction_confidence?.toFixed(2) ?? "—"} />
+            <Row
+              label="Classification confidence"
+              value={question.classification_confidence?.toFixed(2) ?? "—"}
+            />
+            <Row label="Validation confidence" value={question.validation_confidence?.toFixed(2) ?? "—"} />
+            <Row label="Priority review" value={question.needs_priority_review ? "yes" : "no"} />
+            <Row label="Crop source" value={question.crop_source ?? "—"} />
+            <Row label="Extraction model" value={question.extraction_model ?? "—"} />
+            <Row label="Classification model" value={question.classification_model ?? "—"} />
+            <Row label="Validation model" value={question.validation_model ?? "—"} />
+            {question.confidence_reasons.length > 0 && (
+              <div>
+                <span className="text-ink">Confidence reasons:</span>
+                <ul className="ml-4 list-disc">
+                  {question.confidence_reasons.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {question.uncertainty_notes && <Row label="Extraction notes" value={question.uncertainty_notes} />}
+            {question.classification_uncertainty_notes && (
+              <Row label="Classification notes" value={question.classification_uncertainty_notes} />
+            )}
+            {question.validation_notes && (
+              <>
+                {question.validation_notes.question_notes && (
+                  <Row label="Validation: question" value={question.validation_notes.question_notes} />
+                )}
+                {question.validation_notes.classification_notes && (
+                  <Row
+                    label="Validation: classification"
+                    value={question.validation_notes.classification_notes}
+                  />
+                )}
+                {question.validation_notes.diagram_notes && (
+                  <Row label="Validation: diagram" value={question.validation_notes.diagram_notes} />
+                )}
+              </>
+            )}
+          </dl>
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-sm text-ink-60">Question text</label>
+        <textarea
+          value={stemText}
+          onChange={(e) => setStemText(e.target.value)}
+          rows={4}
+          className={`${inputClass} mt-1`}
+        />
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <label className="block text-sm text-ink-60">
+            Subject
+            <select value={subject} onChange={(e) => setSubject(e.target.value)} className={`${inputClass} mt-1`}>
+              <option value="">—</option>
+              {SUBJECTS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm text-ink-60">
+            Difficulty
+            <select
+              value={difficulty}
+              onChange={(e) => setDifficulty(e.target.value)}
+              className={`${inputClass} mt-1`}
+            >
+              <option value="">—</option>
+              {DIFFICULTIES.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm text-ink-60">
+            Chapter
+            <input value={chapter} onChange={(e) => setChapter(e.target.value)} className={`${inputClass} mt-1`} />
+          </label>
+          <label className="block text-sm text-ink-60">
+            Topic
+            <input value={topic} onChange={(e) => setTopic(e.target.value)} className={`${inputClass} mt-1`} />
+          </label>
+          <label className="block text-sm text-ink-60">
+            Estimated time (s)
+            <input
+              type="number"
+              min={1}
+              value={estimatedTime}
+              onChange={(e) => setEstimatedTime(Number(e.target.value))}
+              className={`${inputClass} mt-1`}
+            />
+          </label>
+        </div>
+
+        <div className="mt-6">
+          <span className="text-sm text-ink-60">
+            Options (select the correct one before approving)
+          </span>
+          <ul className="mt-2 space-y-2">
+            {options.map((opt, i) => (
+              <li key={i} className="flex items-start gap-2">
+                <input
+                  type="radio"
+                  name="correct-option"
+                  checked={opt.is_correct}
+                  onChange={() => markCorrect(i)}
+                  className="mt-2"
+                />
+                <div className="flex-1">
+                  {opt.option_type === "image" && (
+                    <div className="text-xs text-ink-60">image — description only, see crop above</div>
+                  )}
+                  <textarea
+                    value={opt.content}
+                    onChange={(e) => updateOption(i, { content: e.target.value })}
+                    rows={opt.option_type === "text" ? 1 : 2}
+                    className={inputClass}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+          {fieldError && <p className="mt-2 text-sm text-signal">{fieldError}</p>}
+        </div>
+
+        {error && <p className="mt-4 text-sm text-signal">{error}</p>}
+
+        <label className="mt-6 block text-sm text-ink-60">
+          Rejection reason (optional, used only if you reject)
+          <input
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            className={`${inputClass} mt-1`}
+          />
+        </label>
+
+        <div className="mt-4 flex gap-3">
+          <Button variant="secondary" onClick={handleSave} loading={saving}>
+            Save changes
+          </Button>
+          <Button variant="primary" onClick={handleApprove} loading={saving}>
+            Approve
+          </Button>
+          <Button variant="danger" onClick={handleReject} loading={saving}>
+            Reject
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <span>{label}</span>
+      <span className="text-ink">{value}</span>
+    </div>
+  );
+}
