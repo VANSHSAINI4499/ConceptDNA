@@ -1,4 +1,7 @@
 import type {
+  AttemptDetailResponse,
+  AttemptResponse,
+  AttemptResultResponse,
   ClassificationJob,
   ExtractionJob,
   PaginatedQuestions,
@@ -6,6 +9,9 @@ import type {
   QuestionListFilters,
   QuestionRejectRequest,
   QuestionUpdate,
+  SubmitAnswerRequest,
+  TestCreateRequest,
+  TestDetailResponse,
   Upload,
   ValidationJob,
 } from "@conceptdna/shared-types";
@@ -265,6 +271,73 @@ export async function rejectQuestion(
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Student: Test Engine (Phase 4) ---
+
+export async function createTest(accessToken: string, body: TestCreateRequest): Promise<TestDetailResponse> {
+  const res = await fetch(`${API_BASE_URL}/tests`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getTest(accessToken: string, testId: string): Promise<TestDetailResponse> {
+  const res = await fetch(`${API_BASE_URL}/tests/${testId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function startAttempt(accessToken: string, testId: string): Promise<AttemptResponse> {
+  const res = await fetch(`${API_BASE_URL}/tests/${testId}/start`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function submitAnswer(
+  accessToken: string,
+  attemptId: string,
+  body: SubmitAnswerRequest,
+): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/attempts/${attemptId}/answers`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+}
+
+export async function submitAttempt(accessToken: string, attemptId: string): Promise<AttemptResultResponse> {
+  const res = await fetch(`${API_BASE_URL}/attempts/${attemptId}/submit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getAttempt(accessToken: string, attemptId: string): Promise<AttemptDetailResponse> {
+  const res = await fetch(`${API_BASE_URL}/attempts/${attemptId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
   });
   if (!res.ok) return parseError(res);
   return res.json();

@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.admin.router import router as admin_router
 from app.auth.router import router as auth_router
 from app.core.config import get_settings
+from app.tests.router import attempts_router, router as tests_router
 
 logger = logging.getLogger("conceptdna")
 
@@ -57,6 +58,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(tests_router)
+app.include_router(attempts_router)
 
 
 @app.get("/health")

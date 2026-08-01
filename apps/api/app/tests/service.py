@@ -1,0 +1,238 @@
+"""Test generation ("intelligent selection", no AI call) and attempt lifecycle.
+
+Phase 4 per Phases.md: Diagnostic/Practice/Mock generation + attempt capture,
+ending in a raw score — the richer topic/time/difficulty breakdown is
+Phase 5's Performance Analysis, not built here.
+"""
+
+import random
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import Session
+
+from app.questions.models import Option, Question
+from app.tests.models import Attempt, AttemptAnswer, Test, TestQuestion
+from app.tests.schemas import PracticeConfig
+
+SUBJECTS = ("Physics", "Chemistry", "Botany", "Zoology")
+
+DEFAULT_MARKING_SCHEME = {"correct": 4, "wrong": -1, "unattempted": 0}
+
+# Fixed presets — no student input needed for diagnostic/mock. Not specified
+# numerically anywhere in PRD.md/Architecture.md; these are a documented,
+# easily-changed default, not a hard requirement.
+DIAGNOSTIC_QUESTIONS_PER_SUBJECT = 10  # 40 total, broad coverage across all four subjects
+DIAGNOSTIC_DIFFICULTY_MIX = {"easy": 0.4, "medium": 0.4, "hard": 0.2}
+# 45 per subject / 180 total, matches PRD.md's explicit NEET mock format.
+MOCK_QUESTIONS_PER_SUBJECT = 45
+
+
+class InsufficientQuestionsError(Exception):
+    """Raised instead of silently returning fewer questions than requested —
+    matches this project's established "honest failure over a silent gap"
+    pattern (see app/ai_pipeline/extractor.py's ExtractionQualityError)."""
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _bucket_counts(total: int, mix: dict[str, float]) -> dict[str, int]:
+    """Splits `total` across difficulty buckets by fraction, reconciling
+    rounding so the buckets sum to exactly `total` rather than silently
+    landing a question or two short."""
+    raw = {d: total * frac for d, frac in mix.items()}
+    counts = {d: int(v) for d, v in raw.items()}
+    remainder = total - sum(counts.values())
+    if remainder > 0:
+        order = sorted(raw, key=lambda d: raw[d] - counts[d], reverse=True)
+        for d in order[:remainder]:
+            counts[d] += 1
+    return counts
+
+
+def _select_questions(
+    db: Session,
+    *,
+    subject: str,
+    chapter: str | None,
+    topic: str | None,
+    difficulty: str | None,
+    count: int,
+) -> list[Question]:
+    """A Student may only ever be served `approved` questions (Rules.md) —
+    the one hard filter every branch of generate_test goes through."""
+    query = db.query(Question).filter(Question.status == "approved", Question.subject == subject)
+    if chapter:
+        query = query.filter(Question.chapter == chapter)
+    if topic:
+        query = query.filter(Question.topic == topic)
+    if difficulty:
+        query = query.filter(Question.difficulty == difficulty)
+    candidates = query.all()
+    if len(candidates) < count:
+        raise InsufficientQuestionsError(
+            f"Need {count} approved question(s) for subject={subject!r} chapter={chapter!r} "
+            f"topic={topic!r} difficulty={difficulty!r}, only {len(candidates)} available."
+        )
+    return random.sample(candidates, count)
+
+
+def generate_test(
+    db: Session, student_id: uuid.UUID, test_type: str, config: PracticeConfig | None
+) -> Test:
+    if test_type == "practice":
+        if config is None:
+            raise ValueError("practice tests require a config")
+        counts = _bucket_counts(config.count, config.difficulty_mix)
+        selected: list[Question] = []
+        for difficulty, n in counts.items():
+            if n == 0:
+                continue
+            selected += _select_questions(
+                db, subject=config.subject, chapter=config.chapter, topic=config.topic,
+                difficulty=difficulty, count=n,
+            )
+        test_config = {
+            "subject": config.subject,
+            "chapter": config.chapter,
+            "topic": config.topic,
+            "count": config.count,
+            "difficulty_mix": config.difficulty_mix,
+            "marking_scheme": DEFAULT_MARKING_SCHEME,
+        }
+
+    elif test_type == "diagnostic":
+        selected = []
+        for subject in SUBJECTS:
+            counts = _bucket_counts(DIAGNOSTIC_QUESTIONS_PER_SUBJECT, DIAGNOSTIC_DIFFICULTY_MIX)
+            for difficulty, n in counts.items():
+                if n == 0:
+                    continue
+                selected += _select_questions(
+                    db, subject=subject, chapter=None, topic=None, difficulty=difficulty, count=n
+                )
+        test_config = {
+            "questions_per_subject": DIAGNOSTIC_QUESTIONS_PER_SUBJECT,
+            "difficulty_mix": DIAGNOSTIC_DIFFICULTY_MIX,
+            "marking_scheme": DEFAULT_MARKING_SCHEME,
+        }
+
+    elif test_type == "mock":
+        # Real NEET mocks aren't difficulty-curated by the student — natural
+        # distribution within each subject, not bucketed.
+        selected = []
+        for subject in SUBJECTS:
+            selected += _select_questions(
+                db, subject=subject, chapter=None, topic=None, difficulty=None,
+                count=MOCK_QUESTIONS_PER_SUBJECT,
+            )
+        test_config = {
+            "questions_per_subject": MOCK_QUESTIONS_PER_SUBJECT,
+            "marking_scheme": DEFAULT_MARKING_SCHEME,
+        }
+
+    else:
+        raise ValueError(f"Unknown test_type: {test_type}")
+
+    random.shuffle(selected)
+
+    test = Test(test_type=test_type, student_id=student_id, config=test_config)
+    db.add(test)
+    db.flush()
+    for i, q in enumerate(selected):
+        db.add(TestQuestion(test_id=test.id, question_id=q.id, order_index=i))
+    db.commit()
+    db.refresh(test)
+    return test
+
+
+def start_attempt(db: Session, test: Test) -> Attempt:
+    """Idempotent: returns the existing in_progress Attempt rather than
+    creating a duplicate if the student re-opens a test they already began."""
+    existing = db.query(Attempt).filter_by(test_id=test.id, status="in_progress").first()
+    if existing is not None:
+        return existing
+
+    attempt = Attempt(test_id=test.id, student_id=test.student_id)
+    db.add(attempt)
+    if test.started_at is None:
+        test.started_at = _now()
+    db.commit()
+    db.refresh(attempt)
+    return attempt
+
+
+def submit_answer(
+    db: Session,
+    attempt: Attempt,
+    question_id: uuid.UUID,
+    selected_option_id: uuid.UUID | None,
+    time_spent_seconds: int | None,
+) -> AttemptAnswer:
+    """Upserts one question's answer. `is_correct` is always computed here,
+    server-side, from the option actually selected — never accepted from the
+    client (Rules.md: server is the source of truth for scoring)."""
+    is_correct = None
+    if selected_option_id is not None:
+        option = db.get(Option, selected_option_id)
+        if option is None or option.question_id != question_id:
+            raise ValueError("selected_option_id does not belong to question_id")
+        is_correct = option.is_correct
+
+    answer = db.query(AttemptAnswer).filter_by(attempt_id=attempt.id, question_id=question_id).first()
+    if answer is None:
+        answer = AttemptAnswer(attempt_id=attempt.id, question_id=question_id)
+        db.add(answer)
+
+    answer.selected_option_id = selected_option_id
+    answer.is_correct = is_correct
+    answer.time_spent_seconds = time_spent_seconds
+    answer.answered_at = _now()
+    db.commit()
+    db.refresh(answer)
+    return answer
+
+
+def finalize_attempt(db: Session, attempt: Attempt) -> dict:
+    """Marks the attempt (and its test) submitted and computes the raw
+    score from the test's own marking-scheme snapshot (never the current
+    default — a later scheme change must never retroactively change an
+    already-taken test's meaning). Stops at raw score + counts —
+    topic/time/difficulty breakdown is Phase 5's job, not this one's."""
+    test = attempt.test
+    marking_scheme = (test.config or {}).get("marking_scheme", DEFAULT_MARKING_SCHEME)
+    answers_by_question = {a.question_id: a for a in attempt.answers}
+
+    correct = wrong = unattempted = 0
+    score = 0.0
+    for tq in test.questions:
+        answer = answers_by_question.get(tq.question_id)
+        if answer is None or answer.selected_option_id is None:
+            unattempted += 1
+            score += marking_scheme.get("unattempted", 0)
+        elif answer.is_correct:
+            correct += 1
+            score += marking_scheme.get("correct", 4)
+        else:
+            wrong += 1
+            score += marking_scheme.get("wrong", -1)
+
+    attempt.status = "submitted"
+    attempt.submitted_at = _now()
+    attempt.score = score
+    test.status = "submitted"
+    test.submitted_at = attempt.submitted_at
+    db.commit()
+
+    total_questions = len(test.questions)
+    return {
+        "attempt_id": str(attempt.id),
+        "score": score,
+        "max_possible_score": total_questions * marking_scheme.get("correct", 4),
+        "total_questions": total_questions,
+        "correct_count": correct,
+        "wrong_count": wrong,
+        "unattempted_count": unattempted,
+    }

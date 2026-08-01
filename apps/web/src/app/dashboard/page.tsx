@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { completeSignup, getMeOrNull } from "@/lib/api";
@@ -59,7 +60,9 @@ export default async function DashboardPage() {
         </p>
       ) : (
         <p className="mt-6 text-sm text-ink-60">
-          The question bank is empty — there is nothing to practice yet.
+          <Link href="/tests/new" className="text-helix underline">
+            Start a test →
+          </Link>
         </p>
       )}
     </main>

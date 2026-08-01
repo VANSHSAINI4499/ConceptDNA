@@ -1,0 +1,232 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session, selectinload
+
+from app.auth.models import Profile
+from app.core import storage
+from app.core.db import get_db
+from app.core.security import require_role
+from app.questions.models import Question
+from app.tests.models import Attempt, Test
+from app.tests.schemas import (
+    AttemptAnswerResponse,
+    AttemptDetailResponse,
+    AttemptResponse,
+    AttemptResultResponse,
+    StudentOptionResponse,
+    StudentQuestionResponse,
+    SubmitAnswerRequest,
+    TestCreateRequest,
+    TestDetailResponse,
+    TestResponse,
+)
+from app.tests.service import (
+    InsufficientQuestionsError,
+    finalize_attempt,
+    generate_test,
+    start_attempt,
+    submit_answer,
+)
+
+router = APIRouter(prefix="/tests", tags=["tests"])
+
+
+def _test_response(test: Test) -> TestResponse:
+    latest_attempt = max(test.attempts, key=lambda a: a.started_at) if test.attempts else None
+    return TestResponse(
+        id=str(test.id),
+        test_type=test.test_type,
+        status=test.status,
+        config=test.config or {},
+        question_count=len(test.questions),
+        latest_attempt_id=str(latest_attempt.id) if latest_attempt else None,
+        created_at=test.created_at,
+        started_at=test.started_at,
+        submitted_at=test.submitted_at,
+    )
+
+
+def _test_detail_response(db: Session, test: Test) -> TestDetailResponse:
+    # TestQuestion has no `question` relationship (Phase 1's schema only
+    # defined test_id/question_id/order_index) — batch-fetch instead of
+    # per-row db.get() to avoid N+1.
+    tqs = sorted(test.questions, key=lambda tq: tq.order_index)
+    questions_by_id = {
+        q.id: q
+        for q in db.query(Question)
+        .options(selectinload(Question.options))
+        .filter(Question.id.in_([tq.question_id for tq in tqs]))
+    }
+    questions = []
+    for tq in tqs:
+        q = questions_by_id[tq.question_id]
+        questions.append(
+            StudentQuestionResponse(
+                id=str(q.id),
+                order_index=tq.order_index,
+                question_type=q.question_type,
+                stem_text=q.stem_text,
+                options=[
+                    StudentOptionResponse(
+                        id=str(o.id),
+                        option_type=o.option_type,
+                        content=o.content,
+                        order_index=o.order_index,
+                        label=o.label,
+                    )
+                    for o in sorted(q.options, key=lambda o: o.order_index)
+                ],
+                image_url=storage.presigned_url(q.source_page_image_url),
+            )
+        )
+    base = _test_response(test)
+    return TestDetailResponse(**base.model_dump(), questions=questions)
+
+
+def _attempt_response(attempt: Attempt) -> AttemptResponse:
+    return AttemptResponse(
+        id=str(attempt.id),
+        test_id=str(attempt.test_id),
+        status=attempt.status,
+        started_at=attempt.started_at,
+        submitted_at=attempt.submitted_at,
+        score=float(attempt.score) if attempt.score is not None else None,
+    )
+
+
+def _attempt_detail_response(attempt: Attempt) -> AttemptDetailResponse:
+    base = _attempt_response(attempt)
+    answers = [
+        AttemptAnswerResponse(
+            question_id=str(a.question_id),
+            selected_option_id=str(a.selected_option_id) if a.selected_option_id else None,
+            is_correct=a.is_correct,
+            time_spent_seconds=a.time_spent_seconds,
+            answered_at=a.answered_at,
+        )
+        for a in attempt.answers
+    ]
+    return AttemptDetailResponse(**base.model_dump(), answers=answers)
+
+
+def _get_own_test(db: Session, test_id: uuid.UUID, student: Profile) -> Test:
+    test = db.get(Test, test_id)
+    if test is None:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such test."})
+    if test.student_id != student.id:
+        raise HTTPException(status_code=403, detail={"code": "forbidden", "message": "Not your test."})
+    return test
+
+
+def _get_own_attempt(db: Session, attempt_id: uuid.UUID, student: Profile) -> Attempt:
+    attempt = db.get(Attempt, attempt_id)
+    if attempt is None:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such attempt."})
+    if attempt.student_id != student.id:
+        raise HTTPException(status_code=403, detail={"code": "forbidden", "message": "Not your attempt."})
+    return attempt
+
+
+@router.post("", response_model=TestResponse, status_code=201)
+def create_test(
+    body: TestCreateRequest,
+    student: Profile = Depends(require_role("student")),
+    db: Session = Depends(get_db),
+) -> TestResponse:
+    try:
+        test = generate_test(db, student.id, body.test_type, body.config)
+    except InsufficientQuestionsError as exc:
+        raise HTTPException(
+            status_code=400, detail={"code": "insufficient_questions", "message": str(exc)}
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"code": "invalid_request", "message": str(exc)}) from exc
+    return _test_response(test)
+
+
+@router.get("/{test_id}", response_model=TestDetailResponse)
+def get_test(
+    test_id: uuid.UUID,
+    student: Profile = Depends(require_role("student")),
+    db: Session = Depends(get_db),
+) -> TestDetailResponse:
+    test = _get_own_test(db, test_id, student)
+    return _test_detail_response(db, test)
+
+
+@router.post("/{test_id}/start", response_model=AttemptResponse, status_code=201)
+def start_test_attempt(
+    test_id: uuid.UUID,
+    student: Profile = Depends(require_role("student")),
+    db: Session = Depends(get_db),
+) -> AttemptResponse:
+    test = _get_own_test(db, test_id, student)
+    attempt = start_attempt(db, test)
+    return _attempt_response(attempt)
+
+
+attempts_router = APIRouter(prefix="/attempts", tags=["tests"])
+
+
+@attempts_router.get("/{attempt_id}", response_model=AttemptDetailResponse)
+def get_attempt(
+    attempt_id: uuid.UUID,
+    student: Profile = Depends(require_role("student")),
+    db: Session = Depends(get_db),
+) -> AttemptDetailResponse:
+    attempt = _get_own_attempt(db, attempt_id, student)
+    return _attempt_detail_response(attempt)
+
+
+@attempts_router.patch("/{attempt_id}/answers", response_model=AttemptAnswerResponse)
+def patch_attempt_answer(
+    attempt_id: uuid.UUID,
+    body: SubmitAnswerRequest,
+    student: Profile = Depends(require_role("student")),
+    db: Session = Depends(get_db),
+) -> AttemptAnswerResponse:
+    attempt = _get_own_attempt(db, attempt_id, student)
+    if attempt.status != "in_progress":
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "attempt_not_in_progress", "message": "This attempt has already been submitted."},
+        )
+
+    question_id = uuid.UUID(body.question_id)
+    valid_question_ids = {tq.question_id for tq in attempt.test.questions}
+    if question_id not in valid_question_ids:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "question_not_in_test", "message": "That question is not part of this test."},
+        )
+
+    selected_option_id = uuid.UUID(body.selected_option_id) if body.selected_option_id else None
+    try:
+        answer = submit_answer(db, attempt, question_id, selected_option_id, body.time_spent_seconds)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"code": "invalid_option", "message": str(exc)}) from exc
+
+    return AttemptAnswerResponse(
+        question_id=str(answer.question_id),
+        selected_option_id=str(answer.selected_option_id) if answer.selected_option_id else None,
+        is_correct=answer.is_correct,
+        time_spent_seconds=answer.time_spent_seconds,
+        answered_at=answer.answered_at,
+    )
+
+
+@attempts_router.post("/{attempt_id}/submit", response_model=AttemptResultResponse)
+def submit_test_attempt(
+    attempt_id: uuid.UUID,
+    student: Profile = Depends(require_role("student")),
+    db: Session = Depends(get_db),
+) -> AttemptResultResponse:
+    attempt = _get_own_attempt(db, attempt_id, student)
+    if attempt.status != "in_progress":
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "attempt_not_in_progress", "message": "This attempt has already been submitted."},
+        )
+    result = finalize_attempt(db, attempt)
+    return AttemptResultResponse(**result)
