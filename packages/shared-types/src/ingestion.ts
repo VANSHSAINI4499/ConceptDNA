@@ -1,7 +1,10 @@
 // Admin ingestion pipeline (Phase 2) — mirrors app/admin/schemas.py exactly.
 
 export type UploadStatus = "uploaded" | "processing" | "extracted" | "failed";
-export type JobStatus = "queued" | "running" | "succeeded" | "failed";
+// "paused": the worker went silent (crash/kill/redeploy) mid-run — detected
+// by app/core/jobs.py's reconcile_stale_jobs, not set by the job itself.
+// "cancelled": reserved for a future explicit stop-this-job action.
+export type JobStatus = "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
 
 export interface FailedPage {
   page_number: number;
@@ -78,4 +81,37 @@ export interface ValidationJob {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+}
+
+export interface AnswerKeyJobCreate {
+  upload_id?: string | null;
+}
+
+export interface AnswerKeyJob {
+  id: string;
+  status: JobStatus;
+  upload_id: string | null;
+  questions_total: number | null;
+  questions_done: number;
+  questions_remaining: number;
+  questions_failed: number;
+  questions_retried: number;
+  failed_questions: FailedQuestion[];
+  error_message: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface BulkApproveRequest {
+  confidence_threshold: number;
+  upload_id?: string | null;
+  dry_run: boolean;
+}
+
+export interface BulkApproveResponse {
+  dry_run: boolean;
+  count: number;
+  sample_question_ids: string[];
+  skipped_no_correct_option: number;
 }

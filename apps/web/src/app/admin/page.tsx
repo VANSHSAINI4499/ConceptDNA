@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/require-admin";
 import { listUploads } from "@/lib/api";
-import UploadForm from "./upload-form";
 import Badge from "@/components/Badge";
+import Button from "@/components/Button";
 
 const STATUS_TONE = {
   uploaded: "neutral",
@@ -22,13 +22,17 @@ export default async function AdminHomePage() {
           <h1 className="font-serif text-xl">Admin</h1>
           <p className="mt-1 text-sm text-ink-60">Question-paper uploads and extraction jobs.</p>
         </div>
-        <Link href="/admin/questions" className="text-sm text-helix underline">
-          Review queue →
-        </Link>
-      </div>
-
-      <div className="mt-8">
-        <UploadForm accessToken={accessToken} />
+        <div className="flex items-center gap-4 text-sm">
+          <Link href="/admin/questions" className="text-helix underline">
+            Review queue →
+          </Link>
+          <Link href="/admin/bulk-approve" className="text-helix underline">
+            Bulk approve →
+          </Link>
+          <Link href="/admin/upload">
+            <Button>Upload PDFs</Button>
+          </Link>
+        </div>
       </div>
 
       <table className="mt-8 w-full text-left text-sm">

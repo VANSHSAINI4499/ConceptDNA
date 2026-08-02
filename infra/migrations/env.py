@@ -17,6 +17,7 @@ from app.questions import classification_models as questions_classification_mode
 from app.questions import ingestion_models as questions_ingestion_models  # noqa: F401,E402
 from app.questions import models as questions_models  # noqa: F401,E402
 from app.questions import validation_models as questions_validation_models  # noqa: F401,E402
+from app.questions import answer_key_models as questions_answer_key_models  # noqa: F401,E402
 from app.tests import models as tests_models  # noqa: F401,E402
 
 config = context.config

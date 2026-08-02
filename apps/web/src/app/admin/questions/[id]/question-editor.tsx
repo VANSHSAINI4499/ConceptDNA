@@ -131,11 +131,13 @@ export default function QuestionEditor({
               value={question.classification_confidence?.toFixed(2) ?? "—"}
             />
             <Row label="Validation confidence" value={question.validation_confidence?.toFixed(2) ?? "—"} />
+            <Row label="Answer key confidence" value={question.answer_key_confidence?.toFixed(2) ?? "—"} />
             <Row label="Priority review" value={question.needs_priority_review ? "yes" : "no"} />
             <Row label="Crop source" value={question.crop_source ?? "—"} />
             <Row label="Extraction model" value={question.extraction_model ?? "—"} />
             <Row label="Classification model" value={question.classification_model ?? "—"} />
             <Row label="Validation model" value={question.validation_model ?? "—"} />
+            <Row label="Answer key model" value={question.answer_key_model ?? "—"} />
             {question.confidence_reasons.length > 0 && (
               <div>
                 <span className="text-ink">Confidence reasons:</span>
@@ -165,6 +167,17 @@ export default function QuestionEditor({
                   <Row label="Validation: diagram" value={question.validation_notes.diagram_notes} />
                 )}
               </>
+            )}
+            {question.answer_key_notes && (
+              <div className="mt-2 border-t border-ink-60/20 pt-2">
+                <span className="text-ink">
+                  AI Answer Key{question.answer_key_notes.is_ambiguous && " — flagged ambiguous"}:
+                </span>
+                <p className="mt-1">{question.answer_key_notes.explanation}</p>
+                {question.answer_key_notes.reasoning && (
+                  <p className="mt-1 text-xs">{question.answer_key_notes.reasoning}</p>
+                )}
+              </div>
             )}
           </dl>
         </div>

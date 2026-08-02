@@ -85,6 +85,28 @@ class ValidationJobResponse(BaseModel):
     finished_at: datetime | None
 
 
+class AnswerKeyJobCreate(BaseModel):
+    # Omit or null to generate answer keys for every currently-unanswered
+    # question system-wide; set to scope the job to one upload's questions.
+    upload_id: str | None = None
+
+
+class AnswerKeyJobResponse(BaseModel):
+    id: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    upload_id: str | None
+    questions_total: int | None
+    questions_done: int
+    questions_remaining: int
+    questions_failed: int
+    questions_retried: int
+    failed_questions: list[FailedQuestion]
+    error_message: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
 # --- Question review (Phase 3, brought forward) ---
 
 QuestionTypeLiteral = Literal[
@@ -136,6 +158,13 @@ class ValidationNotes(BaseModel):
     diagram_notes: str
 
 
+class AnswerKeyNotes(BaseModel):
+    correct_option_order_index: int
+    is_ambiguous: bool
+    explanation: str
+    reasoning: str
+
+
 class QuestionListItem(BaseModel):
     id: str
     upload_id: str | None
@@ -151,6 +180,7 @@ class QuestionListItem(BaseModel):
     extraction_confidence: float | None
     classification_confidence: float | None
     validation_confidence: float | None
+    answer_key_confidence: float | None
     needs_priority_review: bool
     extraction_model: str | None
     classification_model: str | None
@@ -176,6 +206,7 @@ class QuestionDetailResponse(BaseModel):
     extraction_confidence: float | None
     classification_confidence: float | None
     validation_confidence: float | None
+    answer_key_confidence: float | None
     needs_priority_review: bool
     confidence_reasons: list[str]
     has_figure: bool
@@ -188,6 +219,8 @@ class QuestionDetailResponse(BaseModel):
     image_url: str
     validation_model: str | None
     validation_notes: ValidationNotes | None
+    answer_key_model: str | None
+    answer_key_notes: AnswerKeyNotes | None
     metadata: dict[str, Any] | None
     created_at: datetime
     updated_at: datetime
@@ -212,3 +245,30 @@ class PaginatedQuestions(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class BulkApproveRequest(BaseModel):
+    confidence_threshold: float
+    upload_id: str | None = None
+    # Always true unless the Admin has already seen the preview and clicked
+    # a real, explicit confirm — the API defaults to previewing, never
+    # committing, so a caller can't accidentally skip the required look.
+    dry_run: bool = True
+
+
+class BulkApproveResponse(BaseModel):
+    dry_run: bool
+    count: int
+    # Only populated on a dry run — a bounded sample, not the full id list,
+    # since a real threshold match can be in the hundreds.
+    sample_question_ids: list[str]
+    skipped_no_correct_option: int
+
+
+class JobReconcileResponse(BaseModel):
+    # How many "running" rows of each job type were found stale (no
+    # progress within the configured threshold) and flipped to "paused".
+    extraction_jobs: int
+    classification_jobs: int
+    validation_jobs: int
+    answer_key_jobs: int

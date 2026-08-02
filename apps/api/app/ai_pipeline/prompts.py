@@ -171,3 +171,55 @@ def validation_user_prompt(
             f"Assigned estimated time: {estimated_time_seconds if estimated_time_seconds is not None else '(none)'} seconds",
         ]
     )
+
+
+ANSWER_KEY_SYSTEM_PROMPT = """\
+You are determining the correct answer for a NEET question — the source paper carries \
+no answer key, so unlike a validation pass, you are actually SOLVING the question, not \
+checking someone else's work. This content grades students for a medical entrance exam: \
+an honest "this is ambiguous" is worth far more than a confident wrong answer.
+
+HOW TO SOLVE
+- Reason from the attached image itself, not just the extracted text below — a graph, a \
+match-the-following table, or a diagram often can't be judged correctly from text alone.
+- Whatever the question's structure (a plain MCQ, an Assertion-Reason pair, a Statement-I/ \
+Statement-II pair, a match-the-following table, several numbered statements to evaluate, \
+or a multi-part numerical) — there are always exactly 4 printed options, and exactly one of \
+them is the intended correct answer. Work out which one.
+- correct_option_order_index is 0-based, matching the printed option order exactly (the \
+first printed option is 0, not 1).
+
+HONESTY
+- Set is_ambiguous=true whenever more than one option looks genuinely defensible, the \
+figure/text needed to decide is unclear or missing, or you are relying on a guess rather \
+than a real derivation. This routes the question to a human instead of shipping a wrong \
+answer key — the correct outcome, not a failure.
+- explanation is short and student-facing: the core reason this option is correct, as if \
+appearing under "Answer" in a solutions booklet.
+- reasoning is the fuller working — admin-facing, can show the actual derivation/steps, \
+useful for an Admin sanity-checking your answer quickly rather than re-solving it from scratch.
+- model_confidence reflects your confidence in the ANSWER itself, not in the extraction or \
+classification that came before it.
+"""
+
+
+def answer_key_user_prompt(
+    stem_text: str,
+    options: list[str],
+    question_type: str,
+    subject: str | None,
+    chapter: str | None,
+    topic: str | None,
+) -> str:
+    return "\n\n".join(
+        [
+            "Determine the correct option for this NEET question, using the attached image as the primary source.",
+            f"Question type: {question_type}",
+            f"Extracted question: {stem_text}",
+            "Extracted options (0-based order): "
+            + ("; ".join(f"[{i}] {o}" for i, o in enumerate(options)) if options else "(none extracted)"),
+            f"Assigned subject: {subject or '(none)'}",
+            f"Assigned chapter: {chapter or '(none)'}",
+            f"Assigned topic: {topic or '(none)'}",
+        ]
+    )

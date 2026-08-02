@@ -37,14 +37,30 @@ def _now():
 
 
 @dataclass(frozen=True)
-class _PendingValidation:
+class _QuestionMeta:
     """Plain, detached data for one question — deliberately NOT the ORM
-    object, and deliberately includes the crop's raw bytes fetched up front
-    in the main thread (not lazily inside a worker). Same rule learned
-    building classification_service.py: a worker thread must never touch a
-    SQLAlchemy-managed attribute or trigger a fresh fetch of anything a
-    shared session/client might race — build the full snapshot before any
-    concurrency starts."""
+    object. Same rule learned building classification_service.py: a worker
+    thread must never touch a SQLAlchemy-managed attribute or trigger a
+    fresh fetch of anything a shared session/client might race — build the
+    full snapshot before any concurrency starts. Crop bytes aren't fetched
+    yet at this point (see _fetch_crop below) — that fetch is itself I/O
+    and run concurrently, same as the validation call, rather than
+    sequentially in the main thread before any concurrency starts."""
+
+    id: uuid.UUID
+    stem_text: str
+    options: list[str]
+    subject: str | None
+    chapter: str | None
+    topic: str | None
+    difficulty: str | None
+    estimated_time_seconds: int | None
+    source_page_image_url: str
+
+
+@dataclass(frozen=True)
+class _PendingValidation:
+    """_QuestionMeta plus its crop's raw bytes, once fetched."""
 
     id: uuid.UUID
     stem_text: str
@@ -71,8 +87,8 @@ def select_unvalidated(db: Session, upload_id: uuid.UUID | None) -> list[Questio
     return query.order_by(Question.source_page_number, Question.source_question_number).all()
 
 
-def _to_pending(question: Question) -> _PendingValidation:
-    return _PendingValidation(
+def _to_meta(question: Question) -> _QuestionMeta:
+    return _QuestionMeta(
         id=question.id,
         stem_text=question.stem_text or "",
         options=[o.content for o in sorted(question.options, key=lambda o: o.order_index)],
@@ -81,8 +97,14 @@ def _to_pending(question: Question) -> _PendingValidation:
         topic=question.topic,
         difficulty=question.difficulty,
         estimated_time_seconds=question.estimated_time_seconds,
-        crop_bytes=storage.get_bytes(question.source_page_image_url),
+        source_page_image_url=question.source_page_image_url,
     )
+
+
+def _fetch_crop(meta: _QuestionMeta) -> bytes:
+    """Runs in a worker thread — pure I/O against object storage, no ORM
+    object involved, safe to run concurrently with the other metas' fetches."""
+    return storage.get_bytes(meta.source_page_image_url)
 
 
 def _validate_one(pending: _PendingValidation) -> dict:
@@ -109,7 +131,10 @@ def apply_validation_result(question: Question, result, model_used: str) -> None
     scored = score_validation(result)
     question.validation_confidence = scored.score
     question.confidence_score = compute_overall_confidence(
-        question.extraction_confidence, question.classification_confidence, question.validation_confidence
+        question.extraction_confidence,
+        question.classification_confidence,
+        question.validation_confidence,
+        question.answer_key_confidence,
     )
     extra = dict(question.extra or {})
     extra["validation"] = {
@@ -158,15 +183,53 @@ def run_validation_job(db: Session, job: ValidationJob) -> dict:
     job.questions_total = len(questions)
     db.commit()
 
-    # Snapshot everything workers need as plain data (including each
-    # question's crop bytes, fetched here sequentially in the main thread —
-    # not inside a worker) and keep an id->ORM lookup for applying results.
+    # Snapshot everything workers need as plain data, then fetch each
+    # question's crop bytes concurrently (this used to be a sequential
+    # storage.get_bytes() per question in the main thread — pure I/O wait
+    # with no AI call happening yet — before any validation could start).
     by_id = {q.id: q for q in questions}
-    pending = [_to_pending(q) for q in questions]
+    metas = [_to_meta(q) for q in questions]
 
     done = 0
     retried = 0
     failed: list[dict] = []
+
+    crop_bytes_by_id: dict[uuid.UUID, bytes] = {}
+    for r in run_concurrent(
+        metas,
+        _fetch_crop,
+        max_workers=settings.ai_pipeline_max_workers,
+        max_retries=QUESTION_MAX_RETRIES,
+    ):
+        if r.ok:
+            crop_bytes_by_id[r.item.id] = r.result
+        else:
+            failed.append(
+                {
+                    "question_id": str(r.item.id),
+                    "error": f"{type(r.error).__name__}: {r.error}",
+                    "attempts": r.attempts,
+                }
+            )
+            logger.error(
+                "Question %s crop fetch failed after %s attempt(s): %s",
+                r.item.id, r.attempts, r.error,
+            )
+            if r.attempts > 1:
+                retried += 1
+            job.failed_questions = failed
+            job.last_progress_at = _now()
+            db.commit()
+
+    pending = [
+        _PendingValidation(
+            id=m.id, stem_text=m.stem_text, options=m.options, subject=m.subject,
+            chapter=m.chapter, topic=m.topic, difficulty=m.difficulty,
+            estimated_time_seconds=m.estimated_time_seconds, crop_bytes=crop_bytes_by_id[m.id],
+        )
+        for m in metas
+        if m.id in crop_bytes_by_id
+    ]
 
     for r in run_concurrent(
         pending,
@@ -198,6 +261,7 @@ def run_validation_job(db: Session, job: ValidationJob) -> dict:
         job.questions_done = done
         job.questions_retried = retried
         job.failed_questions = failed
+        job.last_progress_at = _now()
         db.commit()
 
     job.finished_at = _now()

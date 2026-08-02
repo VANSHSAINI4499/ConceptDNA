@@ -79,6 +79,7 @@ export interface QuestionListItem {
   extraction_confidence: number | null;
   classification_confidence: number | null;
   validation_confidence: number | null;
+  answer_key_confidence: number | null;
   needs_priority_review: boolean;
   extraction_model: string | null;
   classification_model: string | null;
@@ -105,6 +106,13 @@ export interface ValidationNotes {
   diagram_notes: string;
 }
 
+export interface AnswerKeyNotes {
+  correct_option_order_index: number;
+  is_ambiguous: boolean;
+  explanation: string;
+  reasoning: string;
+}
+
 export interface QuestionDetailResponse {
   id: string;
   upload_id: string | null;
@@ -123,6 +131,7 @@ export interface QuestionDetailResponse {
   extraction_confidence: number | null;
   classification_confidence: number | null;
   validation_confidence: number | null;
+  answer_key_confidence: number | null;
   needs_priority_review: boolean;
   confidence_reasons: string[];
   has_figure: boolean;
@@ -135,6 +144,8 @@ export interface QuestionDetailResponse {
   image_url: string;
   validation_model: string | null;
   validation_notes: ValidationNotes | null;
+  answer_key_model: string | null;
+  answer_key_notes: AnswerKeyNotes | null;
   metadata: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;

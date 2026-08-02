@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/require-admin";
-import { ApiError, getUpload, listClassificationJobs, listValidationJobs } from "@/lib/api";
+import { ApiError, getUpload, listAnswerKeyJobs, listClassificationJobs, listValidationJobs } from "@/lib/api";
 import Badge from "@/components/Badge";
 import QuestionsTable from "@/components/QuestionsTable";
+import AnswerKeyPanel from "./answer-key-panel";
 import ClassificationPanel from "./classification-panel";
 import ValidationPanel from "./validation-panel";
 
@@ -17,8 +18,10 @@ const STATUS_TONE = {
 const JOB_STATUS_TONE = {
   queued: "neutral",
   running: "signal",
+  paused: "signal",
   succeeded: "helix",
   failed: "signal",
+  cancelled: "neutral",
 } as const;
 
 export default async function UploadDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -34,6 +37,7 @@ export default async function UploadDetailPage({ params }: { params: Promise<{ i
   }
 
   const classificationJobs = await listClassificationJobs(accessToken, id);
+  const answerKeyJobs = await listAnswerKeyJobs(accessToken, id);
   const validationJobs = await listValidationJobs(accessToken, id);
 
   return (
@@ -76,6 +80,13 @@ export default async function UploadDetailPage({ params }: { params: Promise<{ i
         <h2 className="font-serif text-lg">Classification</h2>
         <div className="mt-3">
           <ClassificationPanel accessToken={accessToken} uploadId={id} initialJobs={classificationJobs} />
+        </div>
+      </section>
+
+      <section className="mt-8">
+        <h2 className="font-serif text-lg">Answer Key Generation</h2>
+        <div className="mt-3">
+          <AnswerKeyPanel accessToken={accessToken} uploadId={id} initialJobs={answerKeyJobs} />
         </div>
       </section>
 

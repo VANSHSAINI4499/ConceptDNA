@@ -4,9 +4,15 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.admin.schemas import (
+    AnswerKeyJobCreate,
+    AnswerKeyJobResponse,
+    AnswerKeyNotes,
+    BulkApproveRequest,
+    BulkApproveResponse,
     ClassificationJobCreate,
     ClassificationJobResponse,
     ExtractionJobResponse,
+    JobReconcileResponse,
     OptionResponse,
     PaginatedQuestions,
     QuestionDetailResponse,
@@ -22,7 +28,9 @@ from app.auth.models import Profile
 from app.core import storage
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.core.jobs import reconcile_stale_jobs
 from app.core.security import require_role
+from app.questions.answer_key_models import AnswerKeyJob
 from app.questions.classification_models import ClassificationJob
 from app.questions.ingestion_models import ExtractionJob, Upload
 from app.questions.models import Option, Question
@@ -86,6 +94,24 @@ def _validation_job_response(job: ValidationJob) -> ValidationJobResponse:
     )
 
 
+def _answer_key_job_response(job: AnswerKeyJob) -> AnswerKeyJobResponse:
+    return AnswerKeyJobResponse(
+        id=str(job.id),
+        status=job.status,
+        upload_id=str(job.upload_id) if job.upload_id else None,
+        questions_total=job.questions_total,
+        questions_done=job.questions_done,
+        questions_remaining=job.questions_remaining,
+        questions_failed=job.questions_failed,
+        questions_retried=job.questions_retried,
+        failed_questions=job.failed_questions,
+        error_message=job.error_message,
+        created_at=job.created_at,
+        started_at=job.started_at,
+        finished_at=job.finished_at,
+    )
+
+
 def _question_list_item(q: Question) -> QuestionListItem:
     extra = q.extra or {}
     classification = extra.get("classification") or {}
@@ -104,6 +130,7 @@ def _question_list_item(q: Question) -> QuestionListItem:
         extraction_confidence=q.extraction_confidence,
         classification_confidence=q.classification_confidence,
         validation_confidence=q.validation_confidence,
+        answer_key_confidence=q.answer_key_confidence,
         needs_priority_review=bool(extra.get("needs_priority_review", False)),
         extraction_model=q.extraction_model,
         classification_model=classification.get("model"),
@@ -116,6 +143,7 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
     extra = q.extra or {}
     classification = extra.get("classification") or {}
     validation = extra.get("validation") or {}
+    answer_key = extra.get("answer_key") or {}
     return QuestionDetailResponse(
         id=str(q.id),
         upload_id=str(q.upload_id) if q.upload_id else None,
@@ -144,6 +172,7 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
         extraction_confidence=q.extraction_confidence,
         classification_confidence=q.classification_confidence,
         validation_confidence=q.validation_confidence,
+        answer_key_confidence=q.answer_key_confidence,
         needs_priority_review=bool(extra.get("needs_priority_review", False)),
         confidence_reasons=extra.get("confidence_reasons", []),
         has_figure=bool(extra.get("has_figure", False)),
@@ -156,6 +185,8 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
         image_url=storage.presigned_url(q.source_page_image_url),
         validation_model=validation.get("model"),
         validation_notes=ValidationNotes(**validation) if validation else None,
+        answer_key_model=answer_key.get("model"),
+        answer_key_notes=AnswerKeyNotes(**answer_key) if answer_key else None,
         metadata=q.extra,
         created_at=q.created_at,
         updated_at=q.updated_at,
@@ -181,6 +212,7 @@ async def create_upload(
     db: Session = Depends(get_db),
 ) -> UploadResponse:
     """Store a question-paper PDF and queue it for extraction."""
+    reconcile_stale_jobs(db, ExtractionJob)
     settings = get_settings()
     contents = await file.read()
 
@@ -278,6 +310,23 @@ def list_failed_jobs(
     return [_job_response(j) for j in jobs]
 
 
+@router.post("/jobs/reconcile-stale", response_model=JobReconcileResponse)
+def reconcile_stale_jobs_endpoint(
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> JobReconcileResponse:
+    """Manual on-demand sweep across all four job types — the same check
+    each job-creation endpoint already runs automatically before starting a
+    new job, exposed directly for an Admin who wants to clean up a stuck
+    "running" row without needing to start a new job first."""
+    return JobReconcileResponse(
+        extraction_jobs=reconcile_stale_jobs(db, ExtractionJob),
+        classification_jobs=reconcile_stale_jobs(db, ClassificationJob),
+        validation_jobs=reconcile_stale_jobs(db, ValidationJob),
+        answer_key_jobs=reconcile_stale_jobs(db, AnswerKeyJob),
+    )
+
+
 @router.post("/classification-jobs", response_model=ClassificationJobResponse, status_code=201)
 def create_classification_job(
     body: ClassificationJobCreate,
@@ -286,6 +335,7 @@ def create_classification_job(
 ) -> ClassificationJobResponse:
     """Queues classification (subject/chapter/topic/difficulty) for every
     currently-unclassified question, optionally scoped to one upload."""
+    reconcile_stale_jobs(db, ClassificationJob)
     upload_id = None
     if body.upload_id is not None:
         upload_id = uuid.UUID(body.upload_id)
@@ -347,6 +397,7 @@ def create_validation_job(
     """Queues validation (checks an already-extracted/classified question
     against its own stored crop) for every currently-unvalidated question,
     optionally scoped to one upload."""
+    reconcile_stale_jobs(db, ValidationJob)
     upload_id = None
     if body.upload_id is not None:
         upload_id = uuid.UUID(body.upload_id)
@@ -397,6 +448,68 @@ def get_validation_job(
             status_code=404, detail={"code": "not_found", "message": "No such validation job."}
         )
     return _validation_job_response(job)
+
+
+@router.post("/answer-key-jobs", response_model=AnswerKeyJobResponse, status_code=201)
+def create_answer_key_job(
+    body: AnswerKeyJobCreate,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> AnswerKeyJobResponse:
+    """Queues answer-key generation (determines the correct option for an
+    already-extracted/classified question against its own stored crop) for
+    every currently-unanswered question, optionally scoped to one upload."""
+    reconcile_stale_jobs(db, AnswerKeyJob)
+    upload_id = None
+    if body.upload_id is not None:
+        upload_id = uuid.UUID(body.upload_id)
+        if db.get(Upload, upload_id) is None:
+            raise HTTPException(
+                status_code=404, detail={"code": "not_found", "message": "No such upload."}
+            )
+
+    job = AnswerKeyJob(upload_id=upload_id, status="queued")
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    # Imported here so the API can boot and serve auth routes without a
+    # broker configured — same reason as create_upload's deferred import.
+    from workers.tasks import generate_answer_keys
+
+    async_result = generate_answer_keys.delay(str(job.id))
+    job.celery_task_id = async_result.id
+    db.commit()
+    db.refresh(job)
+
+    return _answer_key_job_response(job)
+
+
+@router.get("/answer-key-jobs", response_model=list[AnswerKeyJobResponse])
+def list_answer_key_jobs(
+    upload_id: uuid.UUID | None = Query(default=None),
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> list[AnswerKeyJobResponse]:
+    query = db.query(AnswerKeyJob)
+    if upload_id is not None:
+        query = query.filter(AnswerKeyJob.upload_id == upload_id)
+    jobs = query.order_by(AnswerKeyJob.created_at.desc()).all()
+    return [_answer_key_job_response(j) for j in jobs]
+
+
+@router.get("/answer-key-jobs/{job_id}", response_model=AnswerKeyJobResponse)
+def get_answer_key_job(
+    job_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> AnswerKeyJobResponse:
+    job = db.get(AnswerKeyJob, job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such answer-key job."}
+        )
+    return _answer_key_job_response(job)
 
 
 # --- Question review (Phase 3, brought forward) ---
@@ -563,3 +676,50 @@ def reject_question(
     db.commit()
     db.refresh(question)
     return _question_detail_response(question)
+
+
+@router.post("/questions/bulk-approve", response_model=BulkApproveResponse)
+def bulk_approve_questions(
+    body: BulkApproveRequest,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> BulkApproveResponse:
+    """Explicit, Admin-triggered batch approval — never automatic, never
+    scheduled (Rules.md: "never auto-publish... without explicit Admin
+    approval. No confidence score is high enough to skip this"). The Admin
+    sets a threshold and MUST call this once with dry_run=true (the default)
+    to see the count before a second, explicit dry_run=false call actually
+    approves anything — this endpoint itself is the only thing that ever
+    flips status to "approved" in bulk, and only when told to.
+
+    Re-checks the same invariant approve_question already enforces (a
+    correct option must be marked) — anything that somehow doesn't satisfy
+    it is skipped and reported, never silently approved.
+    """
+    upload_id = uuid.UUID(body.upload_id) if body.upload_id else None
+
+    query = db.query(Question).filter(
+        Question.status == "pending_review",
+        Question.confidence_score.isnot(None),
+        Question.confidence_score >= body.confidence_threshold,
+    )
+    if upload_id is not None:
+        query = query.filter(Question.upload_id == upload_id)
+    candidates = query.all()
+
+    approvable = [q for q in candidates if any(o.is_correct for o in q.options)]
+    skipped = len(candidates) - len(approvable)
+
+    if body.dry_run:
+        sample_ids = [str(q.id) for q in approvable[:20]]
+        return BulkApproveResponse(
+            dry_run=True, count=len(approvable), sample_question_ids=sample_ids, skipped_no_correct_option=skipped
+        )
+
+    for q in approvable:
+        q.status = "approved"
+    db.commit()
+
+    return BulkApproveResponse(
+        dry_run=False, count=len(approvable), sample_question_ids=[], skipped_no_correct_option=skipped
+    )

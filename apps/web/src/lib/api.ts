@@ -1,7 +1,9 @@
 import type {
+  AnswerKeyJob,
   AttemptDetailResponse,
   AttemptResponse,
   AttemptResultResponse,
+  BulkApproveResponse,
   ClassificationJob,
   ExtractionJob,
   PaginatedQuestions,
@@ -116,6 +118,46 @@ export async function createUpload(accessToken: string, file: File): Promise<Upl
   return res.json();
 }
 
+// fetch() has no cross-browser-reliable way to report upload progress for a
+// request body — XMLHttpRequest's upload.onprogress is the well-established
+// way to get real byte-level progress, so this one deliberately doesn't use
+// the fetch-based helpers above.
+export function createUploadWithProgress(
+  accessToken: string,
+  file: File,
+  onProgress: (fraction: number) => void,
+): Promise<Upload> {
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE_URL}/admin/uploads`);
+    xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total);
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(JSON.parse(xhr.responseText));
+        return;
+      }
+      let message = "Upload could not be completed.";
+      try {
+        message = JSON.parse(xhr.responseText)?.message ?? message;
+      } catch {
+        // response wasn't JSON — fall back to the default message
+      }
+      reject(new ApiError(message));
+    };
+    xhr.onerror = () => reject(new ApiError("Network error during upload."));
+
+    xhr.send(formData);
+  });
+}
+
 export async function listFailedExtractionJobs(accessToken: string): Promise<ExtractionJob[]> {
   const res = await fetch(`${API_BASE_URL}/admin/jobs/failed`, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -201,6 +243,41 @@ export async function getValidationJob(accessToken: string, jobId: string): Prom
   return res.json();
 }
 
+// --- Admin: answer key generation ---
+
+export async function createAnswerKeyJob(accessToken: string, uploadId?: string): Promise<AnswerKeyJob> {
+  const res = await fetch(`${API_BASE_URL}/admin/answer-key-jobs`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ upload_id: uploadId ?? null }),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listAnswerKeyJobs(accessToken: string, uploadId?: string): Promise<AnswerKeyJob[]> {
+  const url = new URL(`${API_BASE_URL}/admin/answer-key-jobs`);
+  if (uploadId) url.searchParams.set("upload_id", uploadId);
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getAnswerKeyJob(accessToken: string, jobId: string): Promise<AnswerKeyJob> {
+  const res = await fetch(`${API_BASE_URL}/admin/answer-key-jobs/${jobId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
 // --- Admin: question review (Phase 3, brought forward) ---
 
 export async function listQuestions(
@@ -271,6 +348,28 @@ export async function rejectQuestion(
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function bulkApproveQuestions(
+  accessToken: string,
+  confidenceThreshold: number,
+  dryRun: boolean,
+  uploadId?: string,
+): Promise<BulkApproveResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/questions/bulk-approve`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      confidence_threshold: confidenceThreshold,
+      upload_id: uploadId ?? null,
+      dry_run: dryRun,
+    }),
   });
   if (!res.ok) return parseError(res);
   return res.json();

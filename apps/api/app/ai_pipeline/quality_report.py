@@ -64,13 +64,21 @@ def _type_counts(questions) -> dict:
     return counts
 
 
-def build_report(db: Session, upload_id: uuid.UUID) -> dict:
+def build_report(db: Session, upload_id: uuid.UUID, pdf_bytes: bytes | None = None) -> dict:
     """Read-only. Computes everything derivable from stored data + the
     source PDF as of right now — no run-specific counters (pages_processed,
     retry_count, suspicious_pages_*) since those only exist during an actual
     extract_upload run; that caller merges its own counters into this dict's
     result rather than this function trying to reconstruct them after the
-    fact."""
+    fact.
+
+    pdf_bytes: pass this in when the caller already has the PDF in memory
+    (extract_upload does, right after rendering it) to skip a second,
+    redundant full-file fetch from storage. The standalone CLI report script
+    has no such bytes on hand and omits it, so this function fetches for
+    itself exactly as before — this parameter only ever saves work, never
+    changes the result.
+    """
     upload = db.get(Upload, upload_id)
     if upload is None:
         raise ValueError(f"No such upload: {upload_id}")
@@ -81,7 +89,8 @@ def build_report(db: Session, upload_id: uuid.UUID) -> dict:
     )
     fallback_max = extracted_numbers[-1] if extracted_numbers else 0
 
-    pdf_bytes = storage.get_bytes(upload.r2_key)
+    if pdf_bytes is None:
+        pdf_bytes = storage.get_bytes(upload.r2_key)
     expected_count, expected_source = _expected_count(pdf_bytes, fallback_max)
 
     extracted_count = len(extracted_numbers)

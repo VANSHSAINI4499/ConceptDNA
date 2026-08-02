@@ -11,7 +11,7 @@ it only changes where it lands in the review queue.
 import re
 from dataclasses import dataclass, field
 
-from app.ai_pipeline.schemas import ExtractedQuestion, QuestionValidationResult
+from app.ai_pipeline.schemas import AnswerKeyResult, ExtractedQuestion, QuestionValidationResult
 
 # Below this, a question is surfaced for priority human review.
 REVIEW_PRIORITY_THRESHOLD = 0.85
@@ -131,16 +131,38 @@ def score_validation(result: QuestionValidationResult) -> ConfidenceResult:
     return ConfidenceResult(score=round(max(0.0, min(1.0, score)), 3), reasons=reasons)
 
 
+def score_answer_key(result: AnswerKeyResult) -> ConfidenceResult:
+    """Same philosophy as score_validation/score_question: the model's own
+    self-reported confidence is necessary but not sufficient. Unlike
+    validation (which checks existing work), this stage is actually solving
+    the question — an honest is_ambiguous=True caps the score regardless of
+    what model_confidence claims, since a confident guess on a genuinely
+    ambiguous question is exactly the failure mode this scoring exists to
+    catch before it reaches a student."""
+    score = result.model_confidence
+    reasons: list[str] = []
+
+    if result.is_ambiguous:
+        score = min(score, 0.4)
+        reasons.append("Model flagged this answer as ambiguous — more than one option looked defensible.")
+
+    if result.reasoning:
+        reasons.append(f"Reasoning: {result.reasoning}")
+
+    return ConfidenceResult(score=round(max(0.0, min(1.0, score)), 3), reasons=reasons)
+
+
 def compute_overall_confidence(
     extraction: float | None,
     classification: float | None = None,
     validation: float | None = None,
+    answer_key: float | None = None,
 ) -> float | None:
     """The one field the review queue actually sorts/gates on
     (Question.confidence_score) — the lower of whichever sub-scores exist so
     far. Extraction-only today, extraction+classification once classified,
-    all three once validated; no behavior change for a question that hasn't
-    reached a later stage yet, since a stage that hasn't run contributes
-    nothing to the min()."""
-    scores = [s for s in (extraction, classification, validation) if s is not None]
+    all four once every stage has run; no behavior change for a question
+    that hasn't reached a later stage yet, since a stage that hasn't run
+    contributes nothing to the min()."""
+    scores = [s for s in (extraction, classification, validation, answer_key) if s is not None]
     return min(scores) if scores else None

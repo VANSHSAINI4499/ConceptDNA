@@ -8,11 +8,46 @@ function surface below is what the rest of the pipeline depends on — swapping
 the backend again later should only mean rewriting this file.
 """
 
+import logging
+import time
 from functools import lru_cache
+from typing import Callable, TypeVar
 
+import httpx
 from supabase import create_client
 
 from app.core.config import get_settings
+
+logger = logging.getLogger("conceptdna.storage")
+
+T = TypeVar("T")
+
+# Real, live-observed failure mode (2026-08-02): a kept-alive HTTP/2
+# connection to Supabase Storage gets closed server-side during the long
+# idle gaps this pipeline creates between storage calls (a Gemini call for
+# the next page/question can take minutes) — the client's next request on
+# that connection then fails with exactly this error. Transient and
+# connection-level only; a real 4xx/5xx from Supabase itself (bad key, auth
+# failure, quota) is not in this list and still raises immediately, same as
+# the Gemini 429-only fallback elsewhere in this pipeline.
+_TRANSIENT_ERRORS = (httpx.RemoteProtocolError, httpx.ConnectError, httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout)
+_MAX_ATTEMPTS = 3
+_BACKOFF_SECONDS = 1.0
+
+
+def _with_retry(fn: Callable[[], T], *, op: str, key: str) -> T:
+    for attempt in range(1, _MAX_ATTEMPTS + 1):
+        try:
+            return fn()
+        except _TRANSIENT_ERRORS as exc:
+            if attempt == _MAX_ATTEMPTS:
+                raise
+            logger.warning(
+                "Storage %s transient failure (attempt %s/%s) for %s: %s",
+                op, attempt, _MAX_ATTEMPTS, key, exc,
+            )
+            time.sleep(_BACKOFF_SECONDS * attempt)
+    raise AssertionError("unreachable")  # loop always returns or raises
 
 
 @lru_cache
@@ -28,19 +63,25 @@ def _bucket():
 
 
 def put_bytes(key: str, data: bytes, content_type: str) -> str:
-    _bucket().upload(key, data, file_options={"content-type": content_type, "upsert": "true"})
+    _with_retry(
+        lambda: _bucket().upload(key, data, file_options={"content-type": content_type, "upsert": "true"}),
+        op="upload", key=key,
+    )
     return key
 
 
 def get_bytes(key: str) -> bytes:
-    return _bucket().download(key)
+    return _with_retry(lambda: _bucket().download(key), op="download", key=key)
 
 
 def presigned_url(key: str, expires_seconds: int = 3600) -> str:
     """Time-limited read URL — question crops are internal review material,
     not public assets, so the bucket is private and every read goes through
     a signed URL."""
-    return _bucket().create_signed_url(key, expires_seconds)["signedUrl"]
+    return _with_retry(
+        lambda: _bucket().create_signed_url(key, expires_seconds)["signedUrl"],
+        op="sign", key=key,
+    )
 
 
 def upload_pdf_key(upload_id: str, filename: str) -> str:

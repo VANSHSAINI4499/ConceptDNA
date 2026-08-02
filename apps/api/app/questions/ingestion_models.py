@@ -15,7 +15,11 @@ UPLOAD_STATUSES = (
 )
 
 # Per Rules.md: a Celery failure must be visible to Admin, never just logged.
-JOB_STATUSES = ("queued", "running", "succeeded", "failed")
+# "paused": the worker went silent (crash, kill, deploy) mid-run — detected
+# by app/core/jobs.py's reconcile_stale_jobs via last_progress_at going
+# stale, not something a job sets on itself. "cancelled": reserved for a
+# future explicit stop-this-job action; not wired to anything yet.
+JOB_STATUSES = ("queued", "running", "paused", "succeeded", "failed", "cancelled")
 
 
 class Upload(Base):
@@ -84,6 +88,11 @@ class ExtractionJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Updated on every progress commit while running (see workers/tasks.py) —
+    # app/core/jobs.py's reconcile_stale_jobs uses staleness here (not just
+    # status="running") to tell an actually-dead worker apart from one still
+    # genuinely in progress.
+    last_progress_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     upload: Mapped["Upload"] = relationship(back_populates="jobs")
 

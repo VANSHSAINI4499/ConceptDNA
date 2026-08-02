@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
-CLASSIFICATION_JOB_STATUSES = ("queued", "running", "succeeded", "failed")
+CLASSIFICATION_JOB_STATUSES = ("queued", "running", "paused", "succeeded", "failed", "cancelled")
 
 
 class ClassificationJob(Base):
@@ -42,6 +42,9 @@ class ClassificationJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Updated on every progress commit while running — see
+    # app/core/jobs.py's reconcile_stale_jobs.
+    last_progress_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     @property
     def questions_failed(self) -> int:

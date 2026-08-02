@@ -93,7 +93,15 @@ class Settings(BaseSettings):
     # but still want to manually decide when to spend validation's Gemini
     # calls.
     auto_chain_classification: bool = False
+    auto_chain_answer_key: bool = False
     auto_chain_validation: bool = False
+
+    # A "running" job whose last_progress_at is older than this is presumed
+    # dead (worker crashed/killed/redeployed) rather than genuinely still
+    # working — app/core/jobs.py's reconcile_stale_jobs flips it to "paused"
+    # instead of leaving it stuck forever. Generous on purpose: a slow
+    # Gemini call on one item shouldn't false-positive as "stale" mid-run.
+    stale_job_threshold_seconds: int = 300
 
     def require(self, *names: str) -> None:
         """Fail loudly and specifically when a pipeline call needs config

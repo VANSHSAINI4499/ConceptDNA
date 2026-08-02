@@ -46,6 +46,7 @@ class Question(Base):
     extraction_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     classification_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     validation_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    answer_key_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[str] = mapped_column(
         Enum(*QUESTION_STATUSES, name="question_status"), nullable=False, default="pending_review"
     )

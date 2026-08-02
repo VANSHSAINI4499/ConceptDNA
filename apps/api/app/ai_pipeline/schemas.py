@@ -158,3 +158,32 @@ class QuestionValidationResult(BaseModel):
         ge=0.0, le=1.0,
         description="Self-reported confidence that this validation pass itself is correct and complete.",
     )
+
+
+class AnswerKeyResult(BaseModel):
+    """Structured output for the answer-key-generation pass — the source
+    paper carries no answer key, so this is the model actually SOLVING the
+    question (not checking existing work, unlike validation/classification).
+    No `dict` fields, `ge`/`le` not `gt`/`lt` — same Gemini Developer-API
+    schema restrictions as the other three stages.
+    """
+
+    correct_option_order_index: int = Field(
+        ge=0, description="0-based order_index of the correct option, matching the printed options exactly."
+    )
+    is_ambiguous: bool = Field(
+        default=False,
+        description=(
+            "True if more than one option looks defensible, the question is genuinely unsolvable from what's "
+            "visible, or the reasoning required real doubt-inducing judgment calls. An honest True here is worth "
+            "more than a confident guess — it routes the question to a human instead of shipping a wrong key."
+        ),
+    )
+    explanation: str = Field(description="Short, student-facing explanation of why this option is correct.")
+    reasoning: str = Field(
+        default="", description="The fuller derivation/working — admin-facing, can be longer than explanation."
+    )
+    model_confidence: float = Field(
+        ge=0.0, le=1.0,
+        description="Self-reported confidence that the identified option is actually correct.",
+    )

@@ -122,7 +122,10 @@ def run_classification_job(db: Session, job: ClassificationJob) -> dict:
             question.estimated_time_seconds = classification.estimated_time_seconds
             question.classification_confidence = classification.model_confidence
             question.confidence_score = compute_overall_confidence(
-                question.extraction_confidence, question.classification_confidence, question.validation_confidence
+                question.extraction_confidence,
+                question.classification_confidence,
+                question.validation_confidence,
+                question.answer_key_confidence,
             )
             # Reassign (not mutate in place) so SQLAlchemy's change tracking
             # picks it up — the same pattern extraction's `extra` column
@@ -159,6 +162,7 @@ def run_classification_job(db: Session, job: ClassificationJob) -> dict:
         job.questions_done = done
         job.questions_retried = retried
         job.failed_questions = failed
+        job.last_progress_at = _now()
         db.commit()
 
     job.finished_at = _now()

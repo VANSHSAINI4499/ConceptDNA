@@ -8,7 +8,9 @@ import logging
 import statistics
 from datetime import datetime, timezone
 
+from app.auth import models as auth_models  # noqa: F401 - registers Profile for Upload.uploaded_by's FK
 from app.ai_pipeline import renderer
+from app.ai_pipeline.answer_key_service import run_answer_key_job
 from app.ai_pipeline.classification_service import run_classification_job
 from app.ai_pipeline.confidence import score_question
 from app.ai_pipeline.crop_provider import CropSource, assign_question_crops
@@ -25,6 +27,7 @@ from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.core.parallel import run_concurrent
 from app.ai_pipeline.validation_service import run_validation_job
+from app.questions.answer_key_models import AnswerKeyJob
 from app.questions.classification_models import ClassificationJob
 from app.questions.ingestion_models import ExtractionJob, Upload
 from app.questions.models import Option, Question
@@ -204,18 +207,23 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
     settings = get_settings()
     db = SessionLocal()
     job = db.get(ExtractionJob, job_id)
-    upload = db.get(Upload, upload_id)
+    if job is None:
+        # No job row to report failure against — nothing more we can do here.
+        db.close()
+        raise RuntimeError(f"Missing job {job_id}.")
 
-    if job is None or upload is None:
-        raise RuntimeError(f"Missing job {job_id} or upload {upload_id}.")
-
-    job.status = "running"
-    job.celery_task_id = self.request.id
-    job.started_at = _now()
-    upload.status = "processing"
-    db.commit()
-
+    upload = None
     try:
+        upload = db.get(Upload, upload_id)
+        if upload is None:
+            raise RuntimeError(f"Missing upload {upload_id}.")
+
+        job.status = "running"
+        job.celery_task_id = self.request.id
+        job.started_at = _now()
+        upload.status = "processing"
+        db.commit()
+
         pdf_bytes = storage.get_bytes(upload.r2_key)
         pages = list(renderer.render_all(pdf_bytes, dpi=settings.render_dpi))
         job.pages_total = len(pages)
@@ -265,6 +273,7 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
 
             job.questions_extracted = extracted_count
             job.failed_pages = failed_pages
+            job.last_progress_at = _now()
             # Commit per page so progress and partial failures are visible
             # while the job is still running, not only at the very end.
             db.commit()
@@ -323,6 +332,7 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
                 page_question_counts[page_number] = new_count
                 suspicious_pages_resolved += 1
                 job.questions_extracted = extracted_count
+                job.last_progress_at = _now()
                 db.commit()
 
         job.finished_at = _now()
@@ -345,7 +355,7 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
         # run's own counters (pages_processed, retry_count, suspicious_*)
         # are merged in here rather than the report trying to reconstruct
         # them after the fact.
-        report = build_report(db, upload.id)
+        report = build_report(db, upload.id, pdf_bytes=pdf_bytes)
         report["pages_processed"] = len(pages)
         report["retry_count"] = retry_count
         report["suspicious_pages_detected"] = suspicious_pages_detected
@@ -379,12 +389,17 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
         db.rollback()
         # Surfaced to Admin via the failed-jobs view, per Rules.md — never
         # only logged. This is for fatal, whole-job errors (e.g. the PDF
-        # itself can't be fetched) — individual page failures are handled
-        # above and don't reach here.
+        # itself can't be fetched, or — as found live — a fresh worker
+        # process whose mapper config isn't fully wired up yet) — individual
+        # page failures are handled above and don't reach here. Covers
+        # failures during the initial db.get(Upload, ...) too, not just
+        # errors inside the main body, so a job never sits at "queued"
+        # forever with no error_message.
         job.status = "failed"
         job.error_message = f"{type(exc).__name__}: {exc}"
         job.finished_at = _now()
-        upload.status = "failed"
+        if upload is not None:
+            upload.status = "failed"
         db.commit()
         logger.exception("Extraction failed for upload %s", upload_id)
         raise
@@ -413,13 +428,63 @@ def classify_questions(self, job_id: str) -> dict:
     try:
         result = run_classification_job(db, job)
 
+        # Configurable orchestration (settings.auto_chain_answer_key,
+        # default off — see config.py): queues answer-key generation for
+        # exactly the same scope (job.upload_id, which may be None for a
+        # system-wide run — generate_answer_keys/select_unanswered already
+        # handle that) once classification produced anything, without
+        # touching answer_key_service.py at all. Gated on questions_done,
+        # matching extract_upload's own "content exists" gate above.
+        # Pipeline order: extraction -> classification -> answer key ->
+        # validation — the chain to validation now lives in
+        # generate_answer_keys, not here.
+        settings = get_settings()
+        if settings.auto_chain_answer_key and result["questions_done"] > 0:
+            answer_key_job = AnswerKeyJob(upload_id=job.upload_id, status="queued")
+            db.add(answer_key_job)
+            db.commit()
+            async_result = generate_answer_keys.delay(str(answer_key_job.id))
+            answer_key_job.celery_task_id = async_result.id
+            db.commit()
+
+        return result
+    except Exception as exc:
+        db.rollback()
+        job.status = "failed"
+        job.error_message = f"{type(exc).__name__}: {exc}"
+        job.finished_at = _now()
+        db.commit()
+        logger.exception("Classification failed for job %s", job_id)
+        raise
+    finally:
+        db.close()
+
+
+@celery_app.task(bind=True, name="workers.tasks.generate_answer_keys")
+def generate_answer_keys(self, job_id: str) -> dict:
+    """Determines the correct option for every not-yet-answered question in
+    scope for this job, against its own stored crop image.
+
+    Thin Celery entrypoint — the actual logic (concurrent dispatch via
+    app/core/parallel.py, persistence, progress) lives in
+    app/ai_pipeline/answer_key_service.py, same split as
+    classify_questions/classification_service.py.
+    """
+    db = SessionLocal()
+    job = db.get(AnswerKeyJob, job_id)
+    if job is None:
+        raise RuntimeError(f"Missing answer-key job {job_id}.")
+
+    job.celery_task_id = self.request.id
+    db.commit()
+
+    try:
+        result = run_answer_key_job(db, job)
+
         # Configurable orchestration (settings.auto_chain_validation,
         # default off — see config.py): queues validation for exactly the
-        # same scope (job.upload_id, which may be None for a system-wide
-        # run — validate_questions/select_unvalidated already handle that)
-        # once classification produced anything, without touching
-        # validation_service.py at all. Gated on questions_done, matching
-        # extract_upload's own "content exists" gate above.
+        # same scope once answer-key generation produced anything, without
+        # touching validation_service.py at all.
         settings = get_settings()
         if settings.auto_chain_validation and result["questions_done"] > 0:
             validation_job = ValidationJob(upload_id=job.upload_id, status="queued")
@@ -436,7 +501,7 @@ def classify_questions(self, job_id: str) -> dict:
         job.error_message = f"{type(exc).__name__}: {exc}"
         job.finished_at = _now()
         db.commit()
-        logger.exception("Classification failed for job %s", job_id)
+        logger.exception("Answer-key generation failed for job %s", job_id)
         raise
     finally:
         db.close()
