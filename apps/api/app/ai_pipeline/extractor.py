@@ -11,11 +11,10 @@ be queued (see workers/tasks.py).
 import json
 import logging
 
-from google import genai
 from google.genai import types
-from google.genai.errors import ClientError
 from pydantic import BaseModel, Field
 
+from app.ai_pipeline.gemini_router import generate_with_fallback
 from app.ai_pipeline.prompts import EXTRACTION_SYSTEM_PROMPT, extraction_user_prompt
 from app.ai_pipeline.schemas import ExtractedOption, ExtractedQuestion, OptionType, PageExtraction, QuestionType
 from app.core.config import get_settings
@@ -109,12 +108,6 @@ class _WirePageExtraction(BaseModel):
     continues_onto_next_page: bool = False
 
 
-def _client() -> genai.Client:
-    settings = get_settings()
-    settings.require("gemini_api_key")
-    return genai.Client(api_key=settings.gemini_api_key)
-
-
 def _to_page_extraction(wire: _WirePageExtraction) -> PageExtraction:
     return PageExtraction(
         questions=[
@@ -143,14 +136,12 @@ def _to_page_extraction(wire: _WirePageExtraction) -> PageExtraction:
     )
 
 
-def _is_quota_exhausted(exc: ClientError) -> bool:
-    return exc.code == 429 and exc.status == "RESOURCE_EXHAUSTED"
-
-
 def extract_page(
     png_bytes: bytes,
     page_number: int,
     declared_topics: str | None = None,
+    *,
+    upload_id: str | None = None,
 ) -> tuple[PageExtraction, str]:
     """Read one page image into structured questions.
 
@@ -162,10 +153,12 @@ def extract_page(
     free-tier quota is metered per-model (verified: `quotaDimensions.model` in
     the 429 response), so `settings.gemini_extraction_models` is an ordered
     fallback chain — a model exhausted for the day doesn't stop the run, it
-    just moves to the next one. Any error OTHER than quota exhaustion still
-    raises immediately; this is a quota workaround, not a catch-all retry.
+    just moves to the next one. If every model is exhausted for the current
+    API key, generate_with_fallback (app/ai_pipeline/gemini_router.py) also
+    rotates to the next configured key and retries the same chain there. Any
+    error OTHER than quota exhaustion still raises immediately; this is a
+    quota workaround, not a catch-all retry.
     """
-    settings = get_settings()
     contents = [
         types.Part.from_bytes(data=png_bytes, mime_type="image/png"),
         extraction_user_prompt(page_number, declared_topics),
@@ -176,33 +169,17 @@ def extract_page(
         response_schema=_WirePageExtraction,
     )
 
-    models = settings.gemini_extraction_models
-    for i, model in enumerate(models):
-        # Must be bound to a local variable, not chained (`_client().models...`):
-        # `Client.models` appears to hold only a weak back-reference to its
-        # parent, so chaining lets the temporary `Client` get garbage-collected
-        # — which closes its underlying httpx client via `__del__` — before the
-        # call below runs. Verified empirically: chaining fails deterministically
-        # with "Cannot send a request, as the client has been closed."; binding
-        # first does not.
-        client = _client()
-        try:
-            response = client.models.generate_content(model=model, contents=contents, config=config)
-        except ClientError as exc:
-            if _is_quota_exhausted(exc) and i + 1 < len(models):
-                logger.warning("Model %s exhausted, falling back to %s", model, models[i + 1])
-                continue
-            raise
+    response, model = generate_with_fallback(
+        get_settings().gemini_extraction_models, contents, config, stage="extraction", upload_id=upload_id
+    )
 
-        wire = response.parsed
-        if wire is None:
-            raise RuntimeError(f"Extraction returned no parsed content for page {page_number}.")
+    wire = response.parsed
+    if wire is None:
+        raise RuntimeError(f"Extraction returned no parsed content for page {page_number}.")
 
-        parsed = _to_page_extraction(wire)
-        logger.info("Page %s: extracted %s question(s) via %s", page_number, len(parsed.questions), model)
-        return parsed, model
-
-    raise RuntimeError(f"All Gemini models exhausted for page {page_number}.")
+    parsed = _to_page_extraction(wire)
+    logger.info("Page %s: extracted %s question(s) via %s", page_number, len(parsed.questions), model)
+    return parsed, model
 
 
 def read_declared_topics(text_layer_first_page: str) -> str | None:

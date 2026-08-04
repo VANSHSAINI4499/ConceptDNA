@@ -20,6 +20,7 @@ from app.ai_pipeline.confidence import REVIEW_PRIORITY_THRESHOLD, compute_overal
 from app.ai_pipeline.validator import validate_question
 from app.core import storage
 from app.core.config import get_settings
+from app.core.db import commit_with_retry
 from app.core.parallel import run_concurrent
 from app.questions.models import Question
 from app.questions.validation_models import ValidationJob
@@ -107,7 +108,7 @@ def _fetch_crop(meta: _QuestionMeta) -> bytes:
     return storage.get_bytes(meta.source_page_image_url)
 
 
-def _validate_one(pending: _PendingValidation) -> dict:
+def _validate_one(pending: _PendingValidation, upload_id) -> dict:
     """Runs in a worker thread. `pending` is plain data, crop bytes already
     fetched — see _PendingValidation's docstring for why."""
     result, model_used = validate_question(
@@ -119,6 +120,7 @@ def _validate_one(pending: _PendingValidation) -> dict:
         pending.topic,
         pending.difficulty,
         pending.estimated_time_seconds,
+        upload_id=upload_id,
     )
     return {"result": result, "model_used": model_used}
 
@@ -177,11 +179,11 @@ def run_validation_job(db: Session, job: ValidationJob) -> dict:
 
     job.status = "running"
     job.started_at = _now()
-    db.commit()
+    commit_with_retry(db)
 
     questions = select_unvalidated(db, job.upload_id)
     job.questions_total = len(questions)
-    db.commit()
+    commit_with_retry(db)
 
     # Snapshot everything workers need as plain data, then fetch each
     # question's crop bytes concurrently (this used to be a sequential
@@ -219,7 +221,7 @@ def run_validation_job(db: Session, job: ValidationJob) -> dict:
                 retried += 1
             job.failed_questions = failed
             job.last_progress_at = _now()
-            db.commit()
+            commit_with_retry(db)
 
     pending = [
         _PendingValidation(
@@ -231,9 +233,11 @@ def run_validation_job(db: Session, job: ValidationJob) -> dict:
         if m.id in crop_bytes_by_id
     ]
 
+    upload_id = job.upload_id
+
     for r in run_concurrent(
         pending,
-        _validate_one,
+        lambda pq: _validate_one(pq, upload_id),
         max_workers=settings.ai_pipeline_max_workers,
         max_retries=QUESTION_MAX_RETRIES,
     ):
@@ -262,7 +266,7 @@ def run_validation_job(db: Session, job: ValidationJob) -> dict:
         job.questions_retried = retried
         job.failed_questions = failed
         job.last_progress_at = _now()
-        db.commit()
+        commit_with_retry(db)
 
     job.finished_at = _now()
     if failed:
@@ -274,7 +278,7 @@ def run_validation_job(db: Session, job: ValidationJob) -> dict:
         )
     else:
         job.status = "succeeded"
-    db.commit()
+    commit_with_retry(db)
 
     return {
         "job_id": str(job.id),

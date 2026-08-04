@@ -24,7 +24,7 @@ from app.ai_pipeline.quality_report import build_report
 from app.ai_pipeline.schemas import ExtractedQuestion
 from app.core import storage
 from app.core.config import get_settings
-from app.core.db import SessionLocal
+from app.core.db import SessionLocal, commit_with_retry
 from app.core.parallel import run_concurrent
 from app.ai_pipeline.validation_service import run_validation_job
 from app.questions.answer_key_models import AnswerKeyJob
@@ -142,7 +142,7 @@ def _extract_one_page(page, upload_id: str, declared_topics: str | None) -> dict
     cause of ~all missing questions, not any specific question type."""
     page_key = storage.page_image_key(upload_id, page.page_number)
     storage.put_bytes(page_key, page.png_bytes, "image/png")
-    extraction, model_used = extract_page(page.png_bytes, page.page_number, declared_topics)
+    extraction, model_used = extract_page(page.png_bytes, page.page_number, declared_topics, upload_id=upload_id)
 
     if page.page_number != COVER_PAGE_NUMBER and len(extraction.questions) == 0:
         raise ExtractionQualityError(f"page {page.page_number}: zero questions extracted")
@@ -222,13 +222,13 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
         job.celery_task_id = self.request.id
         job.started_at = _now()
         upload.status = "processing"
-        db.commit()
+        commit_with_retry(db)
 
         pdf_bytes = storage.get_bytes(upload.r2_key)
         pages = list(renderer.render_all(pdf_bytes, dpi=settings.render_dpi))
         job.pages_total = len(pages)
         upload.page_count = len(pages)
-        db.commit()
+        commit_with_retry(db)
 
         declared_topics = read_declared_topics(renderer.extract_text_layer(pdf_bytes, 1))
         extracted_count = 0
@@ -250,14 +250,40 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
             if r.ok:
                 extraction = r.result["extraction"]
                 model_used = r.result["model_used"]
-                # Per-question crops via the provider chain (embedded images
-                # today; a future fallback like YOLOv8 slots in without
-                # changing anything here — see crop_provider.py). Falls back
-                # to the full page, per question, on any mismatch.
-                count = _persist_page_result(db, upload_id, pdf_bytes, page, extraction, model_used, settings)
-                extracted_count += count
-                page_question_counts[page.page_number] = count
-                job.pages_done += 1
+                try:
+                    # Per-question crops via the provider chain (embedded
+                    # images today; a future fallback like YOLOv8 slots in
+                    # without changing anything here — see crop_provider.py).
+                    # Falls back to the full page, per question, on any
+                    # mismatch.
+                    count = _persist_page_result(db, upload_id, pdf_bytes, page, extraction, model_used, settings)
+                    extracted_count += count
+                    page_question_counts[page.page_number] = count
+                    job.pages_done += 1
+                except Exception as exc:
+                    # Real, observed failure mode: a page's own extraction
+                    # succeeds, but persisting it (storage.put_bytes for its
+                    # crops) hits a transient error that outlasts storage.py's
+                    # own 3-attempt retry. Persistence runs in this main
+                    # thread, outside run_concurrent's per-page retry
+                    # boundary — left uncaught, one page's storage hiccup
+                    # crashed the entire 20-page job instead of being
+                    # isolated like an extraction failure already is.
+                    # Discard this page's partial, uncommitted writes so a
+                    # later retry (e.g. backfill_missing_pages.py) never
+                    # collides with a half-persisted row.
+                    db.rollback()
+                    failed_pages.append(
+                        {
+                            "page_number": page.page_number,
+                            "error": f"{type(exc).__name__}: {exc}",
+                            "attempts": r.attempts,
+                        }
+                    )
+                    logger.error(
+                        "Page %s extracted but failed to persist: %s",
+                        page.page_number, exc,
+                    )
             else:
                 failed_pages.append(
                     {
@@ -276,7 +302,7 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
             job.last_progress_at = _now()
             # Commit per page so progress and partial failures are visible
             # while the job is still running, not only at the very end.
-            db.commit()
+            commit_with_retry(db)
 
         # Suspicious-page pass: a page whose count is implausibly low
         # relative to the rest of THIS job's own pages (not just literally
@@ -333,7 +359,7 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
                 suspicious_pages_resolved += 1
                 job.questions_extracted = extracted_count
                 job.last_progress_at = _now()
-                db.commit()
+                commit_with_retry(db)
 
         job.finished_at = _now()
         if failed_pages:
@@ -362,7 +388,7 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
         report["suspicious_pages_resolved"] = suspicious_pages_resolved
         job.quality_report = report
 
-        db.commit()
+        commit_with_retry(db)
 
         # Configurable orchestration (settings.auto_chain_classification,
         # default off — see config.py): queues classification for exactly
@@ -374,10 +400,10 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
         if settings.auto_chain_classification and extracted_count > 0:
             classification_job = ClassificationJob(upload_id=upload.id, status="queued")
             db.add(classification_job)
-            db.commit()
+            commit_with_retry(db)
             async_result = classify_questions.delay(str(classification_job.id))
             classification_job.celery_task_id = async_result.id
-            db.commit()
+            commit_with_retry(db)
 
         return {
             "upload_id": upload_id,
@@ -400,7 +426,7 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
         job.finished_at = _now()
         if upload is not None:
             upload.status = "failed"
-        db.commit()
+        commit_with_retry(db)
         logger.exception("Extraction failed for upload %s", upload_id)
         raise
     finally:
@@ -423,7 +449,7 @@ def classify_questions(self, job_id: str) -> dict:
         raise RuntimeError(f"Missing classification job {job_id}.")
 
     job.celery_task_id = self.request.id
-    db.commit()
+    commit_with_retry(db)
 
     try:
         result = run_classification_job(db, job)
@@ -442,10 +468,10 @@ def classify_questions(self, job_id: str) -> dict:
         if settings.auto_chain_answer_key and result["questions_done"] > 0:
             answer_key_job = AnswerKeyJob(upload_id=job.upload_id, status="queued")
             db.add(answer_key_job)
-            db.commit()
+            commit_with_retry(db)
             async_result = generate_answer_keys.delay(str(answer_key_job.id))
             answer_key_job.celery_task_id = async_result.id
-            db.commit()
+            commit_with_retry(db)
 
         return result
     except Exception as exc:
@@ -453,7 +479,7 @@ def classify_questions(self, job_id: str) -> dict:
         job.status = "failed"
         job.error_message = f"{type(exc).__name__}: {exc}"
         job.finished_at = _now()
-        db.commit()
+        commit_with_retry(db)
         logger.exception("Classification failed for job %s", job_id)
         raise
     finally:
@@ -476,7 +502,7 @@ def generate_answer_keys(self, job_id: str) -> dict:
         raise RuntimeError(f"Missing answer-key job {job_id}.")
 
     job.celery_task_id = self.request.id
-    db.commit()
+    commit_with_retry(db)
 
     try:
         result = run_answer_key_job(db, job)
@@ -489,10 +515,10 @@ def generate_answer_keys(self, job_id: str) -> dict:
         if settings.auto_chain_validation and result["questions_done"] > 0:
             validation_job = ValidationJob(upload_id=job.upload_id, status="queued")
             db.add(validation_job)
-            db.commit()
+            commit_with_retry(db)
             async_result = validate_questions.delay(str(validation_job.id))
             validation_job.celery_task_id = async_result.id
-            db.commit()
+            commit_with_retry(db)
 
         return result
     except Exception as exc:
@@ -500,7 +526,7 @@ def generate_answer_keys(self, job_id: str) -> dict:
         job.status = "failed"
         job.error_message = f"{type(exc).__name__}: {exc}"
         job.finished_at = _now()
-        db.commit()
+        commit_with_retry(db)
         logger.exception("Answer-key generation failed for job %s", job_id)
         raise
     finally:
@@ -523,7 +549,7 @@ def validate_questions(self, job_id: str) -> dict:
         raise RuntimeError(f"Missing validation job {job_id}.")
 
     job.celery_task_id = self.request.id
-    db.commit()
+    commit_with_retry(db)
 
     try:
         return run_validation_job(db, job)
@@ -532,7 +558,7 @@ def validate_questions(self, job_id: str) -> dict:
         job.status = "failed"
         job.error_message = f"{type(exc).__name__}: {exc}"
         job.finished_at = _now()
-        db.commit()
+        commit_with_retry(db)
         logger.exception("Validation failed for job %s", job_id)
         raise
     finally:

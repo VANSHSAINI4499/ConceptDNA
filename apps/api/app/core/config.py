@@ -32,6 +32,16 @@ class Settings(BaseSettings):
     # first (cheapest/fastest, and per user direction 2026-07-31), ending
     # with the highest-fidelity gemini-3.6-flash as the last resort.
     gemini_api_key: str = ""
+    # Ordered pool of API keys for automatic rotation (app/ai_pipeline/
+    # gemini_router.py) — when every model in a stage's fallback chain
+    # returns 429 RESOURCE_EXHAUSTED for the current key, the router
+    # switches to the next key here and retries the same model chain from
+    # its start. Same list-of-strings-from-JSON-env convention as
+    # gemini_extraction_models/gemini_reasoning_models below, so it needs no
+    # special parsing. Empty by default — effective_gemini_api_keys() falls
+    # back to the single gemini_api_key above, so existing single-key setups
+    # work unchanged with zero config migration.
+    gemini_api_keys: list[str] = []
     gemini_extraction_models: list[str] = [
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
@@ -53,6 +63,8 @@ class Settings(BaseSettings):
     # profile — cheap/fast lite models are the last resort here, not the
     # first choice like extraction's chain.
     gemini_reasoning_models: list[str] = [
+        "gemini-3.5-flash",
+        "gemini-3-flash-preview",
         "gemini-2.5-pro",
         "gemini-3.6-flash",
         "gemini-2.5-flash",
@@ -102,6 +114,18 @@ class Settings(BaseSettings):
     # instead of leaving it stuck forever. Generous on purpose: a slow
     # Gemini call on one item shouldn't false-positive as "stale" mid-run.
     stale_job_threshold_seconds: int = 300
+
+    def effective_gemini_api_keys(self) -> list[str]:
+        """The actual key pool to use: gemini_api_keys when set (rotation
+        pool), otherwise a single-element list from gemini_api_key
+        (backward compatible — an existing deployment with only the old
+        single-key setting keeps working with no changes), otherwise empty
+        (caller's own "missing required setting" check fires)."""
+        if self.gemini_api_keys:
+            return self.gemini_api_keys
+        if self.gemini_api_key:
+            return [self.gemini_api_key]
+        return []
 
     def require(self, *names: str) -> None:
         """Fail loudly and specifically when a pipeline call needs config

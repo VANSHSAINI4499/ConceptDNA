@@ -69,10 +69,12 @@ def _to_pending(question: Question) -> _PendingQuestion:
     )
 
 
-def _classify_one(pending: _PendingQuestion, declared_topics: str | None) -> dict:
+def _classify_one(pending: _PendingQuestion, declared_topics: str | None, upload_id) -> dict:
     """Runs in a worker thread. `pending` is plain data — see
     _PendingQuestion's docstring for why this must never be the ORM object."""
-    classification, model_used = classify_question(pending.stem_text, pending.options, declared_topics)
+    classification, model_used = classify_question(
+        pending.stem_text, pending.options, declared_topics, upload_id=upload_id
+    )
     return {"classification": classification, "model_used": model_used}
 
 
@@ -99,6 +101,7 @@ def run_classification_job(db: Session, job: ClassificationJob) -> dict:
     # front, before any concurrency starts.
     by_id = {q.id: q for q in questions}
     pending = [_to_pending(q) for q in questions]
+    upload_id = job.upload_id
 
     done = 0
     retried = 0
@@ -106,7 +109,7 @@ def run_classification_job(db: Session, job: ClassificationJob) -> dict:
 
     for r in run_concurrent(
         pending,
-        lambda pq: _classify_one(pq, None),
+        lambda pq: _classify_one(pq, None, upload_id),
         max_workers=settings.ai_pipeline_max_workers,
         max_retries=QUESTION_MAX_RETRIES,
     ):

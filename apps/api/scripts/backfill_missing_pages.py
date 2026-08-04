@@ -82,11 +82,22 @@ def main() -> int:
             if r.ok:
                 extraction = r.result["extraction"]
                 model_used = r.result["model_used"]
-                count = _persist_page_result(db, str(upload_id), pdf_bytes, page, extraction, model_used, settings)
-                db.commit()
-                total_persisted += count
-                print(f"page {page.page_number}: persisted {count} question(s) via {model_used} "
-                      f"({r.attempts} attempt(s))")
+                try:
+                    # Same isolation as extract_upload (workers/tasks.py): a
+                    # page's extraction can succeed while persisting its
+                    # crops hits a transient storage error that outlasts
+                    # storage.py's own 3-attempt retry. Without this, one
+                    # page's storage hiccup crashes the whole backfill run
+                    # and discards every other page's already-computed work.
+                    count = _persist_page_result(db, str(upload_id), pdf_bytes, page, extraction, model_used, settings)
+                    db.commit()
+                    total_persisted += count
+                    print(f"page {page.page_number}: persisted {count} question(s) via {model_used} "
+                          f"({r.attempts} attempt(s))")
+                except Exception as exc:
+                    db.rollback()
+                    failed.append(page.page_number)
+                    print(f"page {page.page_number}: extracted but FAILED to persist: {exc}")
             else:
                 failed.append(page.page_number)
                 print(f"page {page.page_number}: FAILED after {r.attempts} attempt(s): {r.error}")

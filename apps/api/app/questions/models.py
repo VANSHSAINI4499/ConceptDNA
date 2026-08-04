@@ -58,7 +58,7 @@ class Question(Base):
     # Nullable because a question may be authored manually rather than
     # extracted from a PDF.
     upload_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("uploads.id", ondelete="SET NULL"), nullable=True
+        UUID(as_uuid=True), ForeignKey("uploads.id", ondelete="CASCADE"), nullable=True
     )
     source_page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Question number as printed on the paper (1..180) — distinct from any

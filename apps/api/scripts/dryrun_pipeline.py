@@ -126,7 +126,7 @@ def main() -> int:
     import app.ai_pipeline.extractor as extractor_mod
     import workers.tasks as tasks
 
-    tasks.extract_page = lambda png, page_number, topics=None: (
+    tasks.extract_page = lambda png, page_number, topics=None, **kwargs: (
         (
             _fixture(page_number)
             if page_number == 2
