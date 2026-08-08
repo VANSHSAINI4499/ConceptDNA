@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base
 from app.questions import ingestion_models as _ingestion_models  # noqa: F401 - registers Upload for the FK below
 
-AI_USAGE_STAGES = ("extraction", "classification", "answer_key", "validation")
+AI_USAGE_STAGES = ("extraction", "classification", "answer_key", "validation", "unified", "classification_batch")
 
 
 class AiUsageEvent(Base):

@@ -45,8 +45,16 @@ class Upload(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
+    # Newest first — matches every other job list's ordering (see
+    # admin/router.py's list_classification_jobs/list_validation_jobs/
+    # list_answer_key_jobs/list_unified_jobs, all `.order_by(X.created_at.desc())`).
+    # Extraction was the one holdout still ascending, so a retried upload's
+    # admin detail page showed its oldest failed attempt (and stale error
+    # message) before the succeeded one — and multi-upload-form.tsx's
+    # `upload.jobs[0]` (meant to read "the current job") was silently
+    # reading the oldest job instead of the latest.
     jobs: Mapped[list["ExtractionJob"]] = relationship(
-        back_populates="upload", cascade="all, delete-orphan", order_by="ExtractionJob.created_at"
+        back_populates="upload", cascade="all, delete-orphan", order_by="ExtractionJob.created_at.desc()"
     )
 
 

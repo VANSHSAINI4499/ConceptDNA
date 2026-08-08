@@ -108,6 +108,27 @@ class Settings(BaseSettings):
     auto_chain_answer_key: bool = False
     auto_chain_validation: bool = False
 
+    # Unified AI Processing (Phase 1, additive): one call replaces the
+    # classification+answer-key+validation trio above. Kept as a separate
+    # flag alongside the three existing ones (not a replacement for them
+    # yet) so the legacy pipeline stays fully runnable during the
+    # verification window. See app/ai_pipeline/unified_service.py.
+    auto_chain_unified: bool = False
+
+    # Classification batching (optimization plan, 2026-08-04): 1 (default)
+    # = today's one-question-per-call behavior, completely unchanged. >1 =
+    # classify that many questions in a single call (app/ai_pipeline/
+    # classifier.py:classify_questions_batch), reducing call count roughly
+    # proportionally. Off by default until benchmarked against the
+    # unbatched path — see scripts/benchmark_classification_batching.py.
+    classification_batch_size: int = 1
+    # Below this overall confidence_score, a unified-processed question gets
+    # a real independent second validation pass (the existing, unmodified
+    # validate_question()) rather than trusting its own self-validation —
+    # self-critique in the same call that generated the answer lacks the
+    # "fresh eyes" of an independent pass. Configurable per user direction.
+    unified_second_validation_threshold: float = 0.90
+
     # A "running" job whose last_progress_at is older than this is presumed
     # dead (worker crashed/killed/redeployed) rather than genuinely still
     # working — app/core/jobs.py's reconcile_stale_jobs flips it to "paused"

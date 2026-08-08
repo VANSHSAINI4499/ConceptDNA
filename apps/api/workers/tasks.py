@@ -25,12 +25,15 @@ from app.ai_pipeline.schemas import ExtractedQuestion
 from app.core import storage
 from app.core.config import get_settings
 from app.core.db import SessionLocal, commit_with_retry
+from app.core.jobs import reconcile_completed_extraction_job
 from app.core.parallel import run_concurrent
+from app.ai_pipeline.unified_service import run_unified_job
 from app.ai_pipeline.validation_service import run_validation_job
 from app.questions.answer_key_models import AnswerKeyJob
 from app.questions.classification_models import ClassificationJob
 from app.questions.ingestion_models import ExtractionJob, Upload
 from app.questions.models import Option, Question
+from app.questions.unified_ai_models import UnifiedAIJob
 from app.questions.validation_models import ValidationJob
 from workers.celery_app import celery_app
 
@@ -213,6 +216,7 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
         raise RuntimeError(f"Missing job {job_id}.")
 
     upload = None
+    pdf_bytes = None
     try:
         upload = db.get(Upload, upload_id)
         if upload is None:
@@ -405,6 +409,19 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
             classification_job.celery_task_id = async_result.id
             commit_with_retry(db)
 
+        # Unified AI Processing (Phase 1, additive — settings.auto_chain_unified,
+        # default off): queues the new single-call classification+answer-key+
+        # validation stage alongside the legacy chain above, not instead of
+        # it, so both remain triggerable during the verification window. See
+        # app/ai_pipeline/unified_service.py.
+        if settings.auto_chain_unified and extracted_count > 0:
+            unified_job = UnifiedAIJob(upload_id=upload.id, status="queued")
+            db.add(unified_job)
+            commit_with_retry(db)
+            async_result = process_unified.delay(str(unified_job.id))
+            unified_job.celery_task_id = async_result.id
+            commit_with_retry(db)
+
         return {
             "upload_id": upload_id,
             "questions_extracted": extracted_count,
@@ -428,6 +445,24 @@ def extract_upload(self, upload_id: str, job_id: str) -> dict:
             upload.status = "failed"
         commit_with_retry(db)
         logger.exception("Extraction failed for upload %s", upload_id)
+        # Real, observed failure mode: the per-page loop can finish 100% of
+        # the real work (every question persisted) and then a *later* step
+        # in this same run — build_report's own storage/render calls, or a
+        # commit — hits a transient error (RemoteProtocolError, SSL EOF) that
+        # lands here, marking the whole job "failed" despite the data being
+        # complete. Rather than leave that stale for whoever next loads the
+        # upload's admin page, check right now: if the data genuinely is
+        # complete, this inserts a reconciliation row immediately, without
+        # touching the failed row set just above (see app/core/jobs.py).
+        if upload is not None:
+            try:
+                reconcile_completed_extraction_job(db, upload.id, pdf_bytes=pdf_bytes)
+            except Exception:
+                logger.exception(
+                    "Post-failure completeness reconciliation itself failed for upload %s — "
+                    "the failed job row above is still accurate and unaffected.",
+                    upload_id,
+                )
         raise
     finally:
         db.close()
@@ -560,6 +595,41 @@ def validate_questions(self, job_id: str) -> dict:
         job.finished_at = _now()
         commit_with_retry(db)
         logger.exception("Validation failed for job %s", job_id)
+        raise
+    finally:
+        db.close()
+
+
+@celery_app.task(bind=True, name="workers.tasks.process_unified")
+def process_unified(self, job_id: str) -> dict:
+    """Classifies, answers, and self-validates every not-yet-classified
+    question in scope for this job in ONE call per question — replaces
+    classify_questions + generate_answer_keys + validate_questions'
+    combined work for questions that go through this stage instead.
+
+    Thin Celery entrypoint — the actual logic lives in
+    app/ai_pipeline/unified_service.py, same split as every other stage.
+    This is the last stage in the chain (no further auto-chaining): the
+    confidence-gated second validation pass, when needed, already runs
+    inside run_unified_job itself.
+    """
+    db = SessionLocal()
+    job = db.get(UnifiedAIJob, job_id)
+    if job is None:
+        raise RuntimeError(f"Missing unified AI job {job_id}.")
+
+    job.celery_task_id = self.request.id
+    commit_with_retry(db)
+
+    try:
+        return run_unified_job(db, job)
+    except Exception as exc:
+        db.rollback()
+        job.status = "failed"
+        job.error_message = f"{type(exc).__name__}: {exc}"
+        job.finished_at = _now()
+        commit_with_retry(db)
+        logger.exception("Unified AI processing failed for job %s", job_id)
         raise
     finally:
         db.close()

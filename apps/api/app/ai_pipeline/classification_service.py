@@ -15,9 +15,11 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session, selectinload
 
-from app.ai_pipeline.classifier import classify_question
+from app.ai_pipeline.classifier import classify_question, classify_questions_batch
 from app.ai_pipeline.confidence import REVIEW_PRIORITY_THRESHOLD, compute_overall_confidence
+from app.ai_pipeline.schemas import QuestionClassification
 from app.core.config import get_settings
+from app.core.db import commit_with_retry
 from app.core.parallel import run_concurrent
 from app.questions.classification_models import ClassificationJob
 from app.questions.models import Question
@@ -78,27 +80,50 @@ def _classify_one(pending: _PendingQuestion, declared_topics: str | None, upload
     return {"classification": classification, "model_used": model_used}
 
 
-def run_classification_job(db: Session, job: ClassificationJob) -> dict:
-    """Runs one ClassificationJob to completion.
+def _classify_chunk(chunk: list[_PendingQuestion], declared_topics: str | None, upload_id) -> dict:
+    """Runs in a worker thread — one batched call covering every question in
+    `chunk`. Indexed 0..len(chunk)-1 by position within THIS chunk (not the
+    job-wide list), matching classify_questions_batch's own index contract."""
+    items = [(i, pq.stem_text, pq.options) for i, pq in enumerate(chunk)]
+    results, model_used = classify_questions_batch(items, declared_topics, upload_id=upload_id)
+    return {"results": results, "model_used": model_used}
 
-    Call with a fresh, single-threaded SessionLocal() — same pattern as
-    workers/tasks.py's extract_upload. Progress (questions_done/_retried,
-    failed_questions) commits after every question, so it's visible via the
-    admin API while the job is still running, not only at the end.
-    """
-    settings = get_settings()
 
-    job.status = "running"
-    job.started_at = _now()
-    db.commit()
+def _apply_classification(question: Question, classification: QuestionClassification, model_used: str) -> None:
+    """Writes one question's classification onto the (already-loaded) ORM
+    object — does not commit. Shared by both the unbatched and batched
+    paths so persistence logic exists in exactly one place regardless of
+    how the classification was obtained."""
+    question.subject = classification.subject
+    question.chapter = classification.chapter
+    question.topic = classification.topic
+    question.difficulty = classification.difficulty
+    question.estimated_time_seconds = classification.estimated_time_seconds
+    question.classification_confidence = classification.model_confidence
+    question.confidence_score = compute_overall_confidence(
+        question.extraction_confidence,
+        question.classification_confidence,
+        question.validation_confidence,
+        question.answer_key_confidence,
+    )
+    # Reassign (not mutate in place) so SQLAlchemy's change tracking picks
+    # it up — the same pattern extraction's `extra` column already relies on.
+    extra = dict(question.extra or {})
+    extra["classification"] = {
+        "model": model_used,
+        "model_confidence": classification.model_confidence,
+        "uncertainty_notes": classification.uncertainty_notes,
+    }
+    # The top-level flag the review UI's "Priority" badge reads — recomputed
+    # from the new overall score, not left stale at whatever extraction
+    # alone found. A classification with low confidence can newly surface a
+    # question extraction was fine with.
+    extra["needs_priority_review"] = (question.confidence_score or 0) < REVIEW_PRIORITY_THRESHOLD
+    question.extra = extra
 
-    questions = select_unclassified(db, job.upload_id)
-    job.questions_total = len(questions)
-    db.commit()
 
-    # Snapshot everything workers need as plain data, and keep an id->ORM
-    # lookup for the main thread to apply results afterward. Built once, up
-    # front, before any concurrency starts.
+def _run_unbatched(db: Session, job: ClassificationJob, questions: list[Question], settings) -> tuple[int, int, list[dict]]:
+    """Today's one-question-per-call path, unchanged in behavior."""
     by_id = {q.id: q for q in questions}
     pending = [_to_pending(q) for q in questions]
     upload_id = job.upload_id
@@ -116,35 +141,7 @@ def run_classification_job(db: Session, job: ClassificationJob) -> dict:
         pending_q = r.item
         question = by_id[pending_q.id]
         if r.ok:
-            classification = r.result["classification"]
-            model_used = r.result["model_used"]
-            question.subject = classification.subject
-            question.chapter = classification.chapter
-            question.topic = classification.topic
-            question.difficulty = classification.difficulty
-            question.estimated_time_seconds = classification.estimated_time_seconds
-            question.classification_confidence = classification.model_confidence
-            question.confidence_score = compute_overall_confidence(
-                question.extraction_confidence,
-                question.classification_confidence,
-                question.validation_confidence,
-                question.answer_key_confidence,
-            )
-            # Reassign (not mutate in place) so SQLAlchemy's change tracking
-            # picks it up — the same pattern extraction's `extra` column
-            # already relies on.
-            extra = dict(question.extra or {})
-            extra["classification"] = {
-                "model": model_used,
-                "model_confidence": classification.model_confidence,
-                "uncertainty_notes": classification.uncertainty_notes,
-            }
-            # The top-level flag the review UI's "Priority" badge reads —
-            # recomputed from the new overall score, not left stale at
-            # whatever extraction alone found. A classification with low
-            # confidence can newly surface a question extraction was fine with.
-            extra["needs_priority_review"] = (question.confidence_score or 0) < REVIEW_PRIORITY_THRESHOLD
-            question.extra = extra
+            _apply_classification(question, r.result["classification"], r.result["model_used"])
             done += 1
         else:
             failed.append(
@@ -166,7 +163,96 @@ def run_classification_job(db: Session, job: ClassificationJob) -> dict:
         job.questions_retried = retried
         job.failed_questions = failed
         job.last_progress_at = _now()
-        db.commit()
+        commit_with_retry(db)
+
+    return done, retried, failed
+
+
+def _run_batched(
+    db: Session, job: ClassificationJob, questions: list[Question], settings, batch_size: int
+) -> tuple[int, int, list[dict]]:
+    """Groups `questions` into chunks of `batch_size` and classifies each
+    chunk in one call. A chunk that fails after retries (including an
+    index-mismatch — see classify_questions_batch) fails every question in
+    it as a unit; that's the accepted, documented blast radius at a small
+    batch size, not a silent partial loss."""
+    by_id = {q.id: q for q in questions}
+    pending = [_to_pending(q) for q in questions]
+    chunks = [pending[i:i + batch_size] for i in range(0, len(pending), batch_size)]
+    upload_id = job.upload_id
+
+    done = 0
+    retried = 0
+    failed: list[dict] = []
+
+    for r in run_concurrent(
+        chunks,
+        lambda chunk: _classify_chunk(chunk, None, upload_id),
+        max_workers=settings.ai_pipeline_max_workers,
+        max_retries=QUESTION_MAX_RETRIES,
+    ):
+        chunk = r.item
+        if r.ok:
+            results = r.result["results"]
+            model_used = r.result["model_used"]
+            for i, pending_q in enumerate(chunk):
+                question = by_id[pending_q.id]
+                _apply_classification(question, results[i], model_used)
+                done += 1
+        else:
+            for pending_q in chunk:
+                failed.append(
+                    {
+                        "question_id": str(pending_q.id),
+                        "error": f"{type(r.error).__name__}: {r.error}",
+                        "attempts": r.attempts,
+                    }
+                )
+            logger.error(
+                "Batch of %s question(s) classification failed after %s attempt(s): %s",
+                len(chunk), r.attempts, r.error,
+            )
+
+        if r.attempts > 1:
+            retried += len(chunk)
+
+        job.questions_done = done
+        job.questions_retried = retried
+        job.failed_questions = failed
+        job.last_progress_at = _now()
+        commit_with_retry(db)
+
+    return done, retried, failed
+
+
+def run_classification_job(db: Session, job: ClassificationJob) -> dict:
+    """Runs one ClassificationJob to completion.
+
+    Call with a fresh, single-threaded SessionLocal() — same pattern as
+    workers/tasks.py's extract_upload. Progress (questions_done/_retried,
+    failed_questions) commits after every question, so it's visible via the
+    admin API while the job is still running, not only at the end.
+
+    settings.classification_batch_size (default 1) selects unbatched vs
+    batched behind the scenes — see the module docstring's history and
+    scripts/benchmark_classification_batching.py; both paths write via the
+    same _apply_classification, so a question's persisted result is
+    identical in shape regardless of which path produced it.
+    """
+    settings = get_settings()
+
+    job.status = "running"
+    job.started_at = _now()
+    commit_with_retry(db)
+
+    questions = select_unclassified(db, job.upload_id)
+    job.questions_total = len(questions)
+    commit_with_retry(db)
+
+    if settings.classification_batch_size > 1:
+        done, retried, failed = _run_batched(db, job, questions, settings, settings.classification_batch_size)
+    else:
+        done, retried, failed = _run_unbatched(db, job, questions, settings)
 
     job.finished_at = _now()
     if failed:
@@ -178,7 +264,7 @@ def run_classification_job(db: Session, job: ClassificationJob) -> dict:
         )
     else:
         job.status = "succeeded"
-    db.commit()
+    commit_with_retry(db)
 
     return {
         "job_id": str(job.id),

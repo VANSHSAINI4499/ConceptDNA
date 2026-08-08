@@ -14,8 +14,13 @@ import logging
 from google.genai import types
 
 from app.ai_pipeline.gemini_router import generate_with_fallback
-from app.ai_pipeline.prompts import CLASSIFICATION_SYSTEM_PROMPT, classification_user_prompt
-from app.ai_pipeline.schemas import QuestionClassification
+from app.ai_pipeline.prompts import (
+    BATCH_CLASSIFICATION_SYSTEM_PROMPT,
+    CLASSIFICATION_SYSTEM_PROMPT,
+    batch_classification_user_prompt,
+    classification_user_prompt,
+)
+from app.ai_pipeline.schemas import BatchClassificationResult, QuestionClassification
 from app.core.config import get_settings
 
 logger = logging.getLogger("conceptdna.classification")
@@ -56,3 +61,55 @@ def classify_question(
     if parsed is None:
         raise RuntimeError("Classification returned no parsed content.")
     return parsed, model
+
+
+def classify_questions_batch(
+    questions: list[tuple[int, str, list[str]]],
+    declared_topics: str | None = None,
+    *,
+    upload_id: str | None = None,
+) -> tuple[dict[int, QuestionClassification], str]:
+    """Classifies multiple questions in ONE call — behind
+    settings.classification_batch_size (default 1 = off, unbatched path
+    unchanged). Returns {question_index: classification} plus which model
+    produced it.
+
+    Same fallback chain/key rotation as classify_question, via
+    generate_with_fallback — recorded under a DISTINCT usage-tracking stage
+    ("classification_batch") so cost/token/latency can be compared cleanly
+    against the unbatched path before this ever becomes the default (see
+    the approved optimization plan — nothing here is wired in yet).
+
+    Raises if the model doesn't return exactly one classification per
+    question_index requested — same "an honest failure beats a silently
+    wrong result" philosophy as every other stage, and specifically
+    reproducible: this is the exact position/index-integrity check the
+    answer-key stage's real order_index bug already taught this project to
+    never skip. A raise here is caught by run_concurrent's normal retry
+    loop (a fresh call, possibly a different model in the fallback chain,
+    gets another chance) rather than being silently accepted.
+    """
+    contents = [batch_classification_user_prompt(questions, declared_topics)]
+    config = types.GenerateContentConfig(
+        system_instruction=BATCH_CLASSIFICATION_SYSTEM_PROMPT,
+        response_mime_type="application/json",
+        response_schema=BatchClassificationResult,
+    )
+
+    response, model = generate_with_fallback(
+        get_settings().gemini_reasoning_models, contents, config,
+        stage="classification_batch", upload_id=upload_id,
+    )
+
+    parsed: BatchClassificationResult | None = response.parsed
+    if parsed is None:
+        raise RuntimeError("Batch classification returned no parsed content.")
+
+    expected = {index for index, _, _ in questions}
+    returned = {item.question_index for item in parsed.items}
+    if returned != expected:
+        raise ValueError(
+            f"Batch classification index mismatch: expected {sorted(expected)}, got {sorted(returned)}."
+        )
+
+    return {item.question_index: item.classification for item in parsed.items}, model

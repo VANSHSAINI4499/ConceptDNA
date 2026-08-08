@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.ai_pipeline import renderer
 from app.core import storage
-from app.questions.ingestion_models import Upload
+from app.questions.ingestion_models import ExtractionJob, Upload
 from app.questions.models import Question
 
 LOW_CONFIDENCE_THRESHOLD = 0.7
@@ -99,12 +99,36 @@ def build_report(db: Session, upload_id: uuid.UUID, pdf_bytes: bytes | None = No
     missing_ranges = _contiguous_ranges(missing_numbers)
 
     # Pages that produced literally nothing. Page 1 of a NEET paper is
-    # conventionally the instructions/cover page (see MS-02 sample) — expected
-    # to be question-free, so it's reported separately rather than flagged.
+    # *usually* the instructions/cover page (see MS-02 sample) — expected to
+    # be question-free, so normally excluded from "needs retry" rather than
+    # flagged. But that's a heuristic about typical paper layout, not a
+    # guarantee: a real upload (AITS-05_DROPPER_Set-01, 2026-08-08) had 8
+    # genuine questions on page 1, and its extraction_jobs history shows page
+    # 1 actually failed (RemoteProtocolError) on the original run — those 8
+    # questions were silently excluded from every retry-needed list forever,
+    # because "lowest-numbered zero-yield page" is indistinguishable from "a
+    # real cover page" using DB state alone. The fix: only treat the
+    # lowest-numbered zero-yield page as an assumed cover page if it was
+    # NEVER recorded as a hard failure in this upload's own extraction
+    # history — a page that genuinely errored stays flagged regardless of
+    # its position.
     pages_with_questions = {q.source_page_number for q in questions if q.source_page_number}
     all_pages = set(range(1, (upload.page_count or 0) + 1))
     zero_yield_pages = sorted(all_pages - pages_with_questions)
-    cover_page_guess = min(all_pages) if all_pages else None
+
+    ever_failed_pages: set[int] = set()
+    for job in db.query(ExtractionJob).filter_by(upload_id=upload_id).all():
+        for entry in job.failed_pages or []:
+            page_number = entry.get("page_number")
+            if page_number is not None:
+                ever_failed_pages.add(page_number)
+
+    cover_page_candidate = min(all_pages) if all_pages else None
+    cover_page_guess = (
+        cover_page_candidate
+        if cover_page_candidate is not None and cover_page_candidate not in ever_failed_pages
+        else None
+    )
     pages_with_extraction_failures = [p for p in zero_yield_pages if p != cover_page_guess]
 
     # Table (match_following) structural completeness — the prompt's own

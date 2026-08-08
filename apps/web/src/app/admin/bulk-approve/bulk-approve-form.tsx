@@ -1,14 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import type { BulkApproveResponse } from "@conceptdna/shared-types";
+import type { BulkApproveResponse, Upload } from "@conceptdna/shared-types";
 import { bulkApproveQuestions } from "@/lib/api";
 import Button from "@/components/Button";
 
 const inputClass =
   "w-full rounded border border-ink-60/30 bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-helix";
 
-export default function BulkApproveForm({ accessToken }: { accessToken: string }) {
+export default function BulkApproveForm({
+  accessToken,
+  uploads,
+}: {
+  accessToken: string;
+  uploads: Upload[];
+}) {
   const [threshold, setThreshold] = useState(0.9);
   const [uploadId, setUploadId] = useState("");
   const [previewing, setPreviewing] = useState(false);
@@ -72,13 +78,19 @@ export default function BulkApproveForm({ accessToken }: { accessToken: string }
       </label>
 
       <label className="mt-4 block text-sm text-ink-60">
-        Upload ID (optional — leave blank for every upload)
-        <input
+        Upload (optional — leave as "Every upload" to approve across all of them)
+        <select
           value={uploadId}
           onChange={(e) => setUploadId(e.target.value)}
-          placeholder="e.g. e790b4be-ad5f-4004-826f-a32b5ea286ed"
           className={`${inputClass} mt-1`}
-        />
+        >
+          <option value="">Every upload</option>
+          {uploads.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.filename}
+            </option>
+          ))}
+        </select>
       </label>
 
       <div className="mt-6 flex gap-3">

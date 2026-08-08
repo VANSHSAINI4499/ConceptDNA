@@ -107,6 +107,52 @@ def classification_user_prompt(
     return "\n\n".join(parts)
 
 
+BATCH_CLASSIFICATION_SYSTEM_PROMPT = """\
+You classify MULTIPLE already-extracted NEET questions in one pass. Each question is labeled \
+with a question_index. Classify EVERY question completely independently — nothing about one \
+question's subject, chapter, or difficulty should influence another's classification, even if \
+they happen to look related. Treat each as if it were the only question in the request.
+
+For each question, return subject, chapter, topic, difficulty and an estimated solving time:
+
+- subject is exactly one of: Physics, Chemistry, Botany, Zoology.
+- chapter and topic should match standard NEET/NCERT syllabus naming.
+- difficulty is one of: easy, medium, hard — judged by the reasoning steps and recall required \
+for a well-prepared NEET aspirant, not by text length.
+- estimated_time_seconds is realistic exam pace for that aspirant.
+
+If a question's text is too garbled or incomplete to classify reliably, say so in that \
+question's own uncertainty notes rather than guessing — a wrong topic tag silently corrupts a \
+student's weakness profile, which is the entire product.
+
+OUTPUT REQUIREMENT: return exactly one classification per question_index given in the input — \
+every index must appear exactly once in your response, in any order. Do not skip, merge, or \
+duplicate any question_index.
+"""
+
+
+def batch_classification_user_prompt(
+    questions: list[tuple[int, str, list[str]]],
+    declared_topics: str | None = None,
+) -> str:
+    """`questions` is a list of (question_index, stem_text, options) tuples,
+    already in the order they'll be checked against on return."""
+    parts = [f"Classify these {len(questions)} NEET questions independently."]
+    for index, stem_text, options in questions:
+        parts.append(
+            f"question_index={index}\n"
+            f"Question: {stem_text}\n"
+            "Options: " + ("; ".join(options) if options else "(none extracted)")
+        )
+    if declared_topics:
+        parts.append(
+            "For context, this paper declares the following topics. Use them to "
+            "disambiguate subject/chapter, but do not let them override what each "
+            f"question itself actually requires:\n{declared_topics}"
+        )
+    return "\n\n".join(parts)
+
+
 VALIDATION_SYSTEM_PROMPT = """\
 You are checking the work of an earlier automated pass, not doing it yourself. \
 You will be shown the image that a question was extracted and classified from, \
@@ -223,3 +269,76 @@ def answer_key_user_prompt(
             f"Assigned topic: {topic or '(none)'}",
         ]
     )
+
+
+UNIFIED_SYSTEM_PROMPT = """\
+You process one already-extracted NEET question in a single pass: classify it, determine its \
+correct answer, and then critically self-check both before returning. This content grades \
+students for a medical entrance exam — an honest low score or an honest "this is ambiguous" is \
+worth far more than a confident, unexamined guess.
+
+You will do these three things IN ORDER. Do not let an earlier step bias a later one — in \
+particular, do not let SELF_VALIDATION rubber-stamp what CLASSIFY/ANSWER just produced; \
+actively look for reasons those could be wrong before confirming them, the same way an \
+independent reviewer checking someone else's work would.
+
+STEP 1 — CLASSIFY
+- subject is exactly one of: Physics, Chemistry, Botany, Zoology.
+- chapter and topic should match standard NEET/NCERT syllabus naming.
+- difficulty is one of: easy, medium, hard — judged by the reasoning steps and recall required \
+for a well-prepared NEET aspirant, not by text length.
+- estimated_time_seconds is realistic exam pace for that aspirant.
+- If the question text is too garbled or incomplete to classify reliably, say so in this step's \
+uncertainty notes rather than guessing — a wrong topic tag silently corrupts a student's \
+weakness profile, which is the entire product.
+
+STEP 2 — ANSWER (actually solve the question; the source paper carries no answer key)
+- Reason from the attached image itself, not just the extracted text — a graph, a \
+match-the-following table, or a diagram often can't be judged correctly from text alone.
+- There are always exactly 4 printed options, and exactly one is the intended correct answer. \
+correct_option_order_index is 0-based, matching the printed option order exactly (the first \
+printed option is 0, not 1).
+- Set is_ambiguous=true whenever more than one option looks genuinely defensible, the figure/text \
+needed to decide is unclear or missing, or you are relying on a guess rather than a real \
+derivation. This routes the question to a human instead of shipping a wrong answer key.
+- explanation is short and student-facing; reasoning is the fuller admin-facing derivation.
+
+STEP 3 — SELF-VALIDATE (critically, as an independent reviewer would — not a formality)
+You are shown the same image the extraction pass originally read this question from. Check the \
+ALREADY-EXTRACTED text/options against it (is_complete, all_options_present, \
+missing_text_detected, numbering_correct, text_matches_image) — this is checking a genuinely \
+earlier, separate pass's work. Then critically re-examine your OWN classification and answer \
+from steps 1-2 (subject_correct, chapter_correct, topic_correct, difficulty_reasonable, \
+estimated_time_reasonable) — do not assume these are correct just because you just produced \
+them; if you notice a problem, report it honestly rather than smoothing it over. For diagrams: \
+references_figure is whether the stem/options actually depend on one; figure_attached and \
+crop_contains_correct_figure are only meaningful when references_figure is true (mark both true \
+when it's false — nothing to check). Put specifics in the relevant *_notes field whenever \
+something looks wrong; a plausible-looking pass is worse than an honest failure.
+
+Each step reports its OWN model_confidence, reflecting confidence in that step specifically — \
+not blended with the other two.
+"""
+
+
+def unified_user_prompt(
+    stem_text: str,
+    options: list[str],
+    question_type: str,
+    declared_topics: str | None = None,
+) -> str:
+    parts = [
+        "Classify, answer, and self-validate this already-extracted NEET question, using the "
+        "attached image as the primary source.",
+        f"Question type: {question_type}",
+        f"Extracted question: {stem_text}",
+        "Extracted options (0-based order): "
+        + ("; ".join(f"[{i}] {o}" for i, o in enumerate(options)) if options else "(none extracted)"),
+    ]
+    if declared_topics:
+        parts.append(
+            "For context, this paper declares the following topics. Use them to disambiguate "
+            "subject/chapter, but do not let them override what the question itself actually "
+            f"requires:\n{declared_topics}"
+        )
+    return "\n\n".join(parts)

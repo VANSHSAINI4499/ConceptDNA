@@ -1,11 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/require-admin";
-import { ApiError, getUpload, listAnswerKeyJobs, listClassificationJobs, listValidationJobs } from "@/lib/api";
+import {
+  ApiError,
+  getUpload,
+  listAnswerKeyJobs,
+  listClassificationJobs,
+  listUnifiedJobs,
+  listValidationJobs,
+} from "@/lib/api";
 import Badge from "@/components/Badge";
 import QuestionsTable from "@/components/QuestionsTable";
 import AnswerKeyPanel from "./answer-key-panel";
 import ClassificationPanel from "./classification-panel";
+import UnifiedPanel from "./unified-panel";
 import ValidationPanel from "./validation-panel";
 
 const STATUS_TONE = {
@@ -39,6 +47,7 @@ export default async function UploadDetailPage({ params }: { params: Promise<{ i
   const classificationJobs = await listClassificationJobs(accessToken, id);
   const answerKeyJobs = await listAnswerKeyJobs(accessToken, id);
   const validationJobs = await listValidationJobs(accessToken, id);
+  const unifiedJobs = await listUnifiedJobs(accessToken, id);
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12">
@@ -74,6 +83,18 @@ export default async function UploadDetailPage({ params }: { params: Promise<{ i
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="mt-8">
+        <h2 className="font-serif text-lg">Unified AI Processing</h2>
+        <p className="mt-1 text-sm text-ink-60">
+          Classifies, answers, and self-validates each question in one call — replaces the three
+          sections below for questions it processes. Currently running side by side with the
+          legacy pipeline for verification.
+        </p>
+        <div className="mt-3">
+          <UnifiedPanel accessToken={accessToken} uploadId={id} initialJobs={unifiedJobs} />
+        </div>
       </section>
 
       <section className="mt-8">

@@ -46,6 +46,20 @@ CropSource = Literal["embedded", "yolo", "full_page"]
 # line, a 3pt-wide image) without filtering out real diagrams/question blocks.
 MIN_CROP_DIMENSION_PT = 20.0
 
+# Filters out the opposite defect, found on AITS-11 (2026-08-04): 4/180
+# questions (all match_following, 4 different pages) got an "embedded" crop
+# that was actually ~91% of the full page height (~10.7in of an ~11.7in
+# page at 300 DPI) — a large embedded raster spanning 4-5 unrelated
+# questions, not the intended single table. A legitimate single-question
+# embedded image on a two-column page never gets remotely close to this;
+# the tightest real match_following crops in the same dataset topped out
+# under 30% of page height. Filtering these out here means they simply
+# vanish from the candidate list, so the existing exact-count-match safety
+# logic in assign_question_crops naturally falls back to full_page for
+# that question — no new fallback path needed, same "safety-first, exact
+# match only" design this module already uses for MIN_CROP_DIMENSION_PT.
+MAX_CROP_HEIGHT_FRACTION_OF_PAGE = 0.5
+
 
 class _FigureBearingQuestion(Protocol):
     """Structural type for whatever ExtractedQuestion-shaped object the
@@ -83,6 +97,7 @@ def get_embedded_crop_candidates(pdf_bytes: bytes, page_number: int, dpi: int) -
             return None
 
         page_width = page.rect.width
+        max_crop_height = page.rect.height * MAX_CROP_HEIGHT_FRACTION_OF_PAGE
         midpoint = page_width / 2
         rects: list[fitz.Rect] = []
         for img in images:
@@ -92,6 +107,8 @@ def get_embedded_crop_candidates(pdf_bytes: bytes, page_number: int, dpi: int) -
                 continue
             rect = img_rects[0]
             if rect.width < MIN_CROP_DIMENSION_PT or rect.height < MIN_CROP_DIMENSION_PT:
+                continue
+            if rect.height > max_crop_height:
                 continue
             rects.append(rect)
 

@@ -19,6 +19,8 @@ from app.admin.schemas import (
     QuestionListItem,
     QuestionRejectRequest,
     QuestionUpdate,
+    UnifiedAIJobCreate,
+    UnifiedAIJobResponse,
     UploadResponse,
     ValidationJobCreate,
     ValidationJobResponse,
@@ -28,12 +30,13 @@ from app.auth.models import Profile
 from app.core import storage
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.core.jobs import reconcile_stale_jobs
+from app.core.jobs import reconcile_completed_extraction_job, reconcile_stale_jobs
 from app.core.security import require_role
 from app.questions.answer_key_models import AnswerKeyJob
 from app.questions.classification_models import ClassificationJob
 from app.questions.ingestion_models import ExtractionJob, Upload
 from app.questions.models import Option, Question
+from app.questions.unified_ai_models import UnifiedAIJob
 from app.questions.validation_models import ValidationJob
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -96,6 +99,24 @@ def _validation_job_response(job: ValidationJob) -> ValidationJobResponse:
 
 def _answer_key_job_response(job: AnswerKeyJob) -> AnswerKeyJobResponse:
     return AnswerKeyJobResponse(
+        id=str(job.id),
+        status=job.status,
+        upload_id=str(job.upload_id) if job.upload_id else None,
+        questions_total=job.questions_total,
+        questions_done=job.questions_done,
+        questions_remaining=job.questions_remaining,
+        questions_failed=job.questions_failed,
+        questions_retried=job.questions_retried,
+        failed_questions=job.failed_questions,
+        error_message=job.error_message,
+        created_at=job.created_at,
+        started_at=job.started_at,
+        finished_at=job.finished_at,
+    )
+
+
+def _unified_job_response(job: UnifiedAIJob) -> UnifiedAIJobResponse:
+    return UnifiedAIJobResponse(
         id=str(job.id),
         status=job.status,
         upload_id=str(job.upload_id) if job.upload_id else None,
@@ -291,6 +312,13 @@ def get_upload(
         raise HTTPException(
             status_code=404, detail={"code": "not_found", "message": "No such upload."}
         )
+    # Self-heals a stale "failed" ExtractionJob left behind by a recovery
+    # path (e.g. scripts/backfill_missing_pages.py) that filled in the
+    # missing questions but didn't reconcile the job row itself — see
+    # app/core/jobs.py. No-op (and no extra storage fetch) for the common
+    # case where the latest job already accurately says "succeeded".
+    reconcile_completed_extraction_job(db, upload_id)
+    db.refresh(upload)
     return _upload_response(upload)
 
 
@@ -324,6 +352,7 @@ def reconcile_stale_jobs_endpoint(
         classification_jobs=reconcile_stale_jobs(db, ClassificationJob),
         validation_jobs=reconcile_stale_jobs(db, ValidationJob),
         answer_key_jobs=reconcile_stale_jobs(db, AnswerKeyJob),
+        unified_ai_jobs=reconcile_stale_jobs(db, UnifiedAIJob),
     )
 
 
@@ -510,6 +539,70 @@ def get_answer_key_job(
             status_code=404, detail={"code": "not_found", "message": "No such answer-key job."}
         )
     return _answer_key_job_response(job)
+
+
+@router.post("/unified-jobs", response_model=UnifiedAIJobResponse, status_code=201)
+def create_unified_job(
+    body: UnifiedAIJobCreate,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> UnifiedAIJobResponse:
+    """Queues Unified AI Processing (classification + answer-key + self-
+    validation in one call per question, see app/ai_pipeline/unified_service.py)
+    for every currently-unclassified question, optionally scoped to one
+    upload. Phase 1: runs alongside, not instead of, the three legacy job
+    types above."""
+    reconcile_stale_jobs(db, UnifiedAIJob)
+    upload_id = None
+    if body.upload_id is not None:
+        upload_id = uuid.UUID(body.upload_id)
+        if db.get(Upload, upload_id) is None:
+            raise HTTPException(
+                status_code=404, detail={"code": "not_found", "message": "No such upload."}
+            )
+
+    job = UnifiedAIJob(upload_id=upload_id, status="queued")
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    # Imported here so the API can boot and serve auth routes without a
+    # broker configured — same reason as create_upload's deferred import.
+    from workers.tasks import process_unified
+
+    async_result = process_unified.delay(str(job.id))
+    job.celery_task_id = async_result.id
+    db.commit()
+    db.refresh(job)
+
+    return _unified_job_response(job)
+
+
+@router.get("/unified-jobs", response_model=list[UnifiedAIJobResponse])
+def list_unified_jobs(
+    upload_id: uuid.UUID | None = Query(default=None),
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> list[UnifiedAIJobResponse]:
+    query = db.query(UnifiedAIJob)
+    if upload_id is not None:
+        query = query.filter(UnifiedAIJob.upload_id == upload_id)
+    jobs = query.order_by(UnifiedAIJob.created_at.desc()).all()
+    return [_unified_job_response(j) for j in jobs]
+
+
+@router.get("/unified-jobs/{job_id}", response_model=UnifiedAIJobResponse)
+def get_unified_job(
+    job_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> UnifiedAIJobResponse:
+    job = db.get(UnifiedAIJob, job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such unified AI job."}
+        )
+    return _unified_job_response(job)
 
 
 # --- Question review (Phase 3, brought forward) ---

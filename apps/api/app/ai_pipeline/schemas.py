@@ -187,3 +187,49 @@ class AnswerKeyResult(BaseModel):
         ge=0.0, le=1.0,
         description="Self-reported confidence that the identified option is actually correct.",
     )
+
+
+class IndexedClassification(BaseModel):
+    """One question's classification within a batch request, tagged with
+    its position in the batch — see classify_questions_batch
+    (app/ai_pipeline/classifier.py) for why this is required rather than
+    trusting response-list order to match input order."""
+
+    question_index: int = Field(
+        ge=0, description="0-based position of this question within the batch, matching the input order exactly."
+    )
+    classification: QuestionClassification
+
+
+class BatchClassificationResult(BaseModel):
+    """Structured output for a batched classification call — N independent
+    classifications in one request. Deliberately reuses QuestionClassification
+    verbatim (see IndexedClassification) rather than a separate flat schema,
+    so a batch item and a single-question item are structurally identical
+    except for the added index."""
+
+    items: list[IndexedClassification]
+
+
+class UnifiedAIResult(BaseModel):
+    """Structured output for the unified AI-processing pass — one call that
+    classifies, solves, and self-validates an already-extracted question in
+    a single request, instead of three separate calls each re-sending the
+    same crop image and re-walking the model-fallback chain independently.
+
+    Deliberately composes the three EXISTING per-stage schemas verbatim as
+    nested fields rather than inventing a new flat schema: this is what
+    makes "contains everything currently produced by Classification +
+    Answer Key + Validation, no fields removed" true by construction, and
+    each nested model's own `model_confidence` gives four independent
+    confidence values (this + extraction_confidence, already on Question)
+    for free — no new confidence field needed here. None of the three
+    nested models use `dict` fields or `gt`/`lt` bounds, so nesting them
+    doesn't reintroduce either of the Gemini structured-output restrictions
+    already worked around per-stage (`additionalProperties`,
+    `exclusiveMinimum`).
+    """
+
+    classification: QuestionClassification
+    answer_key: AnswerKeyResult
+    self_validation: QuestionValidationResult

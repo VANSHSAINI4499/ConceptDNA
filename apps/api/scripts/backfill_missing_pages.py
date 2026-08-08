@@ -27,8 +27,9 @@ from app.ai_pipeline.extractor import read_declared_topics
 from app.core import storage
 from app.core.config import get_settings
 from app.core.db import SessionLocal
+from app.core.jobs import reconcile_completed_extraction_job
 from app.core.parallel import run_concurrent
-from app.questions.ingestion_models import ExtractionJob, Upload
+from app.questions.ingestion_models import Upload
 from app.questions.models import Question
 from workers.tasks import PAGE_MAX_RETRIES, _extract_one_page, _persist_page_result
 
@@ -102,19 +103,18 @@ def main() -> int:
                 failed.append(page.page_number)
                 print(f"page {page.page_number}: FAILED after {r.attempts} attempt(s): {r.error}")
 
-        # Nudge the upload/job bookkeeping so the review queue and job history
-        # reflect the new total — doesn't create a new ExtractionJob row
-        # (this isn't a full run), just keeps Upload/existing job counters honest.
+        # If this backfill brought the upload to a genuinely complete state
+        # (build_report finds zero missing questions, zero zero-yield
+        # pages), insert a proper succeeded ExtractionJob row — see
+        # app/core/jobs.py. Never touches/overwrites the original failed
+        # row(s); those stay as accurate history of what actually happened.
         total_questions = db.query(Question).filter_by(upload_id=upload_id).count()
-        job = (
-            db.query(ExtractionJob)
-            .filter_by(upload_id=upload_id)
-            .order_by(ExtractionJob.created_at.desc())
-            .first()
-        )
-        if job is not None:
-            job.questions_extracted = total_questions
-            db.commit()
+        reconciled = reconcile_completed_extraction_job(db, upload_id, pdf_bytes=pdf_bytes)
+        if reconciled is not None:
+            print(f"Reconciled: inserted succeeded ExtractionJob {reconciled.id} "
+                  f"({reconciled.questions_extracted} questions, job history preserved).")
+        else:
+            print("Not yet fully complete (or already reconciled) — latest ExtractionJob left as-is.")
 
         print(f"\nTotal persisted this run: {total_persisted}. Upload now has {total_questions} question(s).")
         if failed:

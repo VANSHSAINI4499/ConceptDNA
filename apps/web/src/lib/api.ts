@@ -14,6 +14,7 @@ import type {
   SubmitAnswerRequest,
   TestCreateRequest,
   TestDetailResponse,
+  UnifiedAIJob,
   Upload,
   ValidationJob,
 } from "@conceptdna/shared-types";
@@ -271,6 +272,41 @@ export async function listAnswerKeyJobs(accessToken: string, uploadId?: string):
 
 export async function getAnswerKeyJob(accessToken: string, jobId: string): Promise<AnswerKeyJob> {
   const res = await fetch(`${API_BASE_URL}/admin/answer-key-jobs/${jobId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: unified AI processing ---
+
+export async function createUnifiedJob(accessToken: string, uploadId?: string): Promise<UnifiedAIJob> {
+  const res = await fetch(`${API_BASE_URL}/admin/unified-jobs`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ upload_id: uploadId ?? null }),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listUnifiedJobs(accessToken: string, uploadId?: string): Promise<UnifiedAIJob[]> {
+  const url = new URL(`${API_BASE_URL}/admin/unified-jobs`);
+  if (uploadId) url.searchParams.set("upload_id", uploadId);
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getUnifiedJob(accessToken: string, jobId: string): Promise<UnifiedAIJob> {
+  const res = await fetch(`${API_BASE_URL}/admin/unified-jobs/${jobId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });

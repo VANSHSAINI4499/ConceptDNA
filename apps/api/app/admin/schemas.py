@@ -3,6 +3,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
+# Must match app.questions.ingestion_models.JOB_STATUSES exactly — every job
+# table shares that one status column definition, so a response schema that
+# only lists a subset (as all five here once did, missing "paused" and
+# "cancelled") 500s the instant a real job actually reaches one of the
+# missing states, e.g. reconcile_stale_jobs marking a crashed job "paused".
+JobStatusLiteral = Literal["queued", "running", "paused", "succeeded", "failed", "cancelled"]
+
 
 class FailedPage(BaseModel):
     page_number: int
@@ -12,7 +19,7 @@ class FailedPage(BaseModel):
 
 class ExtractionJobResponse(BaseModel):
     id: str
-    status: Literal["queued", "running", "succeeded", "failed"]
+    status: JobStatusLiteral
     pages_total: int | None
     pages_done: int
     pages_failed: int
@@ -49,7 +56,7 @@ class ClassificationJobCreate(BaseModel):
 
 class ClassificationJobResponse(BaseModel):
     id: str
-    status: Literal["queued", "running", "succeeded", "failed"]
+    status: JobStatusLiteral
     upload_id: str | None
     questions_total: int | None
     questions_done: int
@@ -71,7 +78,7 @@ class ValidationJobCreate(BaseModel):
 
 class ValidationJobResponse(BaseModel):
     id: str
-    status: Literal["queued", "running", "succeeded", "failed"]
+    status: JobStatusLiteral
     upload_id: str | None
     questions_total: int | None
     questions_done: int
@@ -93,7 +100,29 @@ class AnswerKeyJobCreate(BaseModel):
 
 class AnswerKeyJobResponse(BaseModel):
     id: str
-    status: Literal["queued", "running", "succeeded", "failed"]
+    status: JobStatusLiteral
+    upload_id: str | None
+    questions_total: int | None
+    questions_done: int
+    questions_remaining: int
+    questions_failed: int
+    questions_retried: int
+    failed_questions: list[FailedQuestion]
+    error_message: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class UnifiedAIJobCreate(BaseModel):
+    # Omit or null to process every currently-unclassified question
+    # system-wide; set to scope the job to one upload's questions.
+    upload_id: str | None = None
+
+
+class UnifiedAIJobResponse(BaseModel):
+    id: str
+    status: JobStatusLiteral
     upload_id: str | None
     questions_total: int | None
     questions_done: int
@@ -272,3 +301,4 @@ class JobReconcileResponse(BaseModel):
     classification_jobs: int
     validation_jobs: int
     answer_key_jobs: int
+    unified_ai_jobs: int

@@ -103,6 +103,26 @@ export interface AnswerKeyJob {
   finished_at: string | null;
 }
 
+export interface UnifiedAIJobCreate {
+  upload_id?: string | null;
+}
+
+export interface UnifiedAIJob {
+  id: string;
+  status: JobStatus;
+  upload_id: string | null;
+  questions_total: number | null;
+  questions_done: number;
+  questions_remaining: number;
+  questions_failed: number;
+  questions_retried: number;
+  failed_questions: FailedQuestion[];
+  error_message: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
 export interface BulkApproveRequest {
   confidence_threshold: number;
   upload_id?: string | null;
