@@ -1,0 +1,54 @@
+from datetime import datetime
+from pydantic import BaseModel
+
+
+class OverallStats(BaseModel):
+    tests_completed: int
+    questions_attempted: int
+    questions_correct: int
+    accuracy_percentage: float | None = None
+    average_score: float | None = None
+    average_time_per_question_seconds: float | None = None
+
+
+class SubjectPerformance(BaseModel):
+    subject: str
+    questions_attempted: int
+    questions_correct: int
+    accuracy_percentage: float | None = None
+    average_time_seconds: float | None = None
+
+
+class DifficultyPerformance(BaseModel):
+    difficulty: str
+    questions_attempted: int
+    questions_correct: int
+    accuracy_percentage: float | None = None
+
+
+class TopicPerformance(BaseModel):
+    subject: str
+    chapter: str | None = None
+    topic: str | None = None
+    questions_attempted: int
+    questions_correct: int
+    accuracy_percentage: float | None = None
+
+
+class TestProgressionItem(BaseModel):
+    test_id: str
+    attempt_id: str
+    test_type: str
+    submitted_at: datetime
+    score: float
+    max_possible_score: int
+    accuracy_percentage: float | None = None
+    time_spent_seconds: int
+
+
+class StudentAnalyticsResponse(BaseModel):
+    overall: OverallStats
+    subjects: list[SubjectPerformance]
+    difficulties: list[DifficultyPerformance]
+    topics: list[TopicPerformance]
+    progression: list[TestProgressionItem]

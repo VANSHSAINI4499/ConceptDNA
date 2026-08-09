@@ -17,6 +17,7 @@ const CROP_SOURCE_TONE = {
   embedded: "helix",
   yolo: "helix",
   full_page: "neutral",
+  manual: "neutral",
 } as const;
 
 export default function QuestionsTable({

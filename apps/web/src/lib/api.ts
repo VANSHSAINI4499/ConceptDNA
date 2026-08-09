@@ -11,9 +11,11 @@ import type {
   QuestionListFilters,
   QuestionRejectRequest,
   QuestionUpdate,
+  StudentAnalyticsResponse,
   SubmitAnswerRequest,
   TestCreateRequest,
   TestDetailResponse,
+  TestResponse,
   UnifiedAIJob,
   Upload,
   ValidationJob,
@@ -471,6 +473,30 @@ export async function submitAttempt(accessToken: string, attemptId: string): Pro
 
 export async function getAttempt(accessToken: string, attemptId: string): Promise<AttemptDetailResponse> {
   const res = await fetch(`${API_BASE_URL}/attempts/${attemptId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listTests(
+  accessToken: string,
+  params?: { test_type?: string; status?: string },
+): Promise<TestResponse[]> {
+  const url = new URL(`${API_BASE_URL}/tests`);
+  if (params?.test_type) url.searchParams.set("test_type", params.test_type);
+  if (params?.status) url.searchParams.set("status", params.status);
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getStudentAnalytics(accessToken: string): Promise<StudentAnalyticsResponse> {
+  const res = await fetch(`${API_BASE_URL}/analytics/summary`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });

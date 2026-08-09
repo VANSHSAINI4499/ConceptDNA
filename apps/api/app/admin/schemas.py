@@ -149,6 +149,11 @@ QuestionTypeLiteral = Literal[
 ]
 OptionTypeLiteral = Literal["text", "image", "latex"]
 QuestionStatusLiteral = Literal["pending_review", "approved", "rejected"]
+# "manual": an admin/assistant hand-corrected the crop after automated
+# embedded-image matching assigned the wrong region (or fell back to the
+# whole page) — see app/ai_pipeline/crop_provider.py's docstring for when
+# "full_page" itself gets chosen automatically.
+CropSourceLiteral = Literal["embedded", "yolo", "full_page", "manual"]
 
 
 class OptionResponse(BaseModel):
@@ -213,7 +218,7 @@ class QuestionListItem(BaseModel):
     needs_priority_review: bool
     extraction_model: str | None
     classification_model: str | None
-    crop_source: Literal["embedded", "yolo", "full_page"] | None
+    crop_source: CropSourceLiteral | None
     created_at: datetime
 
 
@@ -244,7 +249,7 @@ class QuestionDetailResponse(BaseModel):
     extraction_model: str | None
     classification_model: str | None
     classification_uncertainty_notes: str | None
-    crop_source: Literal["embedded", "yolo", "full_page"] | None
+    crop_source: CropSourceLiteral | None
     image_url: str
     validation_model: str | None
     validation_notes: ValidationNotes | None

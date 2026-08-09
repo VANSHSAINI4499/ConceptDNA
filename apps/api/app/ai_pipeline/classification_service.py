@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.ai_pipeline.classifier import classify_question, classify_questions_batch
 from app.ai_pipeline.confidence import REVIEW_PRIORITY_THRESHOLD, compute_overall_confidence
 from app.ai_pipeline.schemas import QuestionClassification
+from app.core import storage
 from app.core.config import get_settings
 from app.core.db import commit_with_retry
 from app.core.parallel import run_concurrent
@@ -36,7 +37,7 @@ def _now():
 
 
 @dataclass(frozen=True)
-class _PendingQuestion:
+class _QuestionMeta:
     """Plain, detached data for one question — deliberately NOT the ORM
     object. Worker threads must never touch a SQLAlchemy-managed attribute:
     the session's default expire_on_commit=True invalidates every loaded
@@ -45,11 +46,32 @@ class _PendingQuestion:
     trigger "session is provisioning a new connection; concurrent operations
     are not permitted" — reproduced empirically, not a hypothetical. Building
     this snapshot up front (in the main thread, before any concurrency
-    starts) means a worker touches plain Python values only."""
+    starts) means a worker touches plain Python values only. Crop bytes
+    aren't fetched yet at this point — same reasoning as validation_service.py
+    / unified_service.py: that fetch is itself I/O and runs concurrently,
+    same as the classification call itself."""
 
     id: uuid.UUID
     stem_text: str
     options: list[str]
+    question_type: str
+    source_page_image_url: str
+
+
+@dataclass(frozen=True)
+class _PendingQuestion:
+    """_QuestionMeta plus its crop's raw bytes, once fetched — what the
+    unbatched path actually classifies against. The batched path
+    (_run_batched/_classify_chunk) still only needs stem_text/options/
+    question_type and works straight off _QuestionMeta — batched
+    classification stays text-only for now (see classify_questions_batch's
+    own docstring: unused by default, a distinct optimization track)."""
+
+    id: uuid.UUID
+    stem_text: str
+    options: list[str]
+    question_type: str
+    crop_bytes: bytes
 
 
 def select_unclassified(db: Session, upload_id: uuid.UUID | None) -> list[Question]:
@@ -63,24 +85,35 @@ def select_unclassified(db: Session, upload_id: uuid.UUID | None) -> list[Questi
     return query.order_by(Question.source_page_number, Question.source_question_number).all()
 
 
-def _to_pending(question: Question) -> _PendingQuestion:
-    return _PendingQuestion(
+def _to_meta(question: Question) -> _QuestionMeta:
+    return _QuestionMeta(
         id=question.id,
         stem_text=question.stem_text or "",
         options=[o.content for o in sorted(question.options, key=lambda o: o.order_index)],
+        question_type=question.question_type,
+        source_page_image_url=question.source_page_image_url,
     )
 
 
+def _fetch_crop(meta: _QuestionMeta) -> bytes:
+    """Runs in a worker thread — pure I/O against object storage, no ORM
+    object involved, safe to run concurrently with the other metas' fetches.
+    Same helper shape as validation_service.py/unified_service.py's own
+    _fetch_crop."""
+    return storage.get_bytes(meta.source_page_image_url)
+
+
 def _classify_one(pending: _PendingQuestion, declared_topics: str | None, upload_id) -> dict:
-    """Runs in a worker thread. `pending` is plain data — see
-    _PendingQuestion's docstring for why this must never be the ORM object."""
+    """Runs in a worker thread. `pending` is plain data, crop bytes already
+    fetched — see _PendingQuestion's docstring for why."""
     classification, model_used = classify_question(
-        pending.stem_text, pending.options, declared_topics, upload_id=upload_id
+        pending.crop_bytes, pending.stem_text, pending.options, pending.question_type,
+        declared_topics, upload_id=upload_id,
     )
     return {"classification": classification, "model_used": model_used}
 
 
-def _classify_chunk(chunk: list[_PendingQuestion], declared_topics: str | None, upload_id) -> dict:
+def _classify_chunk(chunk: list[_QuestionMeta], declared_topics: str | None, upload_id) -> dict:
     """Runs in a worker thread — one batched call covering every question in
     `chunk`. Indexed 0..len(chunk)-1 by position within THIS chunk (not the
     job-wide list), matching classify_questions_batch's own index contract."""
@@ -123,14 +156,53 @@ def _apply_classification(question: Question, classification: QuestionClassifica
 
 
 def _run_unbatched(db: Session, job: ClassificationJob, questions: list[Question], settings) -> tuple[int, int, list[dict]]:
-    """Today's one-question-per-call path, unchanged in behavior."""
+    """One-question-per-call path — now image-aware (see classify_question's
+    docstring for why): fetches each question's crop concurrently first
+    (same two-phase shape as validation_service.py/unified_service.py), then
+    classifies against stem + options + the crop image."""
     by_id = {q.id: q for q in questions}
-    pending = [_to_pending(q) for q in questions]
+    metas = [_to_meta(q) for q in questions]
     upload_id = job.upload_id
 
     done = 0
     retried = 0
     failed: list[dict] = []
+
+    crop_bytes_by_id: dict[uuid.UUID, bytes] = {}
+    for r in run_concurrent(
+        metas,
+        _fetch_crop,
+        max_workers=settings.ai_pipeline_max_workers,
+        max_retries=QUESTION_MAX_RETRIES,
+    ):
+        if r.ok:
+            crop_bytes_by_id[r.item.id] = r.result
+        else:
+            failed.append(
+                {
+                    "question_id": str(r.item.id),
+                    "error": f"{type(r.error).__name__}: {r.error}",
+                    "attempts": r.attempts,
+                }
+            )
+            logger.error(
+                "Question %s crop fetch failed after %s attempt(s): %s",
+                r.item.id, r.attempts, r.error,
+            )
+            if r.attempts > 1:
+                retried += 1
+            job.failed_questions = failed
+            job.last_progress_at = _now()
+            commit_with_retry(db)
+
+    pending = [
+        _PendingQuestion(
+            id=m.id, stem_text=m.stem_text, options=m.options, question_type=m.question_type,
+            crop_bytes=crop_bytes_by_id[m.id],
+        )
+        for m in metas
+        if m.id in crop_bytes_by_id
+    ]
 
     for r in run_concurrent(
         pending,
@@ -177,7 +249,7 @@ def _run_batched(
     it as a unit; that's the accepted, documented blast radius at a small
     batch size, not a silent partial loss."""
     by_id = {q.id: q for q in questions}
-    pending = [_to_pending(q) for q in questions]
+    pending = [_to_meta(q) for q in questions]
     chunks = [pending[i:i + batch_size] for i in range(0, len(pending), batch_size)]
     upload_id = job.upload_id
 

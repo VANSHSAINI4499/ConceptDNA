@@ -45,6 +45,7 @@ export interface TestResponse {
   config: Record<string, unknown>;
   question_count: number;
   latest_attempt_id: string | null;
+  score?: number | null;
   created_at: string;
   started_at: string | null;
   submitted_at: string | null;

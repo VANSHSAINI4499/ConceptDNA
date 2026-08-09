@@ -49,6 +49,7 @@ class TestResponse(BaseModel):
     # Lets the frontend resolve which Attempt to show on the result page (or
     # resume) without a separate "find my attempt for this test" endpoint.
     latest_attempt_id: str | None
+    score: float | None = None
     created_at: datetime
     started_at: datetime | None
     submitted_at: datetime | None

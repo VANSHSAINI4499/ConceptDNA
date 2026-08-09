@@ -27,14 +27,26 @@ logger = logging.getLogger("conceptdna.classification")
 
 
 def classify_question(
+    crop_png_bytes: bytes,
     stem_text: str,
     options: list[str],
+    question_type: str,
     declared_topics: str | None = None,
     *,
     upload_id: str | None = None,
 ) -> tuple[QuestionClassification, str]:
-    """Classifies one question. Returns the classification plus which model
+    """Classifies one question against its own stored crop image (same crop
+    validate_question checks). Returns the classification plus which model
     produced it.
+
+    Was text-only until real data showed why that's not enough: a
+    match_following question's List-I/List-II table lives in
+    extra["structured_data"], never in stem_text — text-only classification
+    was guessing at those from an incomplete view, which is exactly why 28
+    match_following questions came back with low classification confidence
+    on the real baseline (see the Extraction Quality Report / Memory.md).
+    Given the same image validation already uses, the classifier can read
+    the table directly instead of guessing.
 
     Same per-model quota-fallback design as extract_page()
     (app/ai_pipeline/extractor.py), plus automatic API-key rotation once
@@ -46,7 +58,10 @@ def classify_question(
     prompt's own stated reason: a wrong topic tag silently corrupts a
     student's weakness profile, which is the entire product.
     """
-    contents = [classification_user_prompt(stem_text, options, declared_topics)]
+    contents = [
+        types.Part.from_bytes(data=crop_png_bytes, mime_type="image/png"),
+        classification_user_prompt(stem_text, options, question_type, declared_topics),
+    ]
     config = types.GenerateContentConfig(
         system_instruction=CLASSIFICATION_SYSTEM_PROMPT,
         response_mime_type="application/json",

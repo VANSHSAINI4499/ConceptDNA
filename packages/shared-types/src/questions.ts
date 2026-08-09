@@ -17,7 +17,7 @@ export type QuestionStatus = "pending_review" | "approved" | "rejected";
 // (extracted from the PDF's own embedded images), "yolo" (reserved for a
 // future detection-based fallback, not built yet), or "full_page" (no
 // confident per-question crop found, per app/ai_pipeline/crop_provider.py).
-export type CropSource = "embedded" | "yolo" | "full_page";
+export type CropSource = "embedded" | "yolo" | "full_page" | "manual";
 
 export interface QuestionOption {
   id: string;

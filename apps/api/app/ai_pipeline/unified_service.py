@@ -274,22 +274,42 @@ def run_unified_job(db: Session, job: UnifiedAIJob) -> dict:
                 apply_validation_result(question, result.self_validation, model_used)
 
                 if (question.confidence_score or 0) < threshold:
-                    crop_bytes = crop_bytes_by_id[pending_q.id]
-                    second_result, second_model = validate_question(
-                        crop_bytes,
-                        question.stem_text or "",
-                        [o.content for o in sorted(question.options, key=lambda o: o.order_index)],
-                        question.subject,
-                        question.chapter,
-                        question.topic,
-                        question.difficulty,
-                        question.estimated_time_seconds,
-                        upload_id=upload_id,
-                    )
-                    apply_validation_result(question, second_result, second_model)
-                    extra = dict(question.extra or {})
-                    extra["validation"]["second_pass"] = True
-                    question.extra = extra
+                    # A REAL, separate try/except from the block above: the
+                    # question's core result (classification + answer key +
+                    # self-validation) is already valid and committed at
+                    # this point. This second pass is a bonus quality check,
+                    # not a requirement — a transient failure here (e.g. every
+                    # fallback model's quota exhausted, per the incident that
+                    # crashed the whole job on MS-14) must degrade to "keep
+                    # the self-validation result" rather than take down the
+                    # entire batch, which the bare `except ValueError` above
+                    # didn't guard against (validate_question can raise
+                    # google.genai.errors.ClientError, not ValueError).
+                    try:
+                        crop_bytes = crop_bytes_by_id[pending_q.id]
+                        second_result, second_model = validate_question(
+                            crop_bytes,
+                            question.stem_text or "",
+                            [o.content for o in sorted(question.options, key=lambda o: o.order_index)],
+                            question.subject,
+                            question.chapter,
+                            question.topic,
+                            question.difficulty,
+                            question.estimated_time_seconds,
+                            upload_id=upload_id,
+                        )
+                        apply_validation_result(question, second_result, second_model)
+                        extra = dict(question.extra or {})
+                        extra["validation"]["second_pass"] = True
+                        question.extra = extra
+                    except Exception as exc:  # noqa: BLE001 - see comment above
+                        extra = dict(question.extra or {})
+                        extra["validation"]["second_pass_failed"] = f"{type(exc).__name__}: {exc}"
+                        question.extra = extra
+                        logger.error(
+                            "Question %s second-pass validation failed, keeping self-validation "
+                            "result: %s", pending_q.id, exc,
+                        )
 
                 done += 1
             except ValueError as exc:

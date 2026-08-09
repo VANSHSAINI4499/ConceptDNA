@@ -41,6 +41,7 @@ def _test_response(test: Test) -> TestResponse:
         config=test.config or {},
         question_count=len(test.questions),
         latest_attempt_id=str(latest_attempt.id) if latest_attempt else None,
+        score=float(latest_attempt.score) if latest_attempt and latest_attempt.score is not None else None,
         created_at=test.created_at,
         started_at=test.started_at,
         submitted_at=test.submitted_at,
@@ -143,6 +144,26 @@ def create_test(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail={"code": "invalid_request", "message": str(exc)}) from exc
     return _test_response(test)
+
+
+@router.get("", response_model=list[TestResponse])
+def list_student_tests(
+    test_type: str | None = None,
+    status: str | None = None,
+    student: Profile = Depends(require_role("student")),
+    db: Session = Depends(get_db),
+) -> list[TestResponse]:
+    query = (
+        db.query(Test)
+        .options(selectinload(Test.attempts), selectinload(Test.questions))
+        .filter(Test.student_id == student.id)
+    )
+    if test_type:
+        query = query.filter(Test.test_type == test_type)
+    if status:
+        query = query.filter(Test.status == status)
+    tests = query.order_by(Test.created_at.desc()).all()
+    return [_test_response(t) for t in tests]
 
 
 @router.get("/{test_id}", response_model=TestDetailResponse)

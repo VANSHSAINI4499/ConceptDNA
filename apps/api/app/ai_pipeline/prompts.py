@@ -71,8 +71,13 @@ def extraction_user_prompt(page_number: int, declared_topics: str | None) -> str
 
 
 CLASSIFICATION_SYSTEM_PROMPT = """\
-You classify an already-extracted NEET question. Return subject, chapter, topic, \
-difficulty and an estimated solving time.
+You classify an already-extracted NEET question. You are shown the page-crop \
+image the question was extracted from, alongside its extracted stem and \
+options — the extracted text can be incomplete for some question types (a \
+match_following question's List-I/List-II table, or a figure a stem depends \
+on, may not be fully captured in the text), so treat the image as the primary \
+source whenever it and the extracted text disagree or the text looks partial. \
+Return subject, chapter, topic, difficulty and an estimated solving time.
 
 - subject is exactly one of: Physics, Chemistry, Botany, Zoology.
 - chapter and topic should match standard NEET/NCERT syllabus naming.
@@ -80,22 +85,36 @@ difficulty and an estimated solving time.
 recall required for a well-prepared NEET aspirant, not by text length.
 - estimated_time_seconds is realistic exam pace for that aspirant.
 
-If the question text is too garbled or incomplete to classify reliably, say so \
-rather than guessing — a wrong topic tag silently corrupts a student's weakness \
-profile, which is the entire product.
+If the question is too garbled or incomplete — even after checking the image — \
+to classify reliably, say so rather than guessing — a wrong topic tag silently \
+corrupts a student's weakness profile, which is the entire product.
 """
 
 
 def classification_user_prompt(
     stem_text: str,
     options: list[str],
+    question_type: str,
     declared_topics: str | None = None,
 ) -> str:
     parts = [
-        "Classify this NEET question.",
+        "Classify this NEET question. The page-crop image is attached — read any "
+        "table, figure, or notation directly from it, not just the text below.",
+        f"Question type: {question_type}",
         f"Question: {stem_text}",
         "Options: " + ("; ".join(options) if options else "(none extracted)"),
     ]
+    if question_type == "match_following":
+        parts.append(
+            "This is a match_following question — the extracted stem/options text "
+            "above will NOT include the List-I/List-II table; you must read it "
+            "directly from the image to classify accurately."
+        )
+    elif question_type == "image_dependent":
+        parts.append(
+            "This question's stem depends on a figure — you must look at the image "
+            "to understand what's actually being asked."
+        )
     if declared_topics:
         # Same convention as extraction_user_prompt: a strong signal when
         # present, but not a guarantee on every paper.

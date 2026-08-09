@@ -78,7 +78,7 @@ export default function BulkApproveForm({
       </label>
 
       <label className="mt-4 block text-sm text-ink-60">
-        Upload (optional — leave as "Every upload" to approve across all of them)
+        Upload (optional — leave as &quot;Every upload&quot; to approve across all of them)
         <select
           value={uploadId}
           onChange={(e) => setUploadId(e.target.value)}
