@@ -8,6 +8,7 @@ import Button from "@/components/Button";
 import Badge from "@/components/Badge";
 import Tabs from "@/components/Tabs";
 import EmptyState from "@/components/EmptyState";
+import MathText from "@/components/MathText";
 
 interface SolutionsViewerProps {
   test: TestDetailResponse;
@@ -141,9 +142,10 @@ export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps)
 
                 {/* Stem Text */}
                 {activeQuestion.stem_text && (
-                  <div className="mt-3 text-base text-ink leading-relaxed font-normal whitespace-pre-line break-words">
-                    {activeQuestion.stem_text}
-                  </div>
+                  <MathText
+                    text={activeQuestion.stem_text}
+                    className="mt-3 block text-base text-ink leading-relaxed font-normal whitespace-pre-line break-words"
+                  />
                 )}
               </CardHeader>
 
@@ -165,19 +167,28 @@ export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps)
                 <div className="space-y-3 pt-2">
                   {activeQuestion.options.map((opt, optIdx) => {
                     const isSelectedByUser = currentAnswer?.selected_option_id === opt.id;
+                    const isTheCorrectOption = opt.is_correct === true;
                     const label = opt.label || String.fromCharCode(65 + optIdx);
 
                     let optionBorderClass = "border-ink-60/20 bg-paper text-ink";
                     let badgeLabel: string | null = null;
+                    let badgeTone: "helix" | "signal" = "helix";
 
-                    if (isSelectedByUser) {
-                      if (isCorrect) {
-                        optionBorderClass = "border-helix bg-helix/10 text-ink shadow-xs";
-                        badgeLabel = "Your Answer (Correct)";
-                      } else {
-                        optionBorderClass = "border-signal bg-signal/10 text-ink shadow-xs";
-                        badgeLabel = "Your Answer (Incorrect)";
-                      }
+                    if (isSelectedByUser && isCorrect) {
+                      optionBorderClass = "border-helix bg-helix/10 text-ink shadow-xs";
+                      badgeLabel = "Your Answer (Correct)";
+                      badgeTone = "helix";
+                    } else if (isSelectedByUser && isWrong) {
+                      optionBorderClass = "border-signal bg-signal/10 text-ink shadow-xs";
+                      badgeLabel = "Your Answer (Incorrect)";
+                      badgeTone = "signal";
+                    } else if (isTheCorrectOption) {
+                      // Not the student's own pick, but the actual answer key —
+                      // always shown, whether the student got it wrong or
+                      // skipped the question entirely.
+                      optionBorderClass = "border-helix bg-helix/10 text-ink shadow-xs";
+                      badgeLabel = "Correct Answer";
+                      badgeTone = "helix";
                     }
 
                     return (
@@ -187,8 +198,8 @@ export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps)
                       >
                         <span
                           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold ${
-                            isSelectedByUser
-                              ? isCorrect
+                            isSelectedByUser || isTheCorrectOption
+                              ? badgeTone === "helix"
                                 ? "bg-helix text-paper"
                                 : "bg-signal text-paper"
                               : "border border-ink-60/30 text-ink-60"
@@ -197,14 +208,15 @@ export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps)
                           {label}
                         </span>
 
-                        <div className="flex-1 text-sm text-ink leading-normal pt-0.5 break-words">
-                          {opt.content}
-                        </div>
+                        <MathText
+                          text={opt.content}
+                          className="flex-1 text-sm text-ink leading-normal pt-0.5 break-words"
+                        />
 
                         {badgeLabel && (
                           <span
                             className={`text-xs font-mono font-medium px-2 py-0.5 rounded ${
-                              isCorrect
+                              badgeTone === "helix"
                                 ? "bg-helix/20 text-helix"
                                 : "bg-signal/20 text-signal"
                             }`}
@@ -226,7 +238,12 @@ export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps)
                     <Badge tone="helix">Verified Key</Badge>
                   </div>
                   <div className="text-xs text-ink-60 leading-relaxed font-sans space-y-2">
-                    {isCorrect ? (
+                    {activeQuestion.explanation ? (
+                      <MathText
+                        text={activeQuestion.explanation}
+                        className="block text-ink whitespace-pre-line"
+                      />
+                    ) : isCorrect ? (
                       <p className="text-ink">
                         You selected the correct answer. The conceptual derivation and option selection align with the NEET curriculum.
                       </p>

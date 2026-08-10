@@ -10,6 +10,7 @@ import Button from "@/components/Button";
 import Badge from "@/components/Badge";
 import Dialog from "@/components/Dialog";
 import ErrorState from "@/components/ErrorState";
+import MathText from "@/components/MathText";
 
 interface TestPlayerProps {
   accessToken: string;
@@ -52,7 +53,10 @@ export default function TestPlayer({
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   // Timer tracking - updated via interval callback
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+  const computeElapsed = (start: string | null | undefined) =>
+    Math.max(0, Math.floor((Date.now() - (start ? new Date(start).getTime() : Date.now())) / 1000));
+
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => computeElapsed(startedAt));
   const questionStartedAt = useRef<number>(0);
 
   useEffect(() => {
@@ -75,13 +79,13 @@ export default function TestPlayer({
   const markedCount = Object.values(markedForReview).filter(Boolean).length;
   const unansweredCount = Math.max(0, questions.length - answeredCount);
 
-  function handleToggleMarkForReview() {
+  const handleToggleMarkForReview = useCallback(() => {
     if (!currentQuestion) return;
     setMarkedForReview((prev) => ({
       ...prev,
       [currentQuestion.id]: !prev[currentQuestion.id],
     }));
-  }
+  }, [currentQuestion]);
 
   const persistAnswer = useCallback(
     async (questionId: string, optionId: string | null, answeredAtMs: number) => {
@@ -134,6 +138,46 @@ export default function TestPlayer({
       setCurrentIndex(newIndex);
     }
   }
+
+  // Keyboard Shortcuts (Phase 3H Polish: 1-4 options, N next, P previous, M mark for review)
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const targetTag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (targetTag === "input" || targetTag === "textarea" || isSubmitModalOpen) return;
+
+      if (!currentQuestion) return;
+
+      if (e.key === "1" && currentQuestion.options[0]) {
+        handleSelectOption(currentQuestion.options[0].id);
+      } else if (e.key === "2" && currentQuestion.options[1]) {
+        handleSelectOption(currentQuestion.options[1].id);
+      } else if (e.key === "3" && currentQuestion.options[2]) {
+        handleSelectOption(currentQuestion.options[2].id);
+      } else if (e.key === "4" && currentQuestion.options[3]) {
+        handleSelectOption(currentQuestion.options[3].id);
+      } else if (e.key === "n" || e.key === "N" || e.key === "ArrowRight") {
+        if (currentIndex < questions.length - 1) {
+          setCurrentIndex((prev) => prev + 1);
+        }
+      } else if (e.key === "p" || e.key === "P" || e.key === "ArrowLeft") {
+        if (currentIndex > 0) {
+          setCurrentIndex((prev) => prev - 1);
+        }
+      } else if (e.key === "m" || e.key === "M") {
+        handleToggleMarkForReview();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    currentIndex,
+    currentQuestion,
+    handleSelectOption,
+    handleToggleMarkForReview,
+    isSubmitModalOpen,
+    questions.length,
+  ]);
 
   async function handleFinalSubmit() {
     setSubmitting(true);
@@ -237,9 +281,10 @@ export default function TestPlayer({
 
               {/* Question Stem Text */}
               {currentQuestion.stem_text && (
-                <div className="mt-3 text-base text-ink leading-relaxed font-normal whitespace-pre-line break-words">
-                  {currentQuestion.stem_text}
-                </div>
+                <MathText
+                  text={currentQuestion.stem_text}
+                  className="mt-3 block text-base text-ink leading-relaxed font-normal whitespace-pre-line break-words"
+                />
               )}
             </CardHeader>
 
@@ -282,9 +327,10 @@ export default function TestPlayer({
                       >
                         {label}
                       </span>
-                      <div className="flex-1 text-sm text-ink leading-normal pt-0.5 break-words">
-                        {opt.content}
-                      </div>
+                      <MathText
+                        text={opt.content}
+                        className="flex-1 text-sm text-ink leading-normal pt-0.5 break-words"
+                      />
                     </div>
                   );
                 })}

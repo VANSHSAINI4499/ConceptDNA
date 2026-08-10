@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ProfileResponse } from "@/lib/api";
+import { updatePreferences, ApiError } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/Card";
 import Button from "@/components/Button";
@@ -10,6 +11,7 @@ import Badge from "@/components/Badge";
 
 interface ProfileClientProps {
   profile: ProfileResponse;
+  accessToken: string;
 }
 
 function formatDate(dateStr?: string | null): string {
@@ -26,27 +28,54 @@ function formatDate(dateStr?: string | null): string {
   }
 }
 
-export default function ProfileClient({ profile }: ProfileClientProps) {
+export default function ProfileClient({ profile, accessToken }: ProfileClientProps) {
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState<boolean>(false);
+  const [targetYear, setTargetYear] = useState<string>(String(profile.target_exam_year ?? 2026));
+  const [paperTheme, setPaperTheme] = useState<"standard" | "high-contrast">(
+    profile.theme_preference ?? "standard",
+  );
+  const [fontSize, setFontSize] = useState<"standard" | "large">(profile.font_size_preference ?? "standard");
+  const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   async function handleSignOut() {
     setLoggingOut(true);
     try {
       const supabase = createClient();
       await supabase.auth.signOut();
-      router.push("/auth/login");
+      router.push("/login");
     } catch {
       setLoggingOut(false);
     }
   }
 
+  async function handleSavePreferences() {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await updatePreferences(accessToken, {
+        target_exam_year: Number(targetYear),
+        theme_preference: paperTheme,
+        font_size_preference: fontSize,
+      });
+      setSavedSuccess(true);
+      router.refresh();
+      setTimeout(() => setSavedSuccess(false), 3000);
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.message : "Could not save preferences. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const isMinor = profile.is_minor ?? false;
-  const consentStatus = profile.consent_status ?? (isMinor ? "pending" : "verified");
+  const consentStatus = profile.consent_status ?? (isMinor ? "pending" : "not_applicable");
 
   return (
     <div className="space-y-6">
-      {/* 1. Account Details */}
+      {/* 1. Account Identity Details */}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -80,36 +109,141 @@ export default function ProfileClient({ profile }: ProfileClientProps) {
         </CardContent>
       </Card>
 
-      {/* 2. Exam Preferences */}
+      {/* 2. Target Exam & Interface Preferences */}
       <Card>
         <CardHeader>
-          <CardTitle>Exam Configuration</CardTitle>
-          <CardDescription>Target curriculum and test evaluation specifications.</CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>Exam Target & Preferences</CardTitle>
+              <CardDescription>Configure target exam year, paper background theme, and font sizing.</CardDescription>
+            </div>
+            {savedSuccess && <Badge tone="helix">✓ Preferences Saved</Badge>}
+          </div>
         </CardHeader>
-        <CardContent className="space-y-4 text-sm divide-y divide-ink-60/10">
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-ink-60">Target Examination</span>
-            <span className="font-medium text-ink">NEET UG</span>
+        <CardContent className="space-y-5 text-sm">
+          {/* Target Year Selection */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+            <div>
+              <div className="font-medium text-ink">Target NEET Exam Year</div>
+              <div className="text-xs text-ink-60">Sets your exam target timeline for analytics and AIR scaling.</div>
+            </div>
+            <div className="flex gap-2">
+              {["2026", "2027", "2028"].map((year) => (
+                <button
+                  key={year}
+                  type="button"
+                  onClick={() => setTargetYear(year)}
+                  className={`px-3 py-1.5 text-xs font-mono rounded border transition-colors ${
+                    targetYear === year
+                      ? "bg-helix text-paper border-helix font-semibold"
+                      : "bg-paper-card text-ink-60 border-ink-60/20 hover:text-ink"
+                  }`}
+                >
+                  NEET {year}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="flex items-center justify-between pt-3">
-            <span className="text-ink-60">Subject Domains</span>
-            <span className="text-ink">Physics, Chemistry, Botany, Zoology</span>
+          <div className="border-t border-ink-60/10 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="font-medium text-ink">Exam Paper Background Theme</div>
+              <div className="text-xs text-ink-60">Paper mode background (#F6F3EC) reduces eye strain during long tests.</div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPaperTheme("standard")}
+                className={`px-3 py-1.5 text-xs rounded border transition-colors ${
+                  paperTheme === "standard"
+                    ? "bg-ink text-paper border-ink font-medium"
+                    : "bg-paper-card text-ink-60 border-ink-60/20 hover:text-ink"
+                }`}
+              >
+                Standard Paper (#F6F3EC)
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaperTheme("high-contrast")}
+                className={`px-3 py-1.5 text-xs rounded border transition-colors ${
+                  paperTheme === "high-contrast"
+                    ? "bg-ink text-paper border-ink font-medium"
+                    : "bg-paper-card text-ink-60 border-ink-60/20 hover:text-ink"
+                }`}
+              >
+                High Contrast White (#FFF)
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center justify-between pt-3">
-            <span className="text-ink-60">Default Marking Scheme</span>
-            <span className="font-mono text-xs text-ink">+4 Correct / -1 Incorrect / 0 Unattempted</span>
+          <div className="border-t border-ink-60/10 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="font-medium text-ink">Exam Text Font Sizing</div>
+              <div className="text-xs text-ink-60">Adjust question stem typography size in the exam player.</div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setFontSize("standard")}
+                className={`px-3 py-1.5 text-xs rounded border transition-colors ${
+                  fontSize === "standard"
+                    ? "bg-ink text-paper border-ink font-medium"
+                    : "bg-paper-card text-ink-60 border-ink-60/20 hover:text-ink"
+                }`}
+              >
+                Standard (16px)
+              </button>
+              <button
+                type="button"
+                onClick={() => setFontSize("large")}
+                className={`px-3 py-1.5 text-xs rounded border transition-colors ${
+                  fontSize === "large"
+                    ? "bg-ink text-paper border-ink font-medium"
+                    : "bg-paper-card text-ink-60 border-ink-60/20 hover:text-ink"
+                }`}
+              >
+                Large (18px)
+              </button>
+            </div>
           </div>
+        </CardContent>
+        <CardFooter className="flex items-center justify-end gap-3 pt-4 border-t border-ink-60/10">
+          {saveError && <span className="text-xs text-signal">{saveError}</span>}
+          <Button size="sm" onClick={handleSavePreferences} disabled={saving}>
+            {saving ? "Saving…" : "Save Preferences"}
+          </Button>
+        </CardFooter>
+      </Card>
 
-          <div className="flex items-center justify-between pt-3">
-            <span className="text-ink-60">Exam Pacing Target</span>
-            <span className="font-mono text-xs text-ink">60 seconds / question</span>
+      {/* 3. Keyboard Shortcuts Helper Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Exam Player Keyboard Shortcuts</CardTitle>
+          <CardDescription>Rapid controls for paper exam mode.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="p-3 bg-paper-card rounded border border-ink-60/15 text-center">
+              <span className="font-mono font-bold text-helix text-sm block">1, 2, 3, 4</span>
+              <span className="text-ink-60">Select Options A, B, C, D</span>
+            </div>
+            <div className="p-3 bg-paper-card rounded border border-ink-60/15 text-center">
+              <span className="font-mono font-bold text-ink text-sm block">N or →</span>
+              <span className="text-ink-60">Next Question</span>
+            </div>
+            <div className="p-3 bg-paper-card rounded border border-ink-60/15 text-center">
+              <span className="font-mono font-bold text-ink text-sm block">P or ←</span>
+              <span className="text-ink-60">Previous Question</span>
+            </div>
+            <div className="p-3 bg-paper-card rounded border border-ink-60/15 text-center">
+              <span className="font-mono font-bold text-signal text-sm block">M</span>
+              <span className="text-ink-60">Mark for Review</span>
+            </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* 3. Minor & Parental Consent (DPDP Act 2023) */}
+      {/* 4. Minor & Parental Consent (DPDP Act 2023) */}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -119,8 +253,16 @@ export default function ProfileClient({ profile }: ProfileClientProps) {
                 Compliance with Digital Personal Data Protection (DPDP) Act requirements.
               </CardDescription>
             </div>
-            <Badge tone={consentStatus === "verified" ? "helix" : "signal"}>
-              {consentStatus === "verified" ? "Verified" : "Action Required"}
+            <Badge
+              tone={
+                consentStatus === "verified" ? "helix" : consentStatus === "not_applicable" ? "neutral" : "signal"
+              }
+            >
+              {consentStatus === "verified"
+                ? "Verified"
+                : consentStatus === "not_applicable"
+                ? "Not Applicable"
+                : "Action Required"}
             </Badge>
           </div>
         </CardHeader>
@@ -139,7 +281,11 @@ export default function ProfileClient({ profile }: ProfileClientProps) {
 
           <div className="flex items-center justify-between pt-3">
             <span className="text-ink-60">Parental Consent Status</span>
-            <Badge tone={consentStatus === "verified" ? "helix" : "signal"}>
+            <Badge
+              tone={
+                consentStatus === "verified" ? "helix" : consentStatus === "not_applicable" ? "neutral" : "signal"
+              }
+            >
               {consentStatus === "verified"
                 ? "Parental Consent Verified"
                 : isMinor
@@ -150,7 +296,7 @@ export default function ProfileClient({ profile }: ProfileClientProps) {
         </CardContent>
       </Card>
 
-      {/* 4. Session & Security Actions */}
+      {/* 5. Session & Security Actions */}
       <Card className="border-ink-60/20">
         <CardHeader>
           <CardTitle>Account Security & Session</CardTitle>

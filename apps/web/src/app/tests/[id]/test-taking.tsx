@@ -91,9 +91,11 @@ export default function TestTaking({
       </div>
 
       <div className="mt-10 flex-1">
-        <div className="relative aspect-[3/4] w-full overflow-hidden rounded border border-ink-60/20">
-          <Image src={question.image_url} alt="Question" fill className="object-contain" unoptimized />
-        </div>
+        {question.image_url && (
+          <div className="relative aspect-[3/4] w-full overflow-hidden rounded border border-ink-60/20">
+            <Image src={question.image_url} alt="Question" fill className="object-contain" unoptimized />
+          </div>
+        )}
 
         {question.stem_text && <p className="mt-4 whitespace-pre-line text-sm">{question.stem_text}</p>}
 

@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, String, func
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -44,6 +44,17 @@ class Profile(Base):
     date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)
     is_minor: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    # Purely cosmetic student preferences (paper theme / font size) plus the
+    # exam-target year used for analytics/AIR-scaling context — null means
+    # "use the frontend's own default", never enforced server-side.
+    target_exam_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    theme_preference: Mapped[str | None] = mapped_column(
+        Enum("standard", "high-contrast", name="theme_preference"), nullable=True
+    )
+    font_size_preference: Mapped[str | None] = mapped_column(
+        Enum("standard", "large", name="font_size_preference"), nullable=True
+    )
 
     consent_record: Mapped["ConsentRecord | None"] = relationship(
         back_populates="student", uselist=False, cascade="all, delete-orphan"

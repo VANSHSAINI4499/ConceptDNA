@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.auth.models import ConsentRecord, Profile
-from app.auth.schemas import CompleteSignupRequest, ProfileResponse
+from app.auth.schemas import CompleteSignupRequest, ProfileResponse, UpdatePreferencesRequest
 from app.auth.service import get_or_create_profile
 from app.core.db import get_db
 from app.core.security import get_current_profile, get_current_user_claims
@@ -21,6 +21,9 @@ def _to_response(db: Session, profile: Profile) -> ProfileResponse:
         is_minor=profile.is_minor,
         created_at=profile.created_at,
         consent_status=consent.status if consent else None,
+        target_exam_year=profile.target_exam_year,
+        theme_preference=profile.theme_preference,
+        font_size_preference=profile.font_size_preference,
     )
 
 
@@ -51,4 +54,26 @@ def read_me(
     profile: Profile = Depends(get_current_profile),
     db: Session = Depends(get_db),
 ) -> ProfileResponse:
+    return _to_response(db, profile)
+
+
+@router.patch("/preferences", response_model=ProfileResponse)
+def update_preferences(
+    payload: UpdatePreferencesRequest,
+    profile: Profile = Depends(get_current_profile),
+    db: Session = Depends(get_db),
+) -> ProfileResponse:
+    """Purely cosmetic preferences (exam-target year, paper theme, font
+    size) — never affects scoring or question selection, so no audit trail
+    or admin approval is needed to change them, unlike everything else this
+    server treats as authoritative.
+    """
+    if payload.target_exam_year is not None:
+        profile.target_exam_year = payload.target_exam_year
+    if payload.theme_preference is not None:
+        profile.theme_preference = payload.theme_preference
+    if payload.font_size_preference is not None:
+        profile.font_size_preference = payload.font_size_preference
+    db.commit()
+    db.refresh(profile)
     return _to_response(db, profile)

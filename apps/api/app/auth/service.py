@@ -1,5 +1,6 @@
 from datetime import date
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.models import ConsentRecord, Profile
@@ -47,7 +48,13 @@ def get_or_create_profile(
         is_minor=minor,
     )
     db.add(profile)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        # Lost a race against a concurrent call for the same user_id (e.g. a
+        # double form submission) — the other call already created the row.
+        db.rollback()
+        return db.get(Profile, user_id)  # type: ignore[return-value]
 
     if minor:
         # Stub only: status=pending, no verification mechanism wired up yet

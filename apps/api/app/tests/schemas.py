@@ -61,10 +61,15 @@ class StudentOptionResponse(BaseModel):
     content: str
     order_index: int
     label: str | None
-    # Deliberately no is_correct — a Student must never see the answer key
-    # while taking a test (Rules.md's spirit: server is the source of truth
-    # for scoring; the client shouldn't even be handed the answer to check
-    # against). See this phase's plan for where this is verified.
+    # Always None while a test is still in_progress — a Student must never
+    # see the answer key while taking a test (Rules.md's spirit: server is
+    # the source of truth for scoring; the client shouldn't even be handed
+    # the answer to check against). Only populated once the parent Test's
+    # own status is "submitted" (see _test_detail_response), at which point
+    # the student is only ever looking at the read-only Solutions view —
+    # the exam-player page itself already redirects away from a submitted
+    # test before this response could reach it mid-attempt.
+    is_correct: bool | None = None
 
 
 class StudentQuestionResponse(BaseModel):
@@ -73,7 +78,14 @@ class StudentQuestionResponse(BaseModel):
     question_type: QuestionTypeLiteral
     stem_text: str | None
     options: list[StudentOptionResponse]
-    image_url: str
+    # None when the source crop is a full-page fallback (crop_source ==
+    # "full_page") rather than a real per-question crop ("manual"/"embedded")
+    # — showing an irrelevant scanned page with unrelated neighboring
+    # questions is worse than showing nothing.
+    image_url: str | None
+    # Real AI-generated, admin-approval-gated explanation text — same gating
+    # as is_correct above: only populated once the test is submitted.
+    explanation: str | None = None
 
 
 class TestDetailResponse(TestResponse):

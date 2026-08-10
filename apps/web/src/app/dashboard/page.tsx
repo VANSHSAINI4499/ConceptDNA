@@ -60,8 +60,8 @@ export default async function DashboardPage() {
         </p>
       ) : (
         <p className="mt-6 text-sm text-ink-60">
-          <Link href="/tests/new" className="text-helix underline">
-            Start a test →
+          <Link href="/student" className="text-helix underline">
+            Go to Student Portal →
           </Link>
         </p>
       )}

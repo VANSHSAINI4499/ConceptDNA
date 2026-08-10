@@ -51,14 +51,16 @@ export interface TestResponse {
   submitted_at: string | null;
 }
 
-// Deliberately no is_correct — a Student must never see the answer key while
-// taking a test (see app/tests/schemas.py's StudentOptionResponse).
+// is_correct/explanation are only ever non-null once the parent Test's own
+// status is "submitted" — never during an in-progress attempt (see
+// app/tests/schemas.py's StudentOptionResponse / StudentQuestionResponse).
 export interface StudentOptionResponse {
   id: string;
   option_type: "text" | "image" | "latex";
   content: string;
   order_index: number;
   label: string | null;
+  is_correct: boolean | null;
 }
 
 export interface StudentQuestionResponse {
@@ -67,7 +69,8 @@ export interface StudentQuestionResponse {
   question_type: string;
   stem_text: string | null;
   options: StudentOptionResponse[];
-  image_url: string;
+  image_url: string | null;
+  explanation: string | null;
 }
 
 export interface TestDetailResponse extends TestResponse {

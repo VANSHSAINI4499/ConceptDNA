@@ -48,6 +48,9 @@ export interface ProfileResponse {
   is_minor: boolean;
   created_at: string;
   consent_status: "pending" | "verified" | "rejected" | null;
+  target_exam_year: number | null;
+  theme_preference: "standard" | "high-contrast" | null;
+  font_size_preference: "standard" | "large" | null;
 }
 
 // Idempotent: safe to call again on an existing profile (e.g. a returning
@@ -85,6 +88,26 @@ export async function getMeOrNull(accessToken: string): Promise<ProfileResponse 
     cache: "no-store",
   });
   if (res.status === 404) return null;
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updatePreferences(
+  accessToken: string,
+  payload: {
+    target_exam_year?: number | null;
+    theme_preference?: "standard" | "high-contrast" | null;
+    font_size_preference?: "standard" | "large" | null;
+  },
+): Promise<ProfileResponse> {
+  const res = await fetch(`${API_BASE_URL}/auth/preferences`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
   if (!res.ok) return parseError(res);
   return res.json();
 }

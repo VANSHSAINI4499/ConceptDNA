@@ -4,7 +4,7 @@ import PageContainer from "@/components/student/PageContainer";
 import ProfileClient from "./profile-client";
 
 export default async function StudentProfilePage() {
-  const { profile } = await requireStudent();
+  const { profile, accessToken } = await requireStudent();
 
   return (
     <PageContainer maxWidth="md">
@@ -17,7 +17,7 @@ export default async function StudentProfilePage() {
         }}
       />
 
-      <ProfileClient profile={profile} />
+      <ProfileClient profile={profile} accessToken={accessToken} />
     </PageContainer>
   );
 }

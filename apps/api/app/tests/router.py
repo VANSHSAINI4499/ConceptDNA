@@ -59,9 +59,29 @@ def _test_detail_response(db: Session, test: Test) -> TestDetailResponse:
         .options(selectinload(Question.options))
         .filter(Question.id.in_([tq.question_id for tq in tqs]))
     }
+    # Only a real per-question crop is worth showing a student — a
+    # "full_page" fallback crop is a whole scanned page with unrelated
+    # neighboring questions still visible, not a supporting image for this
+    # question specifically.
+    SHOWABLE_CROP_SOURCES = {"manual", "embedded"}
+
+    # The answer key (is_correct per option, explanation per question) is
+    # only ever safe to reveal once the test is submitted — the exam-player
+    # page already redirects away from a submitted test before rendering,
+    # so gating here (rather than a separate endpoint) can't leak answers
+    # mid-attempt.
+    reveal_answers = test.status == "submitted"
+
     questions = []
     for tq in tqs:
         q = questions_by_id[tq.question_id]
+        crop_source = (q.extra or {}).get("crop_source")
+        image_url = (
+            storage.presigned_url(q.source_page_image_url)
+            if crop_source in SHOWABLE_CROP_SOURCES
+            else None
+        )
+        explanation = (q.extra or {}).get("answer_key", {}).get("explanation") if reveal_answers else None
         questions.append(
             StudentQuestionResponse(
                 id=str(q.id),
@@ -75,10 +95,12 @@ def _test_detail_response(db: Session, test: Test) -> TestDetailResponse:
                         content=o.content,
                         order_index=o.order_index,
                         label=o.label,
+                        is_correct=o.is_correct if reveal_answers else None,
                     )
                     for o in sorted(q.options, key=lambda o: o.order_index)
                 ],
-                image_url=storage.presigned_url(q.source_page_image_url),
+                image_url=image_url,
+                explanation=explanation,
             )
         )
     base = _test_response(test)

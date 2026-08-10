@@ -18,3 +18,12 @@ class ProfileResponse(BaseModel):
     is_minor: bool | None
     created_at: datetime
     consent_status: Literal["pending", "verified", "rejected"] | None = None
+    target_exam_year: int | None = None
+    theme_preference: Literal["standard", "high-contrast"] | None = None
+    font_size_preference: Literal["standard", "large"] | None = None
+
+
+class UpdatePreferencesRequest(BaseModel):
+    target_exam_year: int | None = Field(default=None, ge=2024, le=2035)
+    theme_preference: Literal["standard", "high-contrast"] | None = None
+    font_size_preference: Literal["standard", "large"] | None = None
