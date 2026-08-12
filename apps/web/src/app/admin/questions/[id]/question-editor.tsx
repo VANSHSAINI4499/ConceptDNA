@@ -6,6 +6,7 @@ import type { OptionUpdate, QuestionDetailResponse } from "@conceptdna/shared-ty
 import { ApiError, approveQuestion, rejectQuestion, updateQuestion } from "@/lib/api";
 import Badge from "@/components/Badge";
 import Button from "@/components/Button";
+import MathText from "@/components/MathText";
 
 const SUBJECTS = ["Physics", "Chemistry", "Botany", "Zoology"];
 const DIFFICULTIES = ["easy", "medium", "hard"];
@@ -191,6 +192,12 @@ export default function QuestionEditor({
           rows={4}
           className={`${inputClass} mt-1`}
         />
+        {stemText && (
+          <div className="mt-1.5 rounded border border-ink-60/15 bg-ink-60/5 px-3 py-2">
+            <div className="text-[10px] uppercase tracking-wide text-ink-60">Preview</div>
+            <MathText text={stemText} className="mt-1 block text-sm text-ink" />
+          </div>
+        )}
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <label className="block text-sm text-ink-60">
@@ -263,6 +270,12 @@ export default function QuestionEditor({
                     rows={opt.option_type === "text" ? 1 : 2}
                     className={inputClass}
                   />
+                  {opt.content && (
+                    <MathText
+                      text={opt.content}
+                      className="mt-1 block text-sm text-ink-60 italic"
+                    />
+                  )}
                 </div>
               </li>
             ))}
