@@ -1,0 +1,164 @@
+CONCEPTDNA — SCREEN INVENTORY FOR UI DESIGN
+Compiled from PRD.md, Architecture.md, Phases.md, Design.md and the live repo.
+Scope: full web roadmap, Phases 1-7 (Auth through AI Mentor). Excludes mobile (Phase 8) and hardening (Phase 9, no new screens).
+
+Two visual modes run through the whole product (see Design.md):
+- Quiet mode (Diagnostic/Practice/Mock while in progress): no nav chrome, Paper background, Ink text, one Helix progress indicator. Reads like a real exam booklet.
+- Dense mode (dashboards, review queue, DNA report): tables, confidence badges, full color palette.
+
+Status key: [BUILT] a working implementation exists today. [NEEDED] no implementation exists yet.
+
+
+A. PUBLIC / AUTH
+-----------------
+1. Landing / marketing page [BUILT]
+   First impression for a prospective student — headline, product pitch, sign-up/login entry points.
+
+2. Login [BUILT]
+   Shared sign-in for both Student and Admin roles.
+
+3. Signup [BUILT]
+   Collects name and date of birth; DOB determines minor status for the consent gate.
+
+4. Email confirmation pending [NEEDED]
+   "Check your email" screen. Supabase email confirmation is on, but signup currently has nowhere to land while waiting for it.
+
+5. Parental consent gate [NEEDED]
+   Required before collecting anything beyond the signup form from a declared under-18 user. No verification UI exists yet.
+
+6. Forgot / reset password [NEEDED]
+   Standard self-serve password reset. Doesn't exist for students or admins yet.
+
+7. 404 / Not found [NEEDED]
+   Generic not-found page.
+
+8. Generic role-routing dashboard [BUILT, likely legacy]
+   Predates the split into Student and Admin portals — confirm with the team whether it's still in use.
+
+
+B. STUDENT — CORE LOOP
+-----------------------
+9. Student dashboard
+   Home hub for the whole student experience.
+
+10. Student shell — nav, loading, error states
+    The chrome (sidebar, loading skeleton, error boundary) wrapping every student screen.
+
+11. Profile
+    Student's own account details.
+
+12. Test list ("my tests") 
+    List of tests available/assigned to the student.
+
+13. New test setup
+    Diagnostic / Practice / Mock selector and configuration.
+
+14. Practice test configuration 
+    Topic and question-count picker for adaptive practice.
+
+15. Diagnostic intro / first-time explainer
+    A dedicated first-run moment introducing the Diagnostic as the very first thing a new student does.
+
+16. Mock test instructions
+    Pre-test rules screen — timer, marking scheme (+4/-1), no-pause framing — mirroring real exam conditions.
+
+17. Test-taking screen 
+    The quiet-mode question player. (Two implementations currently exist in the repo — confirm which is canonical.)
+
+18. Submit confirmation 
+    Unanswered-question warning dialog before final submit.
+
+19. Result / score screen
+    Raw score and outcome immediately after submitting a test.
+
+20. Solutions / answer review 
+    Question-by-question review with correct answers and explanations.
+
+21. Test history 
+    List of past attempts.
+
+
+C. STUDENT — PERFORMANCE INTELLIGENCE
+---------------------------------------
+22. Post-test performance breakdown 
+    Accuracy, time-per-question, topic-level weakness. Confirm scope against the full breakdown the PRD describes.
+
+23. Learning DNA report — the helix visualization 
+    The product's signature screen: two strands per topic per subject (e.g. accuracy vs. speed), braided, with width/opacity encoding confidence. Not a bar chart or radar chart. Nothing like it exists yet — deserves the most design attention on this list.
+
+
+D. STUDENT — RECOVERY & PREDICTION
+-------------------------------------
+24. Recovery plan / missions list 
+    Targeted practice missions generated from the student's weak topics.
+
+25. AIR prediction screen 
+    Predicted All-India Rank. Must always show a confidence range, never a bare number. Uses the reserved Rank purple.
+
+
+E. STUDENT — AI MENTOR
+------------------------
+26. Mentor Q&A screen 
+    Guided, grounded-only Q&A about the student's own data (e.g. "why is my Physics rank lower than Chem?"). Deliberately not an open-ended chatbot — keep it scoped.
+
+
+F. ADMIN — INGESTION PIPELINE
+--------------------------------
+27. Admin dashboard 
+    Home hub for Admin — entry point to uploads, review queue, and question bank tools.
+
+28. PDF upload (single/multi) 
+    Upload one or more question-paper PDFs for extraction.
+
+29. Upload detail 
+    Page-by-page extraction status for one uploaded PDF.
+
+30. Classification panel
+    Runs and displays the subject/chapter/topic/difficulty classification pass.
+
+31. Validation panel 
+    Runs and displays the AI quality-assurance pass over extracted/classified questions.
+
+32. Answer-key panel 
+    Manual correct-option entry — source PDFs ship with no answer key.
+
+33. Unified pipeline panel 
+    Combined view of the extraction -> classification -> validation pipeline for an upload.
+
+34. Failed jobs view 
+    Visibility into failed background (Celery) jobs. The API exists; no frontend screen was found — confirm before assuming it's covered.
+
+
+G. ADMIN — REVIEW & PUBLISH
+------------------------------
+35. Review queue 
+    Confidence-sorted, filterable list of questions pending Admin review.
+
+36. Question detail — edit / approve / reject 
+    Full editor for a single question, with the approve/reject/publish actions.
+
+37. Bulk approve 
+    Approve multiple questions at once.
+
+38. Question bank browser 
+    Browse/search view over the published question bank — distinct from the pending-review queue. Named in the PRD; not confirmed to exist yet.
+
+39. Integrity review 
+    Question bank integrity audit tooling.
+
+
+H. SHARED PATTERNS (not standalone screens — components/states used throughout)
+-----------------------------------------------------------------------------
+40. Empty states
+    No tests taken yet, empty review queue, no recovery missions yet, etc. Voice: plain and direct, explain what happened and what to do next — no false encouragement.
+
+41. Loading states
+    Skeleton loading pattern. Exists for the Student portal; needs a consistent version for Admin too.
+
+42. Error states
+    Error boundary pattern. Exists for the Student portal; needs a consistent version for Admin too.
+
+43. Confidence badges
+    Recurs in the review queue, question detail, and eventually the DNA report — worth designing once as a shared component.
+
+

@@ -60,7 +60,7 @@ export default async function UploadDetailPage({ params }: { params: Promise<{ i
         <Badge tone={STATUS_TONE[upload.status]}>{upload.status}</Badge>
       </div>
       <p className="mt-1 text-sm text-ink-60">
-        {upload.page_count ?? "?"} pages · uploaded {new Date(upload.created_at).toLocaleString()}
+        {upload.page_count ?? "?"} pages · uploaded {new Date(upload.created_at).toLocaleString("en-US")}
       </p>
 
       <section className="mt-8">

@@ -74,7 +74,7 @@ export default function AnswerKeyPanel({
           <li key={j.id} className="rounded border border-ink-60/20 px-3 py-2">
             <div className="flex items-center justify-between">
               <span className="font-mono">{j.status}</span>
-              <span className="text-ink-60">{new Date(j.created_at).toLocaleString()}</span>
+              <span className="text-ink-60">{new Date(j.created_at).toLocaleString("en-US")}</span>
             </div>
             <div className="mt-1 text-ink-60">
               {j.questions_done}/{j.questions_total ?? "?"} done · {j.questions_remaining} remaining ·{" "}

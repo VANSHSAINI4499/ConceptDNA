@@ -63,7 +63,7 @@ export default async function AdminHomePage() {
                 <Badge tone={STATUS_TONE[u.status]}>{u.status}</Badge>
               </td>
               <td className="py-2 font-mono text-ink-60">{u.page_count ?? "—"}</td>
-              <td className="py-2 text-ink-60">{new Date(u.created_at).toLocaleString()}</td>
+              <td className="py-2 text-ink-60">{new Date(u.created_at).toLocaleString("en-US")}</td>
             </tr>
           ))}
         </tbody>
