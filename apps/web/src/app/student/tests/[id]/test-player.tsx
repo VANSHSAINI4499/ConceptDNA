@@ -10,7 +10,8 @@ import Button from "@/components/Button";
 import Badge from "@/components/Badge";
 import Dialog from "@/components/Dialog";
 import ErrorState from "@/components/ErrorState";
-import MathText from "@/components/MathText";
+import QuestionContent from "@/components/content/QuestionContent";
+import OptionContent from "@/components/content/OptionContent";
 
 interface TestPlayerProps {
   accessToken: string;
@@ -51,6 +52,17 @@ export default function TestPlayer({
 
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  // Separate from `saveError` (which the per-question autosave banner owns)
+  // — reusing one field for both meant a failed final submit rendered under
+  // an "Autosave Issue" title with a retry button that re-saved the current
+  // question's answer instead of retrying the submission.
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  // A ref, not just the `submitting` state: state updates aren't visible
+  // until the next render, so two clicks landing in the same tick (a fast
+  // double-click) could both read `submitting === false` and both fire a
+  // submit request before the button disables. The ref is set synchronously,
+  // so the second call bails out immediately regardless of render timing.
+  const submitInFlight = useRef<boolean>(false);
 
   // Timer tracking - updated via interval callback
   const computeElapsed = (start: string | null | undefined) =>
@@ -180,15 +192,25 @@ export default function TestPlayer({
   ]);
 
   async function handleFinalSubmit() {
+    if (submitInFlight.current) return;
+    submitInFlight.current = true;
     setSubmitting(true);
-    setSaveError(null);
+    setSubmitError(null);
     try {
       await submitAttempt(accessToken, attemptId);
       router.push(`/student/tests/${test.id}/result`);
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Could not submit test session.");
+      // Left open (not setIsSubmitModalOpen(false)) — the student's answers
+      // are untouched and still selectable; retrying just re-runs this same
+      // handler, which the backend accepts safely even if an earlier
+      // attempt secretly went through (finalize_attempt is idempotent).
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : "Your answers were not submitted. Please try again.",
+      );
       setSubmitting(false);
-      setIsSubmitModalOpen(false);
+      submitInFlight.current = false;
     }
   }
 
@@ -281,7 +303,7 @@ export default function TestPlayer({
 
               {/* Question Stem Text */}
               {currentQuestion.stem_text && (
-                <MathText
+                <QuestionContent
                   text={currentQuestion.stem_text}
                   className="mt-3 block text-base text-ink leading-relaxed font-normal whitespace-pre-line break-words"
                 />
@@ -327,7 +349,7 @@ export default function TestPlayer({
                       >
                         {label}
                       </span>
-                      <MathText
+                      <OptionContent
                         text={opt.content}
                         className="flex-1 text-sm text-ink leading-normal pt-0.5 break-words"
                       />
@@ -463,16 +485,25 @@ export default function TestPlayer({
         title="Submit Test Session"
         description="Are you sure you want to end this test? Your answers will be submitted for scoring."
         primaryAction={{
-          label: submitting ? "Submitting…" : "Confirm & Submit",
+          label: submitting ? "Submitting…" : submitError ? "Retry Submission" : "Confirm & Submit",
           onClick: handleFinalSubmit,
           loading: submitting,
         }}
         secondaryAction={{
           label: "Return to Test",
-          onClick: () => setIsSubmitModalOpen(false),
+          onClick: () => {
+            setIsSubmitModalOpen(false);
+            setSubmitError(null);
+          },
         }}
       >
         <div className="space-y-3 py-2 text-sm text-ink">
+          {submitError && (
+            <ErrorState
+              title="Submission Failed"
+              message={`Your answers were not submitted. ${submitError}`}
+            />
+          )}
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded border border-helix/30 bg-helix/5 p-2">
               <div className="font-mono text-lg font-bold text-helix">{answeredCount}</div>

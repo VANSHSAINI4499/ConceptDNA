@@ -1,0 +1,19 @@
+{
+  "_comment": "Compiles the pure content-formatting logic modules (lib/content/*) plus their regression test to plain CommonJS so they can run on plain `node`, without a bundler/test framework — see package.json's `test` script and docs/student-content-formatting-audit.md §Verification.",
+  "compilerOptions": {
+    "target": "es2020",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "outDir": ".regression-test-build",
+    "rootDir": "src"
+  },
+  "files": [
+    "src/lib/content/normalize.ts",
+    "src/lib/content/mathSegments.ts",
+    "src/lib/content/solutionParser.ts",
+    "src/lib/content/__tests__/regression.test.ts"
+  ]
+}

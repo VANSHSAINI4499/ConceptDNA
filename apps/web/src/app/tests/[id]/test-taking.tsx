@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import type { TestDetailResponse } from "@conceptdna/shared-types";
 import { submitAnswer, submitAttempt } from "@/lib/api";
-import MathText from "@/components/MathText";
+import QuestionContent from "@/components/content/QuestionContent";
+import OptionContent from "@/components/content/OptionContent";
 
 // Design.md: test-taking mode is maximally quiet — Paper background, no
 // navigation chrome, no color beyond Ink text and a single Helix progress
@@ -99,7 +100,7 @@ export default function TestTaking({
         )}
 
         {question.stem_text && (
-          <MathText text={question.stem_text} className="mt-4 block whitespace-pre-line text-sm" />
+          <QuestionContent text={question.stem_text} className="mt-4 block whitespace-pre-line text-sm" />
         )}
 
         <ul className="mt-4 space-y-2">
@@ -115,7 +116,7 @@ export default function TestTaking({
                 />
                 <span>
                   {opt.label && <span className="mr-2 text-ink-60">{opt.label}</span>}
-                  <MathText text={opt.content} className="inline" />
+                  <OptionContent text={opt.content} className="inline" />
                 </span>
               </label>
             </li>

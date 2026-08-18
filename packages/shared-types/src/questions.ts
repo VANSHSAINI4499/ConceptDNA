@@ -84,6 +84,8 @@ export interface QuestionListItem {
   extraction_model: string | null;
   classification_model: string | null;
   crop_source: CropSource | null;
+  integrity_review_status: IntegrityReviewStatus | null;
+  integrity_review_severity: string | null;
   created_at: string;
 }
 
@@ -111,6 +113,39 @@ export interface AnswerKeyNotes {
   is_ambiguous: boolean;
   explanation: string;
   reasoning: string;
+}
+
+// --- Answer-key integrity review (remediation for the read-only audit at
+// apps/api/scripts/question_bank_integrity_audit.py) — mirrors
+// app/admin/schemas.py's IntegrityReviewInfo exactly. The audit only flags
+// disagreement between the stored answer key and the AI explanation; it
+// never decides which side is correct. Resolving a flag is always an
+// explicit Admin decision recorded here, never an automated rewrite.
+export type IntegrityReviewStatus = "flagged" | "resolved";
+export type IntegrityReviewResolution = "kept_stored" | "corrected" | "escalated";
+
+export interface IntegrityReviewInfo {
+  status: IntegrityReviewStatus;
+  resolution: IntegrityReviewResolution | null;
+  resolution_notes: string | null;
+  severity: "CRITICAL" | "MEDIUM" | "LOW";
+  confidence: number | null;
+  stored_correct_option_id: string;
+  stored_correct_option_text: string;
+  explanation_detected_option_id: string | null;
+  explanation_detected_option_text: string | null;
+  reason: string | null;
+  source_paper: string | null;
+  issue_codes: string[];
+  flagged_at: string;
+  resolved_at: string | null;
+  resolved_by_id: string | null;
+  resolved_by_email: string | null;
+}
+
+export interface IntegrityReviewResolveRequest {
+  resolution: IntegrityReviewResolution;
+  notes?: string | null;
 }
 
 export interface QuestionDetailResponse {
@@ -146,6 +181,7 @@ export interface QuestionDetailResponse {
   validation_notes: ValidationNotes | null;
   answer_key_model: string | null;
   answer_key_notes: AnswerKeyNotes | null;
+  integrity_review: IntegrityReviewInfo | null;
   metadata: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
@@ -167,6 +203,7 @@ export interface QuestionUpdate {
   difficulty?: string;
   estimated_time_seconds?: number;
   options?: OptionUpdate[];
+  explanation?: string;
 }
 
 export interface QuestionRejectRequest {
@@ -180,6 +217,15 @@ export interface PaginatedQuestions {
   page_size: number;
 }
 
+// Keep in sync with QUESTION_SORT_COLUMNS in app/admin/router.py.
+export type QuestionSortField =
+  | "confidence"
+  | "created_at"
+  | "updated_at"
+  | "difficulty"
+  | "subject"
+  | "question_number";
+
 export interface QuestionListFilters {
   upload_id?: string;
   subject?: string;
@@ -188,6 +234,9 @@ export interface QuestionListFilters {
   difficulty?: string;
   status?: string;
   search?: string;
+  integrity_status?: string;
+  sort_by?: QuestionSortField;
+  sort_dir?: "asc" | "desc";
   page?: number;
   page_size?: number;
 }

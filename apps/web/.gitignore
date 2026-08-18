@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/.regression-test-build
 
 # next.js
 /.next/

@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Compiled output of `npm test` (tsconfig.regression-tests.json) —
+    // generated JS, never source, never worth linting.
+    ".regression-test-build/**",
   ]),
 ]);
 

@@ -199,6 +199,38 @@ class AnswerKeyNotes(BaseModel):
     reasoning: str
 
 
+# --- Answer-key integrity review (remediation for scripts/question_bank_integrity_audit.py) ---
+# The audit is read-only and never decides which side (stored key vs. AI
+# explanation) is correct — it only flags disagreement. Resolving a flagged
+# question is a human decision, recorded here, never an automated rewrite.
+IntegrityReviewStatusLiteral = Literal["flagged", "resolved"]
+IntegrityReviewResolutionLiteral = Literal["kept_stored", "corrected", "escalated"]
+
+
+class IntegrityReviewInfo(BaseModel):
+    status: IntegrityReviewStatusLiteral
+    resolution: IntegrityReviewResolutionLiteral | None
+    resolution_notes: str | None
+    severity: Literal["CRITICAL", "MEDIUM", "LOW"]
+    confidence: float | None
+    stored_correct_option_id: str
+    stored_correct_option_text: str
+    explanation_detected_option_id: str | None
+    explanation_detected_option_text: str | None
+    reason: str | None
+    source_paper: str | None
+    issue_codes: list[str]
+    flagged_at: str
+    resolved_at: str | None
+    resolved_by_id: str | None
+    resolved_by_email: str | None
+
+
+class IntegrityReviewResolveRequest(BaseModel):
+    resolution: IntegrityReviewResolutionLiteral
+    notes: str | None = None
+
+
 class QuestionListItem(BaseModel):
     id: str
     upload_id: str | None
@@ -219,6 +251,8 @@ class QuestionListItem(BaseModel):
     extraction_model: str | None
     classification_model: str | None
     crop_source: CropSourceLiteral | None
+    integrity_review_status: IntegrityReviewStatusLiteral | None
+    integrity_review_severity: str | None
     created_at: datetime
 
 
@@ -255,6 +289,7 @@ class QuestionDetailResponse(BaseModel):
     validation_notes: ValidationNotes | None
     answer_key_model: str | None
     answer_key_notes: AnswerKeyNotes | None
+    integrity_review: IntegrityReviewInfo | None
     metadata: dict[str, Any] | None
     created_at: datetime
     updated_at: datetime
@@ -268,6 +303,10 @@ class QuestionUpdate(BaseModel):
     difficulty: str | None = None
     estimated_time_seconds: int | None = None
     options: list[OptionUpdate] | None = None
+    # Admin-facing correction to the AI-generated explanation — e.g. as part
+    # of resolving an answer-key integrity review flag. Merged into the
+    # existing metadata.answer_key sub-object, not a standalone field.
+    explanation: str | None = None
 
 
 class QuestionRejectRequest(BaseModel):

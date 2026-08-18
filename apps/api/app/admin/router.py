@@ -1,4 +1,6 @@
 import uuid
+from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
@@ -12,6 +14,8 @@ from app.admin.schemas import (
     ClassificationJobCreate,
     ClassificationJobResponse,
     ExtractionJobResponse,
+    IntegrityReviewInfo,
+    IntegrityReviewResolveRequest,
     JobReconcileResponse,
     OptionResponse,
     PaginatedQuestions,
@@ -136,6 +140,7 @@ def _unified_job_response(job: UnifiedAIJob) -> UnifiedAIJobResponse:
 def _question_list_item(q: Question) -> QuestionListItem:
     extra = q.extra or {}
     classification = extra.get("classification") or {}
+    integrity_review = extra.get("integrity_review") or {}
     return QuestionListItem(
         id=str(q.id),
         upload_id=str(q.upload_id) if q.upload_id else None,
@@ -156,6 +161,8 @@ def _question_list_item(q: Question) -> QuestionListItem:
         extraction_model=q.extraction_model,
         classification_model=classification.get("model"),
         crop_source=extra.get("crop_source"),
+        integrity_review_status=integrity_review.get("status"),
+        integrity_review_severity=integrity_review.get("severity"),
         created_at=q.created_at,
     )
 
@@ -165,6 +172,7 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
     classification = extra.get("classification") or {}
     validation = extra.get("validation") or {}
     answer_key = extra.get("answer_key") or {}
+    integrity_review = extra.get("integrity_review") or {}
     return QuestionDetailResponse(
         id=str(q.id),
         upload_id=str(q.upload_id) if q.upload_id else None,
@@ -208,6 +216,7 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
         validation_notes=ValidationNotes(**validation) if validation else None,
         answer_key_model=answer_key.get("model"),
         answer_key_notes=AnswerKeyNotes(**answer_key) if answer_key else None,
+        integrity_review=IntegrityReviewInfo(**integrity_review) if integrity_review else None,
         metadata=q.extra,
         created_at=q.created_at,
         updated_at=q.updated_at,
@@ -611,6 +620,17 @@ QUESTION_SUBJECTS = ("Physics", "Chemistry", "Botany", "Zoology")
 QUESTION_DIFFICULTIES = ("easy", "medium", "hard")
 QUESTION_STATUSES = ("pending_review", "approved", "rejected")
 
+# Whitelisted so `sort_by` can never become an arbitrary-column/SQL-injection
+# vector — only these columns are ever sortable from the query string.
+QUESTION_SORT_COLUMNS = {
+    "confidence": Question.confidence_score,
+    "created_at": Question.created_at,
+    "updated_at": Question.updated_at,
+    "difficulty": Question.difficulty,
+    "subject": Question.subject,
+    "question_number": Question.source_question_number,
+}
+
 
 @router.get("/questions", response_model=PaginatedQuestions)
 def list_questions(
@@ -621,6 +641,17 @@ def list_questions(
     difficulty: str | None = Query(default=None),
     status: str | None = Query(default=None),
     search: str | None = Query(default=None),
+    # Filters to questions flagged by scripts/question_bank_integrity_audit.py
+    # (seeded via scripts/seed_integrity_flags.py) — "flagged" or "resolved".
+    # Not related to `status` above (approval workflow) — a question can be
+    # status="approved" and integrity_status="flagged" at the same time.
+    integrity_status: str | None = Query(default=None),
+    # Explicit sort, e.g. for an admin manually working the pending_review
+    # queue by a field other than the default confidence gate (see
+    # QUESTION_SORT_COLUMNS for the allowed set). Omitted keeps the existing
+    # default behavior below untouched.
+    sort_by: str | None = Query(default=None),
+    sort_dir: Literal["asc", "desc"] = Query(default="asc"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     admin: Profile = Depends(require_role("admin")),
@@ -629,7 +660,19 @@ def list_questions(
     """The confidence-gated review queue (Architecture.md) — default sort is
     confidence_score ascending, using the ix_questions_status_confidence
     index (migration 0002) that was built for exactly this and unused until
-    now."""
+    now. `sort_by`/`sort_dir` let an admin override that default (e.g. to
+    work the pending_review queue oldest-first, or grouped by subject) —
+    still just an ORDER BY on the same filtered set, nothing structural."""
+    if sort_by is not None and sort_by not in QUESTION_SORT_COLUMNS:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "invalid_sort",
+                "message": f"sort_by must be one of {sorted(QUESTION_SORT_COLUMNS)}",
+                "field": "sort_by",
+            },
+        )
+
     query = db.query(Question)
     if upload_id is not None:
         query = query.filter(Question.upload_id == upload_id)
@@ -645,10 +688,29 @@ def list_questions(
         query = query.filter(Question.status == status)
     if search is not None:
         query = query.filter(Question.stem_text.ilike(f"%{search}%"))
+    if integrity_status is not None:
+        query = query.filter(
+            Question.extra["integrity_review"]["status"].astext == integrity_status
+        )
 
     total = query.count()
+    if sort_by is not None:
+        # An explicit sort always wins — an admin who picked "difficulty" or
+        # "created_at" wants that, regardless of the integrity-review subset
+        # below.
+        column = QUESTION_SORT_COLUMNS[sort_by]
+        order = (column.desc() if sort_dir == "desc" else column.asc(),)
+    elif integrity_status is not None:
+        # confidence_score.asc() is meaningless for the integrity-review
+        # subset — every flagged question already has high answer-key
+        # confidence (that's exactly why the mismatch went unnoticed), so
+        # group by source paper instead, letting an admin work through one
+        # upload at a time.
+        order = (Question.upload_id, Question.source_page_number, Question.source_question_number)
+    else:
+        order = (Question.confidence_score.asc(),)
     rows = (
-        query.order_by(Question.confidence_score.asc())
+        query.order_by(*order)
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
@@ -697,6 +759,12 @@ def update_question(
         question.difficulty = body.difficulty
     if body.estimated_time_seconds is not None:
         question.estimated_time_seconds = body.estimated_time_seconds
+    if body.explanation is not None:
+        extra = dict(question.extra or {})
+        answer_key = dict(extra.get("answer_key") or {})
+        answer_key["explanation"] = body.explanation
+        extra["answer_key"] = answer_key
+        question.extra = extra
 
     if body.options is not None:
         for opt in list(question.options):
@@ -713,6 +781,54 @@ def update_question(
                     label=opt.label,
                 )
             )
+
+    db.commit()
+    db.refresh(question)
+    return _question_detail_response(question)
+
+
+@router.post(
+    "/questions/{question_id}/integrity-review/resolve", response_model=QuestionDetailResponse
+)
+def resolve_integrity_review(
+    question_id: uuid.UUID,
+    body: IntegrityReviewResolveRequest,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionDetailResponse:
+    """Records an Admin's decision on a question flagged by
+    scripts/question_bank_integrity_audit.py — never an automated rewrite
+    (Rules.md: no confidence score is high enough to skip explicit Admin
+    approval, and the same applies to correcting an existing answer key).
+
+    This endpoint only *records* the decision. For resolution="corrected",
+    the caller must first PATCH /questions/{id} to flip is_correct on the
+    right option (and optionally correct the explanation text) — there is no
+    second code path here that changes an option's correctness."""
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such question."}
+        )
+    extra = dict(question.extra or {})
+    integrity_review = extra.get("integrity_review")
+    if not integrity_review:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "not_flagged",
+                "message": "This question has no integrity-review flag to resolve.",
+            },
+        )
+    integrity_review = dict(integrity_review)
+    integrity_review["status"] = "resolved"
+    integrity_review["resolution"] = body.resolution
+    integrity_review["resolution_notes"] = body.notes
+    integrity_review["resolved_at"] = datetime.now(timezone.utc).isoformat()
+    integrity_review["resolved_by_id"] = str(admin.id)
+    integrity_review["resolved_by_email"] = admin.email
+    extra["integrity_review"] = integrity_review
+    question.extra = extra
 
     db.commit()
     db.refresh(question)

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { completeSignup } from "@/lib/api";
+import { AuthSplitLayout } from "@/components/onboarding/AuthSplitLayout";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -59,95 +60,91 @@ export default function SignupPage() {
 
   if (pendingConfirmation) {
     return (
-      <main className="flex flex-1 items-center justify-center px-4">
-        <div className="max-w-sm text-center">
-          <h1 className="font-serif text-xl">Confirm your email</h1>
-          <p className="mt-3 text-sm text-ink-60">
-            We sent a confirmation link to {email}. Follow it, then come back and log in.
-          </p>
-        </div>
-      </main>
+      <AuthSplitLayout
+        eyebrow="Almost there"
+        title="Confirm your email"
+        description={`We sent a confirmation link to ${email}. Follow it, then come back and log in.`}
+      >
+        <a href="/login" className="inline-block text-sm text-[#3b82f6] font-medium">
+          Back to log in →
+        </a>
+      </AuthSplitLayout>
     );
   }
 
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-12">
-      <div className="w-full max-w-sm">
-        <h1 className="font-serif text-xl">Create your account</h1>
-        <p className="mt-1 text-sm text-ink-60">Student signup.</p>
+    <AuthSplitLayout eyebrow="Get started" title="Create your account" description="Student signup.">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Field label="Full name">
+          <input
+            required
+            type="text"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
 
-        <form onSubmit={handleSubmit} className="mt-8 space-y-4">
-          <Field label="Full name">
-            <input
-              required
-              type="text"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
+        <Field label="Date of birth">
+          <input
+            required
+            type="date"
+            value={dateOfBirth}
+            onChange={(e) => setDateOfBirth(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
 
-          <Field label="Date of birth">
-            <input
-              required
-              type="date"
-              value={dateOfBirth}
-              onChange={(e) => setDateOfBirth(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
+        <Field label="Email">
+          <input
+            required
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
 
-          <Field label="Email">
-            <input
-              required
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
+        <Field label="Password">
+          <input
+            required
+            minLength={8}
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
 
-          <Field label="Password">
-            <input
-              required
-              minLength={8}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
+        {error && <p className="text-sm text-red-600">{error}</p>}
 
-          {error && <p className="text-sm text-signal">{error}</p>}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="w-full rounded-md py-2.5 text-sm font-medium text-white bg-[#3b82f6] hover:bg-[#2563eb] disabled:opacity-60 transition-colors"
+        >
+          {submitting ? "Creating account…" : "Create account"}
+        </button>
+      </form>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded bg-helix py-2 text-sm font-medium text-paper disabled:opacity-60"
-          >
-            {submitting ? "Creating account…" : "Create account"}
-          </button>
-        </form>
-
-        <p className="mt-6 text-sm text-ink-60">
-          Already have an account?{" "}
-          <a href="/login" className="text-helix underline">
-            Log in
-          </a>
-        </p>
-      </div>
-    </main>
+      <p className="mt-6 text-sm text-[#6b6f80]">
+        Already have an account?{" "}
+        <a href="/login" className="text-[#3b82f6] font-medium">
+          Log in
+        </a>
+      </p>
+    </AuthSplitLayout>
   );
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="text-sm text-ink-60">{label}</span>
+      <span className="text-sm text-[#6b6f80]">{label}</span>
       <div className="mt-1">{children}</div>
     </label>
   );
 }
 
 const inputClass =
-  "w-full rounded border border-ink-60/30 bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-helix";
+  "w-full rounded-md border border-[#14182b]/15 bg-white px-3 py-2.5 text-sm text-[#14182b] outline-none focus:border-[#3b82f6] focus:ring-2 focus:ring-[#3b82f6]/20 transition-shadow";

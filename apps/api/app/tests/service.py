@@ -9,6 +9,7 @@ import random
 import uuid
 from datetime import datetime, timezone
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.questions.models import Option, Question
@@ -200,7 +201,20 @@ def finalize_attempt(db: Session, attempt: Attempt) -> dict:
     score from the test's own marking-scheme snapshot (never the current
     default — a later scheme change must never retroactively change an
     already-taken test's meaning). Stops at raw score + counts —
-    topic/time/difficulty breakdown is Phase 5's job, not this one's."""
+    topic/time/difficulty breakdown is Phase 5's job, not this one's.
+
+    The actual state transition is a single conditional UPDATE (`WHERE
+    status = 'in_progress'`), not a read-then-write — the caller (router)
+    already checks `attempt.status` before calling this, but that check and
+    this write are two separate DB round-trips, so two near-simultaneous
+    submit requests (double-click, retry-after-timeout) can both pass the
+    check before either commits. Verified live: two concurrent POSTs to
+    /submit both returned 200 pre-fix. Harmless today only because scoring
+    is a pure function of already-persisted answers, but that stops being
+    true the moment any side effect (Learning DNA, notifications) gets
+    hung off this path. The conditional UPDATE makes exactly one request
+    the real writer; the loser detects `rowcount == 0` and returns the
+    identical, already-computed result instead of writing again."""
     test = attempt.test
     marking_scheme = (test.config or {}).get("marking_scheme", DEFAULT_MARKING_SCHEME)
     answers_by_question = {a.question_id: a for a in attempt.answers}
@@ -219,11 +233,17 @@ def finalize_attempt(db: Session, attempt: Attempt) -> dict:
             wrong += 1
             score += marking_scheme.get("wrong", -1)
 
-    attempt.status = "submitted"
-    attempt.submitted_at = _now()
-    attempt.score = score
-    test.status = "submitted"
-    test.submitted_at = attempt.submitted_at
+    submitted_at = _now()
+    outcome = db.execute(
+        update(Attempt)
+        .where(Attempt.id == attempt.id, Attempt.status == "in_progress")
+        .values(status="submitted", submitted_at=submitted_at, score=score)
+    )
+    if outcome.rowcount == 1:
+        test.status = "submitted"
+        test.submitted_at = submitted_at
+    # else: another concurrent request already won the race and committed
+    # this exact same (deterministic) result — nothing left to write.
     db.commit()
 
     total_questions = len(test.questions)

@@ -1,48 +1,60 @@
-import * as React from "react";
+import React from "react";
 
-interface ProgressProps {
-  value: number; // 0 to 100 or current
-  max?: number; // defaults to 100
+export interface ProgressProps extends React.HTMLAttributes<HTMLDivElement> {
+  value: number; // 0 - 100
+  max?: number;
+  tone?: "helix" | "signal" | "rank" | "gradient";
+  size?: "sm" | "md" | "lg";
   label?: string;
   showValue?: boolean;
-  className?: string;
-  tone?: "helix" | "signal" | "rank";
 }
 
-const BAR_TONES = {
-  helix: "bg-helix",
-  signal: "bg-signal",
-  rank: "bg-rank",
-};
-
-export default function Progress({
+export const Progress: React.FC<ProgressProps> = ({
   value,
   max = 100,
-  label,
-  showValue = false,
-  className = "",
   tone = "helix",
-}: ProgressProps) {
+  size = "md",
+  label,
+  showValue = true,
+  className = "",
+  ...props
+}) => {
   const percentage = Math.min(100, Math.max(0, (value / max) * 100));
 
+  const toneClasses = {
+    helix: "bg-helix shadow-[0_0_8px_rgba(23,163,152,0.4)]",
+    signal: "bg-signal shadow-[0_0_8px_rgba(224,142,69,0.4)]",
+    rank: "bg-rank shadow-[0_0_8px_rgba(107,92,165,0.4)]",
+    gradient: "bg-gradient-to-r from-helix via-signal to-rank",
+  };
+
+  const heightClasses = {
+    sm: "h-1.5",
+    md: "h-2.5",
+    lg: "h-4",
+  };
+
   return (
-    <div className={`w-full ${className}`}>
+    <div className={`w-full space-y-1.5 ${className}`} {...props}>
       {(label || showValue) && (
-        <div className="mb-1.5 flex items-center justify-between text-xs text-ink-60">
+        <div className="flex items-center justify-between text-xs text-ink-60">
           {label && <span>{label}</span>}
           {showValue && (
-            <span className="font-mono tabular-nums">
+            <span className="font-mono tabular-nums font-semibold text-ink">
               {Math.round(percentage)}%
             </span>
           )}
         </div>
       )}
-      <div className="h-2 w-full overflow-hidden rounded-full bg-ink-60/15">
+
+      <div className={`w-full bg-ink-60/15 rounded-full overflow-hidden ${heightClasses[size]}`}>
         <div
-          className={`h-full transition-all duration-300 ${BAR_TONES[tone]}`}
+          className={`h-full rounded-full transition-all duration-500 ease-out ${toneClasses[tone]}`}
           style={{ width: `${percentage}%` }}
         />
       </div>
     </div>
   );
-}
+};
+
+export default Progress;

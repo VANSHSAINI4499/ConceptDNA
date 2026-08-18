@@ -148,7 +148,7 @@ export default function ProfileClient({ profile, accessToken }: ProfileClientPro
           <div className="border-t border-ink-60/10 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <div className="font-medium text-ink">Exam Paper Background Theme</div>
-              <div className="text-xs text-ink-60">Paper mode background (#F6F3EC) reduces eye strain during long tests.</div>
+              <div className="text-xs text-ink-60">The softer standard background reduces eye strain during long tests.</div>
             </div>
             <div className="flex gap-2">
               <button
@@ -160,7 +160,7 @@ export default function ProfileClient({ profile, accessToken }: ProfileClientPro
                     : "bg-paper-card text-ink-60 border-ink-60/20 hover:text-ink"
                 }`}
               >
-                Standard Paper (#F6F3EC)
+                Standard Paper
               </button>
               <button
                 type="button"
@@ -171,7 +171,7 @@ export default function ProfileClient({ profile, accessToken }: ProfileClientPro
                     : "bg-paper-card text-ink-60 border-ink-60/20 hover:text-ink"
                 }`}
               >
-                High Contrast White (#FFF)
+                High Contrast White
               </button>
             </div>
           </div>

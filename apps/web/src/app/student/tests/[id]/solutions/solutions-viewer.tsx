@@ -8,7 +8,10 @@ import Button from "@/components/Button";
 import Badge from "@/components/Badge";
 import Tabs from "@/components/Tabs";
 import EmptyState from "@/components/EmptyState";
-import MathText from "@/components/MathText";
+import QuestionContent from "@/components/content/QuestionContent";
+import OptionContent from "@/components/content/OptionContent";
+import SolutionContent from "@/components/content/SolutionContent";
+import FinalAnswer from "@/components/content/FinalAnswer";
 
 interface SolutionsViewerProps {
   test: TestDetailResponse;
@@ -76,6 +79,8 @@ export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps)
     ? questions.findIndex((q) => q.id === activeQuestion.id)
     : 0;
 
+  const correctOption = activeQuestion?.options.find((o) => o.is_correct) ?? null;
+
   const currentAnswer = activeQuestion ? answersMap[activeQuestion.id] : undefined;
   const isCorrect = currentAnswer?.is_correct === true;
   const isWrong = currentAnswer?.is_correct === false;
@@ -142,7 +147,7 @@ export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps)
 
                 {/* Stem Text */}
                 {activeQuestion.stem_text && (
-                  <MathText
+                  <QuestionContent
                     text={activeQuestion.stem_text}
                     className="mt-3 block text-base text-ink leading-relaxed font-normal whitespace-pre-line break-words"
                   />
@@ -208,7 +213,7 @@ export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps)
                           {label}
                         </span>
 
-                        <MathText
+                        <OptionContent
                           text={opt.content}
                           className="flex-1 text-sm text-ink leading-normal pt-0.5 break-words"
                         />
@@ -230,33 +235,33 @@ export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps)
                 </div>
 
                 {/* Step-by-Step Solution Block */}
-                <div className="rounded-lg border border-ink-60/20 bg-paper p-5 mt-6">
-                  <div className="flex items-center gap-2 mb-2">
+                <div className="rounded-lg border border-ink-60/20 bg-paper p-5 mt-6 space-y-4">
+                  <div className="flex items-center gap-2">
                     <span className="font-serif text-sm font-semibold text-ink">
                       Step-by-Step Solution
                     </span>
                     <Badge tone="helix">Verified Key</Badge>
                   </div>
-                  <div className="text-xs text-ink-60 leading-relaxed font-sans space-y-2">
+                  <div className="font-sans">
                     {activeQuestion.explanation ? (
-                      <MathText
-                        text={activeQuestion.explanation}
-                        className="block text-ink whitespace-pre-line"
-                      />
+                      <SolutionContent text={activeQuestion.explanation} />
                     ) : isCorrect ? (
-                      <p className="text-ink">
+                      <p className="text-sm text-ink">
                         You selected the correct answer. The conceptual derivation and option selection align with the NEET curriculum.
                       </p>
                     ) : isWrong ? (
-                      <p className="text-ink">
+                      <p className="text-sm text-ink">
                         Review the formula, units, and conditions in the question stem to identify the step where the calculation diverged.
                       </p>
                     ) : (
-                      <p className="text-ink">
+                      <p className="text-sm text-ink">
                         This question was not attempted during the test session.
                       </p>
                     )}
                   </div>
+                  {correctOption && (
+                    <FinalAnswer label={correctOption.label} content={correctOption.content} />
+                  )}
                 </div>
               </CardContent>
 

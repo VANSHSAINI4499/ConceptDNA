@@ -7,6 +7,17 @@ import QuestionsTable from "@/components/QuestionsTable";
 const SUBJECTS = ["Physics", "Chemistry", "Botany", "Zoology"];
 const DIFFICULTIES = ["easy", "medium", "hard"];
 const STATUSES = ["pending_review", "approved", "rejected"];
+// Keep in sync with QUESTION_SORT_COLUMNS in app/admin/router.py. "confidence"
+// doubles as the default — sending it explicitly (rather than omitting
+// sort_by) lets the direction toggle work uniformly for every field.
+const SORT_FIELDS: { value: NonNullable<QuestionListFilters["sort_by"]>; label: string }[] = [
+  { value: "confidence", label: "Confidence" },
+  { value: "created_at", label: "Date added" },
+  { value: "updated_at", label: "Last updated" },
+  { value: "difficulty", label: "Difficulty" },
+  { value: "subject", label: "Subject" },
+  { value: "question_number", label: "Question #" },
+];
 
 const selectClass =
   "rounded border border-ink-60/30 bg-paper px-2 py-1.5 text-sm text-ink outline-none focus:border-helix";
@@ -79,6 +90,28 @@ export default function FilterBar({ accessToken }: { accessToken: string }) {
           className={inputClass}
           onChange={(e) => update({ search: e.target.value || undefined })}
         />
+
+        <div className="flex items-center gap-1.5">
+          <select
+            className={selectClass}
+            value={filters.sort_by ?? "confidence"}
+            onChange={(e) => update({ sort_by: e.target.value as QuestionListFilters["sort_by"] })}
+          >
+            {SORT_FIELDS.map((f) => (
+              <option key={f.value} value={f.value}>
+                Sort: {f.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            title={filters.sort_dir === "desc" ? "Descending" : "Ascending"}
+            className={selectClass + " font-mono"}
+            onClick={() => update({ sort_dir: filters.sort_dir === "desc" ? "asc" : "desc" })}
+          >
+            {filters.sort_dir === "desc" ? "↓" : "↑"}
+          </button>
+        </div>
       </div>
 
       <div className="mt-6">

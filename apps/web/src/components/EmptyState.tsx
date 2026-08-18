@@ -1,45 +1,73 @@
-import * as React from "react";
+import React from "react";
+import Link from "next/link";
 import Button from "./Button";
+import { BookOpenIcon } from "./Icons";
 
-interface EmptyStateProps {
+export interface EmptyStateProps {
   title: string;
   description: string;
+  icon?: React.ReactNode;
   actionLabel?: string;
-  onAction?: () => void;
   actionHref?: string;
+  onAction?: () => void;
+  secondaryActionLabel?: string;
+  secondaryActionHref?: string;
+  onSecondaryAction?: () => void;
   className?: string;
 }
 
-export default function EmptyState({
+export const EmptyState: React.FC<EmptyStateProps> = ({
   title,
   description,
+  icon,
   actionLabel,
-  onAction,
   actionHref,
+  onAction,
+  secondaryActionLabel,
+  secondaryActionHref,
+  onSecondaryAction,
   className = "",
-}: EmptyStateProps) {
+}) => {
   return (
     <div
-      className={`flex flex-col items-center justify-center rounded-lg border border-dashed border-ink-60/25 p-8 text-center bg-paper/40 ${className}`}
+      className={`p-10 text-center rounded-xl border border-dashed border-ink-60/25 bg-paper-card/60 flex flex-col items-center justify-center ${className}`}
     >
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-ink-60/10 text-ink-60 font-mono text-sm">
-        ∅
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-helix/10 text-helix mb-4 shrink-0">
+        {icon || <BookOpenIcon size={24} />}
       </div>
-      <h3 className="font-serif text-base font-semibold text-ink">{title}</h3>
-      <p className="mt-1 max-w-sm text-sm text-ink-60">{description}</p>
-      {actionLabel && (
-        <div className="mt-5">
-          {actionHref ? (
-            <a href={actionHref}>
-              <Button size="sm">{actionLabel}</Button>
-            </a>
-          ) : (
-            <Button size="sm" onClick={onAction}>
-              {actionLabel}
+
+      <h3 className="font-serif text-lg font-semibold text-ink mb-1.5">{title}</h3>
+      <p className="text-xs text-ink-60 max-w-sm mx-auto mb-6 leading-relaxed">
+        {description}
+      </p>
+
+      <div className="flex items-center gap-3">
+        {actionLabel && actionHref && (
+          <Link href={actionHref}>
+            <Button size="sm">{actionLabel}</Button>
+          </Link>
+        )}
+        {actionLabel && !actionHref && onAction && (
+          <Button size="sm" onClick={onAction}>
+            {actionLabel}
+          </Button>
+        )}
+
+        {secondaryActionLabel && secondaryActionHref && (
+          <Link href={secondaryActionHref}>
+            <Button variant="secondary" size="sm">
+              {secondaryActionLabel}
             </Button>
-          )}
-        </div>
-      )}
+          </Link>
+        )}
+        {secondaryActionLabel && !secondaryActionHref && onSecondaryAction && (
+          <Button variant="secondary" size="sm" onClick={onSecondaryAction}>
+            {secondaryActionLabel}
+          </Button>
+        )}
+      </div>
     </div>
   );
-}
+};
+
+export default EmptyState;

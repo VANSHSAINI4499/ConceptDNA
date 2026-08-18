@@ -6,6 +6,7 @@ import type {
   BulkApproveResponse,
   ClassificationJob,
   ExtractionJob,
+  IntegrityReviewResolveRequest,
   PaginatedQuestions,
   QuestionDetailResponse,
   QuestionListFilters,
@@ -403,6 +404,27 @@ export async function rejectQuestion(
   body: QuestionRejectRequest = {},
 ): Promise<QuestionDetailResponse> {
   const res = await fetch(`${API_BASE_URL}/admin/questions/${questionId}/reject`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// Records an Admin's decision on a question flagged by
+// scripts/question_bank_integrity_audit.py (stored key vs. explanation
+// disagreement) — never an automated rewrite. For resolution="corrected",
+// call updateQuestion first to flip is_correct on the right option.
+export async function resolveIntegrityReview(
+  accessToken: string,
+  questionId: string,
+  body: IntegrityReviewResolveRequest,
+): Promise<QuestionDetailResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/questions/${questionId}/integrity-review/resolve`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

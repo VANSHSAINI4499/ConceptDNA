@@ -1,5 +1,18 @@
 # ConceptDNA — Design System
 
+> **Pivot note (2026-08-18):** the palette, typography, and layout-mode sections below were
+> superseded by explicit user direction in favor of `docs/UI-BUILD-PLAN.md`'s dark navy /
+> blue-violet system (`--bg #0A0E1F`, `--blue #3B82F6`, `--violet #8B5CF6`, gradient CTAs, Inter +
+> JetBrains Mono). This was a deliberate, informed choice — the conflict was surfaced and
+> confirmed before implementation — not a silent deviation. The rest of this document (voice,
+> the helix-as-signature-visual concept, the quiet/dense mode split) still holds; only the actual
+> color values, font families, and the "test-taking stays undecorated Paper" rule changed (test
+> screens now use the same dark theme as the rest of the app; see `apps/web/src/app/globals.css`
+> for the live token values — `--color-ink`/`--color-paper`/`--color-helix`/etc. slot *names* are
+> unchanged from below, only their hex values were repointed, so this file's component-usage
+> guidance below is still accurate). Update this file properly (not just this note) the next time
+> the design system is revisited.
+
 ## Grounding
 The subject is a high-stakes, repeat-attempt medical entrance exam. The user is often anxious and time-pressured, and has commonly failed this exact exam before. The design's job is to feel calm and precise — closer to a well-made instrument panel than a gamified consumer app. The brand name is literally "DNA" — that's the one motif actually worth using, not decoration for its own sake.
 

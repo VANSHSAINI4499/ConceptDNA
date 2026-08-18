@@ -2,11 +2,23 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import type { OptionUpdate, QuestionDetailResponse } from "@conceptdna/shared-types";
-import { ApiError, approveQuestion, rejectQuestion, updateQuestion } from "@/lib/api";
+import type {
+  IntegrityReviewResolution,
+  OptionUpdate,
+  QuestionDetailResponse,
+} from "@conceptdna/shared-types";
+import {
+  ApiError,
+  approveQuestion,
+  rejectQuestion,
+  resolveIntegrityReview,
+  updateQuestion,
+} from "@/lib/api";
 import Badge from "@/components/Badge";
 import Button from "@/components/Button";
-import MathText from "@/components/MathText";
+import QuestionContent from "@/components/content/QuestionContent";
+import OptionContent from "@/components/content/OptionContent";
+import SolutionContent from "@/components/content/SolutionContent";
 
 const SUBJECTS = ["Physics", "Chemistry", "Botany", "Zoology"];
 const DIFFICULTIES = ["easy", "medium", "hard"];
@@ -43,10 +55,13 @@ export default function QuestionEditor({
       label: o.label,
     })),
   );
+  const [explanationText, setExplanationText] = useState(initial.answer_key_notes?.explanation ?? "");
   const [saving, setSaving] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [escalateNotes, setEscalateNotes] = useState("");
 
   function updateOption(index: number, patch: Partial<OptionUpdate>) {
     setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, ...patch } : o)));
@@ -56,21 +71,33 @@ export default function QuestionEditor({
     setOptions((prev) => prev.map((o, i) => ({ ...o, is_correct: i === index })));
   }
 
+  // Shared by handleSave/handleApprove and the integrity-review resolution
+  // actions below. Takes an explicit `optionsOverride` rather than always
+  // reading the `options` state, so a caller that just computed a new
+  // options array (e.g. "correct to match explanation") can save it
+  // immediately without waiting on a re-render — setOptions() is async, so
+  // reading `options` right after calling it would still see the old value.
+  async function saveQuestion(optionsOverride?: OptionUpdate[]) {
+    const updated = await updateQuestion(accessToken, question.id, {
+      stem_text: stemText,
+      subject: subject || undefined,
+      chapter: chapter || undefined,
+      topic: topic || undefined,
+      difficulty: difficulty || undefined,
+      estimated_time_seconds: estimatedTime || undefined,
+      options: optionsOverride ?? options,
+      explanation: explanationText,
+    });
+    setQuestion(updated);
+    return updated;
+  }
+
   async function handleSave() {
     setError(null);
     setFieldError(null);
     setSaving(true);
     try {
-      const updated = await updateQuestion(accessToken, question.id, {
-        stem_text: stemText,
-        subject: subject || undefined,
-        chapter: chapter || undefined,
-        topic: topic || undefined,
-        difficulty: difficulty || undefined,
-        estimated_time_seconds: estimatedTime || undefined,
-        options,
-      });
-      setQuestion(updated);
+      await saveQuestion();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save changes.");
     } finally {
@@ -83,7 +110,7 @@ export default function QuestionEditor({
     setFieldError(null);
     setSaving(true);
     try {
-      await handleSave();
+      await saveQuestion();
       const approved = await approveQuestion(accessToken, question.id);
       setQuestion(approved);
     } catch (err) {
@@ -110,6 +137,48 @@ export default function QuestionEditor({
     } finally {
       setSaving(false);
     }
+  }
+
+  // --- Answer-key integrity review resolution (scripts/question_bank_integrity_audit.py) ---
+  // Never an automated rewrite: "corrected" reuses the exact same
+  // options-update path handleSave uses (markCorrect + saveQuestion) —
+  // there is no second way to change which option is correct.
+
+  async function resolveWith(resolution: IntegrityReviewResolution, optionsOverride?: OptionUpdate[]) {
+    setError(null);
+    setResolving(true);
+    try {
+      await saveQuestion(optionsOverride);
+      const resolved = await resolveIntegrityReview(accessToken, question.id, {
+        resolution,
+        notes: resolution === "escalated" ? escalateNotes || undefined : undefined,
+      });
+      setQuestion(resolved);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not record this decision.");
+    } finally {
+      setResolving(false);
+    }
+  }
+
+  function handleKeepStored() {
+    void resolveWith("kept_stored");
+  }
+
+  function handleCorrectToExplanation() {
+    const targetId = question.integrity_review?.explanation_detected_option_id;
+    const targetIndex = initial.options.findIndex((o) => o.id === targetId);
+    if (targetIndex === -1) {
+      setError("Could not locate the explanation's option among the current options.");
+      return;
+    }
+    const corrected = options.map((o, i) => ({ ...o, is_correct: i === targetIndex }));
+    setOptions(corrected);
+    void resolveWith("corrected", corrected);
+  }
+
+  function handleEscalate() {
+    void resolveWith("escalated");
   }
 
   return (
@@ -182,6 +251,110 @@ export default function QuestionEditor({
             )}
           </dl>
         </div>
+
+        {question.integrity_review && (
+          <div className="mt-4 rounded border border-signal/40 bg-signal/5 p-3 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="font-serif">Answer-key integrity review</span>
+              <div className="flex items-center gap-2">
+                <Badge tone={question.integrity_review.severity === "CRITICAL" ? "signal" : "neutral"}>
+                  {question.integrity_review.severity}
+                </Badge>
+                <Badge tone={question.integrity_review.status === "flagged" ? "signal" : "helix"}>
+                  {question.integrity_review.status}
+                </Badge>
+              </div>
+            </div>
+
+            <p className="mt-2 text-xs text-ink-60">
+              The stored answer key disagrees with the AI-generated explanation. This does not
+              say which side is right — read both below and decide.
+            </p>
+
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="rounded border border-ink-60/20 bg-paper p-2">
+                <div className="text-[10px] uppercase tracking-wide text-ink-60">Stored answer</div>
+                <OptionContent
+                  text={question.integrity_review.stored_correct_option_text}
+                  className="mt-1 block text-sm text-ink"
+                />
+              </div>
+              <div className="rounded border border-ink-60/20 bg-paper p-2">
+                <div className="text-[10px] uppercase tracking-wide text-ink-60">
+                  Explanation concludes
+                </div>
+                {question.integrity_review.explanation_detected_option_text ? (
+                  <OptionContent
+                    text={question.integrity_review.explanation_detected_option_text}
+                    className="mt-1 block text-sm text-ink"
+                  />
+                ) : (
+                  <span className="mt-1 block text-sm text-ink-60">unclear</span>
+                )}
+              </div>
+            </div>
+
+            {question.integrity_review.reason && (
+              <p className="mt-2 text-xs text-ink-60">{question.integrity_review.reason}</p>
+            )}
+            {question.integrity_review.source_paper && (
+              <p className="mt-1 text-xs text-ink-60">
+                Source: {question.integrity_review.source_paper}
+              </p>
+            )}
+
+            <label className="mt-3 block text-xs text-ink-60">
+              Explanation (student-facing — edit if it needs correcting)
+              <textarea
+                value={explanationText}
+                onChange={(e) => setExplanationText(e.target.value)}
+                rows={4}
+                className={`${inputClass} mt-1`}
+              />
+            </label>
+            {explanationText && (
+              <div className="mt-1.5 rounded border border-ink-60/15 bg-paper px-3 py-2">
+                <div className="text-[10px] uppercase tracking-wide text-ink-60">Preview</div>
+                <SolutionContent text={explanationText} className="mt-1" />
+              </div>
+            )}
+
+            {question.integrity_review.status === "flagged" ? (
+              <>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" onClick={handleKeepStored} loading={resolving}>
+                    Keep stored answer
+                  </Button>
+                  <Button variant="primary" size="sm" onClick={handleCorrectToExplanation} loading={resolving}>
+                    Correct to match explanation
+                  </Button>
+                </div>
+                <label className="mt-3 block text-xs text-ink-60">
+                  Escalation notes (optional)
+                  <input
+                    value={escalateNotes}
+                    onChange={(e) => setEscalateNotes(e.target.value)}
+                    className={`${inputClass} mt-1`}
+                    placeholder="e.g. neither side looks right, needs a subject-matter review"
+                  />
+                </label>
+                <Button variant="ghost" size="sm" onClick={handleEscalate} loading={resolving} className="mt-2">
+                  Escalate
+                </Button>
+              </>
+            ) : (
+              <p className="mt-3 text-xs text-ink-60">
+                Resolved as <span className="text-ink">{question.integrity_review.resolution}</span> by{" "}
+                {question.integrity_review.resolved_by_email} on{" "}
+                {question.integrity_review.resolved_at &&
+                  new Date(question.integrity_review.resolved_at).toLocaleString("en-US")}
+                {question.integrity_review.resolution_notes && (
+                  <> — {question.integrity_review.resolution_notes}</>
+                )}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       <div>
@@ -195,7 +368,7 @@ export default function QuestionEditor({
         {stemText && (
           <div className="mt-1.5 rounded border border-ink-60/15 bg-ink-60/5 px-3 py-2">
             <div className="text-[10px] uppercase tracking-wide text-ink-60">Preview</div>
-            <MathText text={stemText} className="mt-1 block text-sm text-ink" />
+            <QuestionContent text={stemText} className="mt-1 block text-sm text-ink" />
           </div>
         )}
 
@@ -271,7 +444,7 @@ export default function QuestionEditor({
                     className={inputClass}
                   />
                   {opt.content && (
-                    <MathText
+                    <OptionContent
                       text={opt.content}
                       className="mt-1 block text-sm text-ink-60 italic"
                     />

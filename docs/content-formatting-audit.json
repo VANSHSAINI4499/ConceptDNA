@@ -1,0 +1,1032 @@
+{
+  "scope": "approved only",
+  "status_breakdown": {
+    "pending_review": 132,
+    "approved": 1682
+  },
+  "total_questions_audited": 1682,
+  "total_options_audited": 6731,
+  "total_with_explanation": 1682,
+  "total_with_reasoning": 1675,
+  "question_type_breakdown": {
+    "single_correct": 1218,
+    "statement_pair": 100,
+    "match_following": 95,
+    "image_dependent": 106,
+    "assertion_reason": 89,
+    "multi_statement_count": 74
+  },
+  "fields": {
+    "stem_text": {
+      "total_nonempty": 1682,
+      "pattern_hit_counts": {
+        "dollar_delimited": 340,
+        "bare_backslash_command": 267,
+        "caret_or_brace": 299,
+        "markdown_italic_underscore": 126,
+        "literal_escaped_newline": 42,
+        "bare_backslash_space": 9,
+        "paren_inline_math": 7,
+        "multiple_spaces": 3,
+        "double_dollar": 2
+      },
+      "long_unbroken_paragraph_count": 30,
+      "samples": {
+        "dollar_delimited": [
+          {
+            "question_id": "0050d896-3139-4055-be2d-28e87fd4af40",
+            "raw": "A parallel plate capacitor of capacitance $C$ is charged to a potential difference $V$ by a battery. The battery is disconnected, and a dielectric slab of dielectric constant $K = 4$ is completely inserted between the plates. What is the ratio of the initial electrostatic energy stored to the final "
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "The magnetic field at the center of a current-carrying circular loop of radius $8\\text{ cm}$ is $2\\sqrt{2}$ times the magnetic field at a specific point on its axis. Determine the distance of this point from the center of the loop."
+          },
+          {
+            "question_id": "012d78a9-aa68-42b5-a809-10ca13e544b6",
+            "raw": "A stone is thrown upwards at an angle of $45^{\\circ}$ to the horizontal and it has kinetic energy $K$ at the highest point. The kinetic energy at the point of projection is:"
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "The binding energies per nucleon for a deuteron and an $\\alpha$-particle are $x_1$ and $x_2$ respectively. What will be the energy $Q$ released in the reaction? $_1^2\\text{H} + _1^2\\text{H} \\rightarrow _2^4\\text{He} + Q$"
+          },
+          {
+            "question_id": "04df8062-05cc-4c6f-8ec9-114a4259d3dc",
+            "raw": "The initial velocity of a particle is 10 m/sec and its retardation is 2 m/sec$^2$. The distance covered in the fifth second of the motion will be:"
+          },
+          {
+            "question_id": "077c4e06-a9c1-4ea5-b81e-af94071824c8",
+            "raw": "The equation of simple harmonic motion of a block of mass $1\\text{ kg}$ along x-axis with mean position at the origin is given by $x = 2\\sin(4t + \\frac{\\pi}{6})\\text{ m}$ where $t$ is time in second. Match the quantities asked in List-I with their values in List-II.\\nList-I\\n(A) Maximum speed of blo"
+          }
+        ],
+        "bare_backslash_command": [
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "The magnetic field at the center of a current-carrying circular loop of radius $8\\text{ cm}$ is $2\\sqrt{2}$ times the magnetic field at a specific point on its axis. Determine the distance of this point from the center of the loop."
+          },
+          {
+            "question_id": "012d78a9-aa68-42b5-a809-10ca13e544b6",
+            "raw": "A stone is thrown upwards at an angle of $45^{\\circ}$ to the horizontal and it has kinetic energy $K$ at the highest point. The kinetic energy at the point of projection is:"
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "The binding energies per nucleon for a deuteron and an $\\alpha$-particle are $x_1$ and $x_2$ respectively. What will be the energy $Q$ released in the reaction? $_1^2\\text{H} + _1^2\\text{H} \\rightarrow _2^4\\text{He} + Q$"
+          },
+          {
+            "question_id": "077c4e06-a9c1-4ea5-b81e-af94071824c8",
+            "raw": "The equation of simple harmonic motion of a block of mass $1\\text{ kg}$ along x-axis with mean position at the origin is given by $x = 2\\sin(4t + \\frac{\\pi}{6})\\text{ m}$ where $t$ is time in second. Match the quantities asked in List-I with their values in List-II.\\nList-I\\n(A) Maximum speed of blo"
+          },
+          {
+            "question_id": "08a53c36-2bf2-4dc4-9ab4-0ad45b454b50",
+            "raw": "In a plane electromagnetic wave in vacuum, the amplitude of the electric field is 60\\text{ V/m}. The amplitude of the oscillating magnetic field is:"
+          },
+          {
+            "question_id": "0a57471a-47db-4012-8f47-690dbac0fe88",
+            "raw": "A coil of resistance $100\\ \\Omega$ is placed in a magnetic field. If the magnetic flux $\\Phi$ linked with the coil varies with time $t$ (in second) as $\\Phi = (10 t^2 + 4)$ weber, then current in the coil at $t = 1\\text{ s}$ is:"
+          }
+        ],
+        "caret_or_brace": [
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "The magnetic field at the center of a current-carrying circular loop of radius $8\\text{ cm}$ is $2\\sqrt{2}$ times the magnetic field at a specific point on its axis. Determine the distance of this point from the center of the loop."
+          },
+          {
+            "question_id": "012d78a9-aa68-42b5-a809-10ca13e544b6",
+            "raw": "A stone is thrown upwards at an angle of $45^{\\circ}$ to the horizontal and it has kinetic energy $K$ at the highest point. The kinetic energy at the point of projection is:"
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "The binding energies per nucleon for a deuteron and an $\\alpha$-particle are $x_1$ and $x_2$ respectively. What will be the energy $Q$ released in the reaction? $_1^2\\text{H} + _1^2\\text{H} \\rightarrow _2^4\\text{He} + Q$"
+          },
+          {
+            "question_id": "04df8062-05cc-4c6f-8ec9-114a4259d3dc",
+            "raw": "The initial velocity of a particle is 10 m/sec and its retardation is 2 m/sec$^2$. The distance covered in the fifth second of the motion will be:"
+          },
+          {
+            "question_id": "05ee65b4-fe0a-4db6-ab2a-a7f8c905fd29",
+            "raw": "A block is pulled between the horizontal rough surfaces with horizontal force of 12 N. The acceleration of the block is; (g = 10 m/s^2, Assume the plates creating the rough surfaces are massless)"
+          },
+          {
+            "question_id": "077c4e06-a9c1-4ea5-b81e-af94071824c8",
+            "raw": "The equation of simple harmonic motion of a block of mass $1\\text{ kg}$ along x-axis with mean position at the origin is given by $x = 2\\sin(4t + \\frac{\\pi}{6})\\text{ m}$ where $t$ is time in second. Match the quantities asked in List-I with their values in List-II.\\nList-I\\n(A) Maximum speed of blo"
+          }
+        ],
+        "markdown_italic_underscore": [
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "The binding energies per nucleon for a deuteron and an $\\alpha$-particle are $x_1$ and $x_2$ respectively. What will be the energy $Q$ released in the reaction? $_1^2\\text{H} + _1^2\\text{H} \\rightarrow _2^4\\text{He} + Q$"
+          },
+          {
+            "question_id": "0a97f93d-e8ef-42e8-b309-795b20b0eaa2",
+            "raw": "A vessel at 1000K contains CO$_2$ with a pressure of 0.5 atm. Some of the CO$_2$ is converted into CO on the addition of graphite. If the total pressure at equilibrium is 0.8 atm, the value of K$_p$ is;"
+          },
+          {
+            "question_id": "0b5db4ee-a919-4f22-a271-2b1f08025b65",
+            "raw": "How many products formed in the following reactions (with Br$_2$/NaOH, i.e., Hofmann bromamide reaction) can also be prepared by Gabriel phthalimide synthesis? Given compounds: 1. Ph–CO–NH$_2$ 2. Ph–CH$_2$ –CO–NH$_2$ 3. CH$_3$ –CO–NH$_2$ 4. CH$_3$ –CO–NH–CH$_3$ 5. CH$_3$ –CH$_2$ –CO–NH–CH$_3$ 6. C$_"
+          },
+          {
+            "question_id": "10f68bde-a3af-4365-a8b9-c2f0b8bacbbd",
+            "raw": "Consider the following conformation\nC$_2$ is rotated anti-clockwise 120$^{\\circ}$ about C$_2$-C$_3$ bond. The resulting conformer is:"
+          },
+          {
+            "question_id": "137d12d4-a5af-44e9-ad64-42ab36b88172",
+            "raw": "In a certain series LCR A.C. circuit it is found that $X_L=2X_C$ and phase difference between the current and source voltage is $\\frac{\\pi}{4}$. If the capacitance is now made $\\frac{1}{4}$ times its original value, and the self-inductance and resistance are both doubled, which of the following is c"
+          },
+          {
+            "question_id": "15f7ae75-382f-44e2-9f16-bab8ebc3235e",
+            "raw": "The mole fraction of toluene vapour phase in equilibrium with 2 : 1 molar ratio of benzene and toluene solution at $^\\circ$C is:\n(Given: $p^0_{\\text{benzene}} = 80$ torr and $p^0_{\\text{toluene}} = 24$ torr)"
+          }
+        ],
+        "literal_escaped_newline": [
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "The binding energies per nucleon for a deuteron and an $\\alpha$-particle are $x_1$ and $x_2$ respectively. What will be the energy $Q$ released in the reaction? $_1^2\\text{H} + _1^2\\text{H} \\rightarrow _2^4\\text{He} + Q$"
+          },
+          {
+            "question_id": "077c4e06-a9c1-4ea5-b81e-af94071824c8",
+            "raw": "The equation of simple harmonic motion of a block of mass $1\\text{ kg}$ along x-axis with mean position at the origin is given by $x = 2\\sin(4t + \\frac{\\pi}{6})\\text{ m}$ where $t$ is time in second. Match the quantities asked in List-I with their values in List-II.\\nList-I\\n(A) Maximum speed of blo"
+          },
+          {
+            "question_id": "23417882-003b-4a51-b6c8-0e5c84af41bf",
+            "raw": "For the reaction $2\\text{SO}_2(\\text{g}) + \\text{O}_2(\\text{g}) \\rightleftharpoons 2\\text{SO}_3(\\text{g})$; the unit of $\\text{K}_c$ is;"
+          },
+          {
+            "question_id": "2d516403-761b-4463-a60c-b5c344ea1e90",
+            "raw": "For following reactions:\\n$A \\rightarrow \\text{Product (at } 600\\text{ K)}\\n$A \\rightarrow \\text{Product (at } 400\\text{ K, catalyst)}\\n$It was found that $E_a$ is decreased by $20\\text{ kJmol}^{-1}$ in presence of catalyst. If the rate remains unchanged (assume pre-exponential factor same), the act"
+          },
+          {
+            "question_id": "2e0f15d1-1749-46fd-ae22-8016662d80e9",
+            "raw": "The reductant in the given reaction is:\n$\\text{Cu}_2\\text{O} + \\text{Cu}_2\\text{S} \\rightarrow 6\\text{Cu} + \\text{SO}_2$"
+          },
+          {
+            "question_id": "30660d2b-9274-498b-8f72-3086179c68ba",
+            "raw": "The stopping potential $V$ for photo-electric emission from a metal surface is plotted along $Y$-axis and frequency $\\nu$ of incident light along $X$-axis. A straight line is obtained as shown. Planck's constant is given by"
+          }
+        ],
+        "long_unbroken_paragraph": [
+          {
+            "question_id": "077c4e06-a9c1-4ea5-b81e-af94071824c8",
+            "raw": "The equation of simple harmonic motion of a block of mass $1\\text{ kg}$ along x-axis with mean position at the origin is given by $x = 2\\sin(4t + \\frac{\\pi}{6})\\text{ m}$ where $t$ is time in second. Match the quantities asked in List-I with their values in List-II.\\nList-I\\n(A) Maximum speed of blo",
+            "length": 555
+          },
+          {
+            "question_id": "0e6af0bc-c641-4673-8946-fb594bd100c8",
+            "raw": "Given below are two statements: Statement I: The value of the proportionality constant K inKepler's Third Law (T^2=K R^3) is the same for the Moon revolving around the Earth and for the Earth revolving around the Sun. Statement II: The constant K in Kepler's Third Law depends on the mass of the cent",
+            "length": 445
+          },
+          {
+            "question_id": "0f792f02-7dfb-426d-8449-972bce132a9c",
+            "raw": "Read the following statements. I. Adrenaline functions as an hormone, preparing the body to cope with physical and emotional stress by increasing cardiac output and blood glucose levels. II. The pancreas is a heterocrine gland, acting as both an exocrine and endocrine organ. III. ACTH secreted by th",
+            "length": 443
+          },
+          {
+            "question_id": "1999fa09-64f3-41e3-81c0-8cbb977f5522",
+            "raw": "Given below are two statements: one is labelled as Assertion A and the other is labelled as Reason R: Assertion (A): When a stimulus is applied to a site on the polarized membrane, the membrane at that site becomes freely permeable to Na$^+$. Reason (R): This leads to a rapid influx of Na$^+$ follow",
+            "length": 442
+          },
+          {
+            "question_id": "2acc471c-e6c9-488d-970c-d63f9af6e7fa",
+            "raw": "Evaluate the following statements and identify them as True(T) or False(F): A. The 8th, 9th and 10th pairs of ribs articulate directly with the sternum via hyaline cartilage. B. The joint between the carpal and metacarpal of the human thumb is a saddle joint. C. Myasthenia gravis is an auto-immune d",
+            "length": 447
+          },
+          {
+            "question_id": "3072f341-15be-49f0-952a-6c90870239fa",
+            "raw": "In an experimental setup, four sets of same plant species are treated as follows: Set P: Shoot tip is removed (Decapitation). Set Q: Shoot tip is intact, but a high concentration of Cytokinin is applied directly to the lateral buds. Set R: Shoot tip is removed, and an agar block containing Abscisic ",
+            "length": 555
+          }
+        ],
+        "bare_backslash_space": [
+          {
+            "question_id": "0a57471a-47db-4012-8f47-690dbac0fe88",
+            "raw": "A coil of resistance $100\\ \\Omega$ is placed in a magnetic field. If the magnetic flux $\\Phi$ linked with the coil varies with time $t$ (in second) as $\\Phi = (10 t^2 + 4)$ weber, then current in the coil at $t = 1\\text{ s}$ is:"
+          },
+          {
+            "question_id": "208aa11a-6f8e-4302-940b-4f8c770511c3",
+            "raw": "Light of wavelength $6328\\ \\text{\\AA}$ is incident normally on a slit having a width of $0.2\\text{ mm}$. The angular width of the central maximum measured from minimum to minimum of diffraction pattern on a screen $9\\text{ m}$ away will be nearly"
+          },
+          {
+            "question_id": "2ec23cce-9c69-4ab1-a7a9-b358447d7a42",
+            "raw": "A potential difference of $220$ V is maintained across a $12000\\ \\Omega$ rheostat as shown in fig. The voltmeter V has a resistance of $6000\\ \\Omega$. Fourth of the distance from a to b. The reading of voltmeter will be:"
+          },
+          {
+            "question_id": "38f8cad4-594a-4e5f-8cdc-eb807f370e86",
+            "raw": "The magnetic flux linkage of a coil of resistance 10\\ \\Omega changes from 10\\text{ Wb} to 50\\text{ Wb} in the same direction in 2\\text{ s}. The total electric charge that flows through the coil is:"
+          },
+          {
+            "question_id": "5578dcbb-43af-4d61-8108-c5080d392863",
+            "raw": "An LCR series circuit consists of an inductance $L = 50\\text{ mH}$, a capacitance $C = 20\\ \\mu\\text{F}$, and a resistance $R = 40\\ \\Omega$. At what angular frequency will the current amplitude be maximum in circuit?"
+          },
+          {
+            "question_id": "95d8c9b9-cf71-4a73-bd07-2b5d73183cb2",
+            "raw": "A light cylindrical vessel is kept on a horizontal surface. A cross-sectional area 'a' is made just at its bottom side. The minimum coefficient of friction necessary to prevent sliding the vessel due to the impact force of the emerging liquid is ($a \\ A$):"
+          }
+        ],
+        "paren_inline_math": [
+          {
+            "question_id": "0e50e34c-5df3-4b45-a713-19f82145990d",
+            "raw": "A stone is dropped from a 20 m high bridge into a river. It hits the water with velocity v and continues to sink with this same constant velocity. If it reaches the bottom 5 s after being dropped, the depth of the river is: (g = 10 m/s\\(^2\\))"
+          },
+          {
+            "question_id": "3a8e5b5f-b8f0-4eff-94d7-6dee0d4a5e0d",
+            "raw": "The rms speed of oxygen molecule in a vessel at particular temperature is \\(\\sqrt{\\frac{9}{x} + \\frac{5}{2}} v\\), where v is the average speed of the molecule. The value of x will be: \\(\\left(\\text{Take } \\pi = \\frac{22}{7}\\right)\\)"
+          },
+          {
+            "question_id": "3e850628-1f97-4635-90f7-524a846226b0",
+            "raw": "Find the value of \\(\\log_{10} 25 + \\log_{10} 4\\)"
+          },
+          {
+            "question_id": "46876fc6-525c-43c7-bf0c-db9964a61270",
+            "raw": "A uniform thin rod AB of length L has linear mass density \\(\\lambda(x) = a + \\frac{bx}{L}\\) where the distance x is measured from A. If the C.O.M of the rod lies at a distance of \\(\\frac{7L}{12}\\) from A then a and b are related as:"
+          },
+          {
+            "question_id": "6457ceed-4f13-477f-a81b-afc733bbfe87",
+            "raw": "An ideal gas with an adiabatic index \\(\\gamma = 1.4\\) is expanded adiabatically such that its volume increases from 1 liter to 32 liters. The ratio of the final pressure to the initial pressure is:"
+          },
+          {
+            "question_id": "82aa09b8-ce50-41c3-abbd-b89a340d0a4d",
+            "raw": "A bob of mass M is suspended by a massless string of length L. The horizontal velocity v at position A is just sufficient to make it reach the point B. The value of \\(\\theta\\) for which the speed of bob is half of that at A:"
+          }
+        ],
+        "multiple_spaces": [
+          {
+            "question_id": "15382e6b-3169-4b9d-8ed7-3a6e8af5ab4d",
+            "raw": "Consider the experimental observation for the reaction A + B -> C \n| A[M] | B[M] | rate[ M s^{-1} ] |\n|---|---|---|\n| 0.1 | 0.2 | 1.5 \times 10^{-4} |\n| 0.2 | 0.2 | 1.5 \times 10^{-4} |\n| 0.2 | 0.4 | 3 \times 10^{-4} |\nThe overall order of the reaction is:"
+          },
+          {
+            "question_id": "9db15449-a893-4d92-85f6-e226195b2e76",
+            "raw": "The correct IUPAC nomenclature for the following compound is:\nO\n|| \nH$_3$C - CH$_2$ - CH$_2$ - CH - CH$_3$\n           |\n          COOH"
+          },
+          {
+            "question_id": "c1196dfd-1afe-4479-8c3d-6f5196ad78b9",
+            "raw": "IUPAC name of $CH_3-O-C-H$ is:\n               $||$\n               $O$"
+          }
+        ],
+        "double_dollar": [
+          {
+            "question_id": "97a5441e-cc97-4a36-bc91-2ef5b798a1da",
+            "raw": "What is the final product (C) in the given reaction sequence?\n$\\text{CH}_3-\\text{CH}_2-\\text{CH}_3 + \\text{Br}_2 \\xrightarrow{h\\nu} \\text{(A)} \\xrightarrow{\\text{alc. KOH}} \\text{(B)} \\xrightarrow{\\text{HBr}, \\text{(C)}$$_{\\text{500}}$} \\text{(C)}$"
+          },
+          {
+            "question_id": "ff3c2d0f-7033-460c-99e8-8210ae9f3b21",
+            "raw": "In following reactions:\n$$\\text{CH}_3\\text{CH}_2\\text{C}\\equiv\\text{CH} \\xrightarrow[\\text{(ii) CH}_3\\text{CH}_2\\text{Br}]{\\text{(i) NaNdHI}} (X) \\xrightarrow{\\text{H}_2/\\text{Pd-BaSO}_4} (Y)$$\n$$\\xrightarrow[\\text{Alkaline }\\text{KMnO}_4]{\\quad \\quad \\quad \\quad \\quad \\quad \\quad \\quad \\quad \\quad "
+          }
+        ]
+      }
+    },
+    "option.content": {
+      "total_nonempty": 6731,
+      "pattern_hit_counts": {
+        "bare_backslash_command": 997,
+        "caret_or_brace": 993,
+        "markdown_italic_underscore": 228,
+        "dollar_delimited": 272,
+        "literal_escaped_newline": 87,
+        "bare_backslash_space": 9,
+        "multiple_spaces": 2
+      },
+      "long_unbroken_paragraph_count": 0,
+      "samples": {
+        "bare_backslash_command": [
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "4\\text{ cm}"
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "16\\text{ cm}"
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "8\\text{ cm}"
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "12\\text{ cm}"
+          },
+          {
+            "question_id": "012d78a9-aa68-42b5-a809-10ca13e544b6",
+            "raw": "\\frac{K}{2}"
+          },
+          {
+            "question_id": "012d78a9-aa68-42b5-a809-10ca13e544b6",
+            "raw": "\\frac{K}{\\sqrt{2}}"
+          }
+        ],
+        "caret_or_brace": [
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "4\\text{ cm}"
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "16\\text{ cm}"
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "8\\text{ cm}"
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "12\\text{ cm}"
+          },
+          {
+            "question_id": "012d78a9-aa68-42b5-a809-10ca13e544b6",
+            "raw": "\\frac{K}{2}"
+          },
+          {
+            "question_id": "012d78a9-aa68-42b5-a809-10ca13e544b6",
+            "raw": "\\frac{K}{\\sqrt{2}}"
+          }
+        ],
+        "markdown_italic_underscore": [
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "(x_1 + x_2)"
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "4(x_2 - x_1)"
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "2(x_1 + x_2)"
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "2(x_2 - x_1)"
+          },
+          {
+            "question_id": "01826536-3e5f-4275-b4a1-7678e5ac55bd",
+            "raw": "Fe_3[Fe(CN)_6]_4"
+          },
+          {
+            "question_id": "01826536-3e5f-4275-b4a1-7678e5ac55bd",
+            "raw": "Fe_4[Fe(CN)_6]_3"
+          }
+        ],
+        "dollar_delimited": [
+          {
+            "question_id": "0b1de877-a133-4fc2-9204-ebf8621cb544",
+            "raw": "1 g of CO$_2$"
+          },
+          {
+            "question_id": "0b1de877-a133-4fc2-9204-ebf8621cb544",
+            "raw": "1 g of C$_8$H$_{18}$"
+          },
+          {
+            "question_id": "0b1de877-a133-4fc2-9204-ebf8621cb544",
+            "raw": "1 g of C$_2$H$_6$(g)"
+          },
+          {
+            "question_id": "11e269a6-aae4-4d88-8f6d-7ac7a218dbc9",
+            "raw": "$4\\text{ m/s}^2$"
+          },
+          {
+            "question_id": "11e269a6-aae4-4d88-8f6d-7ac7a218dbc9",
+            "raw": "$3\\text{ m/s}^2$"
+          },
+          {
+            "question_id": "1d978d92-7b79-4a04-8e8c-6898b9d7b86d",
+            "raw": "$25^{\\circ}\\text{C}$"
+          }
+        ],
+        "literal_escaped_newline": [
+          {
+            "question_id": "137d12d4-a5af-44e9-ad64-42ab36b88172",
+            "raw": "\\text{Source voltage will lag behind current by a phase of } \\tan^{-1}\\left(\\frac{1}{2}\\right)"
+          },
+          {
+            "question_id": "2697b3f4-85dd-42e4-bbe0-a98cc6389785",
+            "raw": "t \\left(1 - \\frac{i}{r}\\right)"
+          },
+          {
+            "question_id": "2697b3f4-85dd-42e4-bbe0-a98cc6389785",
+            "raw": "rt \\left(1 - \\frac{i}{r}\\right)"
+          },
+          {
+            "question_id": "2697b3f4-85dd-42e4-bbe0-a98cc6389785",
+            "raw": "it \\left(1 - \\frac{r}{i}\\right)"
+          },
+          {
+            "question_id": "2697b3f4-85dd-42e4-bbe0-a98cc6389785",
+            "raw": "t \\left(1 - \\frac{r}{i}\\right)"
+          },
+          {
+            "question_id": "4fdcf2c7-60d0-4c42-a4c1-96acc4e36723",
+            "raw": "cell wall $\\rightarrow$ glycocalyx $\\rightarrow$ cell membrane"
+          }
+        ],
+        "bare_backslash_space": [
+          {
+            "question_id": "7555341c-1ad4-4270-b817-69fb7c25885b",
+            "raw": "-COOH\\ -OH\\ -CHO"
+          },
+          {
+            "question_id": "7555341c-1ad4-4270-b817-69fb7c25885b",
+            "raw": "-CHO\\ -COOH\\ OH"
+          },
+          {
+            "question_id": "7555341c-1ad4-4270-b817-69fb7c25885b",
+            "raw": "-OH\\ -CHO\\ -COOH"
+          },
+          {
+            "question_id": "7555341c-1ad4-4270-b817-69fb7c25885b",
+            "raw": "-COOH\\ -CHO\\ -OH"
+          },
+          {
+            "question_id": "8cef3855-ee27-43fe-9ff6-6f56c185004d",
+            "raw": "400\\ \\Omega"
+          },
+          {
+            "question_id": "8cef3855-ee27-43fe-9ff6-6f56c185004d",
+            "raw": "25\\ \\Omega"
+          }
+        ],
+        "multiple_spaces": [
+          {
+            "question_id": "97a5441e-cc97-4a36-bc91-2ef5b798a1da",
+            "raw": "CH$_3-\\text{CH}-\\text{CH}_3$\n          |\n         Br"
+          },
+          {
+            "question_id": "97a5441e-cc97-4a36-bc91-2ef5b798a1da",
+            "raw": "CH$_3-\\text{CH}-\\text{CH}_2$\n          |\t |\n         Br\tBr"
+          }
+        ]
+      }
+    },
+    "explanation (student-facing)": {
+      "total_nonempty": 1682,
+      "pattern_hit_counts": {
+        "bare_backslash_command": 150,
+        "dollar_delimited": 156,
+        "markdown_italic_underscore": 168,
+        "caret_or_brace": 261,
+        "multiple_spaces": 14,
+        "paren_inline_math": 3,
+        "markdown_bullet": 5,
+        "literal_escaped_newline": 16,
+        "markdown_bold": 2,
+        "bare_backslash_space": 2
+      },
+      "long_unbroken_paragraph_count": 254,
+      "samples": {
+        "bare_backslash_command": [
+          {
+            "question_id": "0050d896-3139-4055-be2d-28e87fd4af40",
+            "raw": "When the battery is disconnected, the charge $Q$ on the capacitor remains constant. The initial electrostatic energy is $U_i = \\frac{Q^2}{2C}$. When a dielectric of constant $K = 4$ is inserted, the capacitance becomes $C' = KC = 4C$, and the final energy is $U_f = \\frac{Q^2}{2C'} = \\frac{Q^2}{2(4C)"
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "Total binding energy of two deuterons is $2 \\times (2x_1) = 4x_1$ and total binding energy of the $\\alpha$-particle is $4x_2$. The energy released $Q$ is the difference between total binding energy of products and reactants: $Q = 4x_2 - 4x_1 = 4(x_2 - x_1)$. Wait, each deuteron has 2 nucleons, so tw"
+          },
+          {
+            "question_id": "05ee65b4-fe0a-4db6-ab2a-a7f8c905fd29",
+            "raw": "Mass of the block $m = 5\\text{ kg}$, applied force $F = 12\\text{ N}$, $\\mu = 0.1$ at both top and bottom surfaces. Normal force from each surface is $N_1 = N_2 = mg = 5 \\times 10 = 50\\text{ N}$. Total normal force $N = 100\\text{ N}$. Total frictional force $f = \\mu(N_1 + N_2) = 0.1 \\times 100 = 10\\t"
+          },
+          {
+            "question_id": "0848a5ef-eb23-4c52-b932-6e4eada7a550",
+            "raw": "Using the formula for distance traveled in the nth second, $S_n = u + \frac{a}{2}(2n-1)$. For the first 5 seconds, $20 = 5u + \frac{25}{2}a$. For the first 10 seconds total (first 5 + next 5), distance = $20 + 25 = 45\\text{ m}$, so $45 = 10u + \\frac{100}{2}a$. Solving these two simultaneous linear equ"
+          },
+          {
+            "question_id": "08a53c36-2bf2-4dc4-9ab4-0ad45b454b50",
+            "raw": "The relationship between the amplitude of the electric field ($E_0$) and the magnetic field ($B_0$) in an electromagnetic wave is given by $B_0 = \\frac{E_0}{c}$. Substituting the given values $E_0 = 60\\text{ V/m}$ and $c = 3 \\times 10^8\\text{ m/s}$ gives $B_0 = 2 \\times 10^{-7}\\text{ T}$."
+          },
+          {
+            "question_id": "0a507dbd-901f-4645-8f83-040b73c41ed3",
+            "raw": "To find the tension at the mid-point of the block, we first find the acceleration of the block. The net force is $F_{net} = 22\\text{ N} - 6\\text{ N} = 16\\text{ N}$. The mass is $M = 6\\text{ kg}$, so acceleration $a = 16/6 = 8/3\\text{ m/s}^2$. Considering the rear half of the block of mass $M' = 3\\te"
+          }
+        ],
+        "dollar_delimited": [
+          {
+            "question_id": "0050d896-3139-4055-be2d-28e87fd4af40",
+            "raw": "When the battery is disconnected, the charge $Q$ on the capacitor remains constant. The initial electrostatic energy is $U_i = \\frac{Q^2}{2C}$. When a dielectric of constant $K = 4$ is inserted, the capacitance becomes $C' = KC = 4C$, and the final energy is $U_f = \\frac{Q^2}{2C'} = \\frac{Q^2}{2(4C)"
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "Total binding energy of two deuterons is $2 \\times (2x_1) = 4x_1$ and total binding energy of the $\\alpha$-particle is $4x_2$. The energy released $Q$ is the difference between total binding energy of products and reactants: $Q = 4x_2 - 4x_1 = 4(x_2 - x_1)$. Wait, each deuteron has 2 nucleons, so tw"
+          },
+          {
+            "question_id": "05ee65b4-fe0a-4db6-ab2a-a7f8c905fd29",
+            "raw": "Mass of the block $m = 5\\text{ kg}$, applied force $F = 12\\text{ N}$, $\\mu = 0.1$ at both top and bottom surfaces. Normal force from each surface is $N_1 = N_2 = mg = 5 \\times 10 = 50\\text{ N}$. Total normal force $N = 100\\text{ N}$. Total frictional force $f = \\mu(N_1 + N_2) = 0.1 \\times 100 = 10\\t"
+          },
+          {
+            "question_id": "0848a5ef-eb23-4c52-b932-6e4eada7a550",
+            "raw": "Using the formula for distance traveled in the nth second, $S_n = u + \frac{a}{2}(2n-1)$. For the first 5 seconds, $20 = 5u + \frac{25}{2}a$. For the first 10 seconds total (first 5 + next 5), distance = $20 + 25 = 45\\text{ m}$, so $45 = 10u + \\frac{100}{2}a$. Solving these two simultaneous linear equ"
+          },
+          {
+            "question_id": "08a53c36-2bf2-4dc4-9ab4-0ad45b454b50",
+            "raw": "The relationship between the amplitude of the electric field ($E_0$) and the magnetic field ($B_0$) in an electromagnetic wave is given by $B_0 = \\frac{E_0}{c}$. Substituting the given values $E_0 = 60\\text{ V/m}$ and $c = 3 \\times 10^8\\text{ m/s}$ gives $B_0 = 2 \\times 10^{-7}\\text{ T}$."
+          },
+          {
+            "question_id": "0a507dbd-901f-4645-8f83-040b73c41ed3",
+            "raw": "To find the tension at the mid-point of the block, we first find the acceleration of the block. The net force is $F_{net} = 22\\text{ N} - 6\\text{ N} = 16\\text{ N}$. The mass is $M = 6\\text{ kg}$, so acceleration $a = 16/6 = 8/3\\text{ m/s}^2$. Considering the rear half of the block of mass $M' = 3\\te"
+          }
+        ],
+        "markdown_italic_underscore": [
+          {
+            "question_id": "0050d896-3139-4055-be2d-28e87fd4af40",
+            "raw": "When the battery is disconnected, the charge $Q$ on the capacitor remains constant. The initial electrostatic energy is $U_i = \\frac{Q^2}{2C}$. When a dielectric of constant $K = 4$ is inserted, the capacitance becomes $C' = KC = 4C$, and the final energy is $U_f = \\frac{Q^2}{2C'} = \\frac{Q^2}{2(4C)"
+          },
+          {
+            "question_id": "0072d130-b4f4-4ec7-af23-b2f1a4a22b76",
+            "raw": "The oxidation of hydrogen electrode is H2(g) -> 2H+(aq) + 2e-. The potential is given by E_ox = E_ox_standard - (0.0591/n) * log([H+]^2 / P_H2). For a standard hydrogen electrode (S.H.E.), E_ox_standard = 0 V. At pH = 7, [H+] = 10^-7 M. Using the Nernst equation: E_ox = 0 - (0.0591/2) * log([H+]^2)."
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "Total binding energy of two deuterons is $2 \\times (2x_1) = 4x_1$ and total binding energy of the $\\alpha$-particle is $4x_2$. The energy released $Q$ is the difference between total binding energy of products and reactants: $Q = 4x_2 - 4x_1 = 4(x_2 - x_1)$. Wait, each deuteron has 2 nucleons, so tw"
+          },
+          {
+            "question_id": "029b2c4d-a346-4bab-94e8-d124f75d42f2",
+            "raw": "The minimum time to cross a river of width d is given by t_min = d / v_b, where v_b is the component of boat velocity perpendicular to the river flow. Here d = 1 km and v_b = 5 km/h. Thus, t_min = 1/5 h = 12 minutes."
+          },
+          {
+            "question_id": "04df8062-05cc-4c6f-8ec9-114a4259d3dc",
+            "raw": "The distance covered in the nth second is given by the formula S_n = u + a/2(2n - 1). Here, initial velocity u = 10 m/s, acceleration a = -2 m/s² (retardation), and n = 5 seconds. Substituting these values: S_5 = 10 + (-2/2)(2(5) - 1) = 10 - 1(9) = 1 m."
+          },
+          {
+            "question_id": "05ee65b4-fe0a-4db6-ab2a-a7f8c905fd29",
+            "raw": "Mass of the block $m = 5\\text{ kg}$, applied force $F = 12\\text{ N}$, $\\mu = 0.1$ at both top and bottom surfaces. Normal force from each surface is $N_1 = N_2 = mg = 5 \\times 10 = 50\\text{ N}$. Total normal force $N = 100\\text{ N}$. Total frictional force $f = \\mu(N_1 + N_2) = 0.1 \\times 100 = 10\\t"
+          }
+        ],
+        "caret_or_brace": [
+          {
+            "question_id": "0050d896-3139-4055-be2d-28e87fd4af40",
+            "raw": "When the battery is disconnected, the charge $Q$ on the capacitor remains constant. The initial electrostatic energy is $U_i = \\frac{Q^2}{2C}$. When a dielectric of constant $K = 4$ is inserted, the capacitance becomes $C' = KC = 4C$, and the final energy is $U_f = \\frac{Q^2}{2C'} = \\frac{Q^2}{2(4C)"
+          },
+          {
+            "question_id": "0072d130-b4f4-4ec7-af23-b2f1a4a22b76",
+            "raw": "The oxidation of hydrogen electrode is H2(g) -> 2H+(aq) + 2e-. The potential is given by E_ox = E_ox_standard - (0.0591/n) * log([H+]^2 / P_H2). For a standard hydrogen electrode (S.H.E.), E_ox_standard = 0 V. At pH = 7, [H+] = 10^-7 M. Using the Nernst equation: E_ox = 0 - (0.0591/2) * log([H+]^2)."
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "The magnetic field at the center of a circular coil is B(center) = μ₀I / (2R). The magnetic field at a distance x on the axis is B(axis) = μ₀IR² / [2(R² + x²)^(3/2)]. Given B(center) = 2√2 * B(axis), we equate them: 1/R = 2√2 * R² / (R² + x²)^(3/2). Rearranging gives (R² + x²)^(3/2) = 2√2 * R³. Taki"
+          },
+          {
+            "question_id": "012d78a9-aa68-42b5-a809-10ca13e544b6",
+            "raw": "At the highest point of a projectile's trajectory, the vertical component of velocity is zero, so the kinetic energy at the highest point is only due to the horizontal component of velocity, K = (1/2) m (u cos 45°)^2 = (1/2) m u^2 (1/2) = E/2, where E is the initial kinetic energy. Thus, E = 2K."
+          },
+          {
+            "question_id": "05ee65b4-fe0a-4db6-ab2a-a7f8c905fd29",
+            "raw": "Mass of the block $m = 5\\text{ kg}$, applied force $F = 12\\text{ N}$, $\\mu = 0.1$ at both top and bottom surfaces. Normal force from each surface is $N_1 = N_2 = mg = 5 \\times 10 = 50\\text{ N}$. Total normal force $N = 100\\text{ N}$. Total frictional force $f = \\mu(N_1 + N_2) = 0.1 \\times 100 = 10\\t"
+          },
+          {
+            "question_id": "077c4e06-a9c1-4ea5-b81e-af94071824c8",
+            "raw": "Given x = 2sin(4t + π/6), amplitude A = 2 m, angular frequency ω = 4 rad/s, mass m = 1 kg. (A) Max speed = Aω = 2*4 = 8 m/s (Matches III). (B) Max acceleration = Aω^2 = 2*16 = 32 m/s^2 (Wait, check List-II: A-III(8), B-IV(32). Let's re-eval: Max speed=8 (III), Max accel=32 (IV), Force const k=mω^2=1"
+          }
+        ],
+        "long_unbroken_paragraph": [
+          {
+            "question_id": "0050d896-3139-4055-be2d-28e87fd4af40",
+            "raw": "When the battery is disconnected, the charge $Q$ on the capacitor remains constant. The initial electrostatic energy is $U_i = \\frac{Q^2}{2C}$. When a dielectric of constant $K = 4$ is inserted, the capacitance becomes $C' = KC = 4C$, and the final energy is $U_f = \\frac{Q^2}{2C'} = \\frac{Q^2}{2(4C)",
+            "length": 427
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "The magnetic field at the center of a circular coil is B(center) = μ₀I / (2R). The magnetic field at a distance x on the axis is B(axis) = μ₀IR² / [2(R² + x²)^(3/2)]. Given B(center) = 2√2 * B(axis), we equate them: 1/R = 2√2 * R² / (R² + x²)^(3/2). Rearranging gives (R² + x²)^(3/2) = 2√2 * R³. Taki",
+            "length": 463
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "Total binding energy of two deuterons is $2 \\times (2x_1) = 4x_1$ and total binding energy of the $\\alpha$-particle is $4x_2$. The energy released $Q$ is the difference between total binding energy of products and reactants: $Q = 4x_2 - 4x_1 = 4(x_2 - x_1)$. Wait, each deuteron has 2 nucleons, so tw",
+            "length": 1092
+          },
+          {
+            "question_id": "06709ae5-1fc7-428c-a909-cbf80faab663",
+            "raw": "Insulin resistance in target cells prevents effective glucose uptake, leading to persistent high blood glucose levels (hyperglycemia), which is a classic feature of type 2 diabetes mellitus. Option (1) is incorrect because hormones do not act indiscriminately on every tissue (they act on target cell",
+            "length": 658
+          },
+          {
+            "question_id": "077c4e06-a9c1-4ea5-b81e-af94071824c8",
+            "raw": "Given x = 2sin(4t + π/6), amplitude A = 2 m, angular frequency ω = 4 rad/s, mass m = 1 kg. (A) Max speed = Aω = 2*4 = 8 m/s (Matches III). (B) Max acceleration = Aω^2 = 2*16 = 32 m/s^2 (Wait, check List-II: A-III(8), B-IV(32). Let's re-eval: Max speed=8 (III), Max accel=32 (IV), Force const k=mω^2=1",
+            "length": 1210
+          },
+          {
+            "question_id": "0845c0a3-6808-46c5-97ad-ad48579271d5",
+            "raw": "Electron-releasing groups (+M/+I) increase the basic strength of aromatic amines by stabilizing the amine, whereas electron-withdrawing groups (-I) decrease it. Comparing the substituents on the benzene ring relative to the -NH2 group: (b) has an -OMe group at the meta position exerting +I effect; (",
+            "length": 1839
+          }
+        ],
+        "multiple_spaces": [
+          {
+            "question_id": "11e269a6-aae4-4d88-8f6d-7ac7a218dbc9",
+            "raw": "Using the relation between the positions or displacements of the connected blocks through the string, the constraint equation gives $x_{10} = 5x_2 \times \frac{4}{3}$ or similar geometric constraint. Differentiating twice with respect to time gives the acceleration relation $a_{10} = \frac{3}{5} a_2 = "
+          },
+          {
+            "question_id": "15382e6b-3169-4b9d-8ed7-3a6e8af5ab4d",
+            "raw": "From the data table, when the concentration of A is doubled (from 0.1 to 0.2) while B is kept constant, the rate remains unchanged ($1.5 \times 10^{-4}$). This means the order with respect to A is 0. When the concentration of B is doubled (from 0.2 to 0.4) while A is kept constant, the rate also doub"
+          },
+          {
+            "question_id": "23c1bb6e-ae4c-4cd7-aeab-dd000ad16ba2",
+            "raw": "The amplitude of the electric field and magnetic field in an electromagnetic wave are related by $E_0 / B_0 = c$, where $c = 3 \times 10^8 \\text{ m/s}$. Since $c$ is a very large number, the numerical value of the electric field amplitude $E_0$ is much larger than that of the magnetic field $B_0$ in "
+          },
+          {
+            "question_id": "3e05ec1c-89c3-448e-b015-48d33dbedebd",
+            "raw": "The relationship between enthalpy change ($ΔH$) and internal energy change ($ΔU$) is given by $ΔH - ΔU = Δn_g RT$. For the combustion of butane: $\text{C}_4\text{H}_{10}(\text{g}) + 6.5\text{O}_2(\text{g}) \rightarrow 4\text{CO}_2(\text{g}) + 5\text{H}_2\text{O}(\text{l})$, $Δn_g = 4 - 7.5 = -3.5$. Substitutin"
+          },
+          {
+            "question_id": "489d9cb3-48e4-4d42-9f92-b2f09cbda841",
+            "raw": "Specific charge (e/m) is given as 1.76 x 10^11 C/kg. Total charge for mass m is Q = m * (e/m). Given m = 1 mg = 10^-6 kg, Q = 10^-6 * 1.76 x 10^11 = 1.76 x 10^5 C? Wait: 10^-6 * 1.76 x 10^11 = 1.76 x 10^5 C? Let's check options: (1) 1.76 x 10^5 C, (2) 1.76 x 10^8 C, (3) 1.76 x 10^4 C, (4) 1.76 x 10^"
+          },
+          {
+            "question_id": "5ac0ffe5-892d-437c-912a-38a1330a32b0",
+            "raw": "The maximum tension in the wire occurs at the top end where it supports both the hanging load and its own weight. Equating this maximum tension to the breaking force (breaking stress × area), we get: T_max = Mg + (\rho A L) g = \text{Stress}_{breaking} \times A. Substituting the given values: 10 \times "
+          }
+        ],
+        "paren_inline_math": [
+          {
+            "question_id": "19499db5-8982-4d22-9e0b-faed4c9b3d12",
+            "raw": "Average velocity over a time interval (0, T) is given by the change in position divided by T, i.e., \\(\\frac{x(T) - x(0)}{T}\\). For the average velocity to vanish, the final position at time T must be equal to the initial position at time t = 0. In graph (3), the curve starts at a certain positive va"
+          },
+          {
+            "question_id": "54e48736-268a-45f2-a2c9-a50d342687e5",
+            "raw": "The torque on a magnetic dipole in a uniform magnetic field is given by \\(\\tau = M B \\sin \\theta\\). Substituting \\(\\tau = 0.032\\text{ N m}\\), \\(B = 0.16\\text{ T}\\), and \\(\\theta = 30^\\circ\\), we get \\(0.032 = M \\times 0.16 \\times 0.5\\), which gives \\(M = 0.40\\text{ J/T}\\)."
+          },
+          {
+            "question_id": "efe9ab04-0e3f-4998-b40b-c72e366bda12",
+            "raw": "For a closed organ pipe, the first overtone corresponds to the third harmonic frequency: \\(f = \\frac{3v}{4L}\\). Substituting \\(f = 220\\text{ Hz}\\) and \\(v = 330\\text{ m/s}\\), we get \\(220 = \\frac{3 \\times 330}{4L}\\), which gives \\(L = 1.125\\text{ m}\\)."
+          }
+        ],
+        "markdown_bullet": [
+          {
+            "question_id": "1c61d439-4b43-4a1c-b48b-0ab2404d3e44",
+            "raw": "Let's identify the functional groups in the given compound: \n1. Ester group (-COO-), appearing three times in different parts of the molecule.\n2. Amide group (-CONH2), appearing once at the right end.\nWait, let's carefully count the distinct types of functional groups:\n- Ester group: present (multip"
+          },
+          {
+            "question_id": "2568d5be-2271-488e-864c-abf003a79ef9",
+            "raw": "Calculate the total number of atoms for each sample:\n(A) 0.4 moles of cyclohexane ($C_6H_{12}$): Total atoms per molecule = 18. Total atoms = $0.4 \\times 18 \\times N_A = 7.2 N_A$.\n(B) 68.4 g of sucrose ($C_{12}H_{22}O_{11}$): Molar mass = 342 g/mol. Moles = $68.4 / 342 = 0.2$ mol. Total atoms per mo"
+          },
+          {
+            "question_id": "3b97309a-57c3-4159-9b07-8b612a16bb4d",
+            "raw": "Statements II, III, and V are correct: \n- **II**: Speed is the magnitude of velocity, so if speed varies, velocity must also change.\n- **III**: If only the direction of velocity changes, its magnitude (speed) remains constant.\n- **V**: For uniformly accelerated motion, velocity varies but the accele"
+          },
+          {
+            "question_id": "699e6ce6-fefb-4887-b83c-e2472209dd43",
+            "raw": "Statements A, B, and C are all true according to the definitions of path length and displacement:\n- For motion from O to P: Path length = $360\\text{ m}$ and displacement = $360\\text{ m}$ (both are equal).\n- For motion from O to P and back to Q: Final position is at $240\\text{ m}$, so the magnitude o"
+          },
+          {
+            "question_id": "7ba99d0b-1e3e-4205-b0f5-aa842823f995",
+            "raw": "From the given graph, at $t=0$, displacement $x = 0$ (starting from mean position and moving in the positive direction). Therefore, displacement equation is $x = A \text{ sin}(\frac{2\tau}{T}t)$. \n- A. At $t = \frac{3T}{4}$, $x = 0$, so force ($F = -kx$) is zero. (True)\n- B. At $t = T$, $x = 0$ wait, le"
+          }
+        ],
+        "literal_escaped_newline": [
+          {
+            "question_id": "1eb2b30d-f1f0-49af-b32e-b0982ccd36a4",
+            "raw": "Comparing the given equation $E_y = 480 \\sin(5000 t - 3 \\times 10^{-11} x)$ with the standard wave equation $E = E_0 \\sin(\\omega t - kx)$, we find $\\omega = 5000\\text{ rad/s}$ and $k = 3 \\times 10^{-11}\\text{ rad/m}$. Frequency $\\nu = \\frac{\\omega}{2\\pi} \\approx \\frac{5000}{2\\pi}$ (wait, looking clo"
+          },
+          {
+            "question_id": "20a34321-db63-48c6-9a05-c1a9ec89f4ce",
+            "raw": "For a monoatomic gas, work done $W = \\int P dV$. Using $PV = RT$ and $V = c T^{1/2}$, we find that $W = \\frac{2}{3} R \\Delta T = \\frac{2}{3} R (80)$, but wait, let's derive carefully: $T = (V/c)^2$, so $V = c T^{1/2} \\implies dV = \\frac{1}{2} c T^{-1/2} dT$. Then $P = \\frac{RT}{V} = \\frac{RT}{c T^{1"
+          },
+          {
+            "question_id": "218229f6-be1c-429d-866f-d12cd2c810a3",
+            "raw": "Let the original lengths of parts A and B be l_A and l_B respectively. Total length L = l_A + l_B. Part A is stretched to length 2l_A, and its cross-sectional area becomes halved (since volume remains constant). Thus, the new resistance of A is R_A' = \\rho \\frac{2l_A}{A/2} = 4 \\rho \\frac{l_A}{A} = 4"
+          },
+          {
+            "question_id": "31ac5324-5054-40bb-b7f6-93df08159216",
+            "raw": "At the same horizontal level inside the mercury (say line AB), the pressure exerted by the water column in the left arm must be equal to the pressure exerted by the oil column in the right arm. Thus, \\rho_w g h_w = \\rho_o g h_o, giving the relative density of oil as \\frac{\\rho_o}{\\rho_w} = \\frac{h_w"
+          },
+          {
+            "question_id": "331348b7-61bd-4e12-98ad-e9ababe4cf47",
+            "raw": "The magnetic field B at the center due to the circulating electron is given by B = \\frac{\\mu_0 i}{2r}. The current i is \\frac{q}{T} \\propto \\frac{v}{r}. In the n^{th} orbit of a hydrogen-like atom, velocity v \\propto \\frac{Z}{n} and radius r \\propto \\n^2/Z. Substituting these proportionalities yield"
+          },
+          {
+            "question_id": "5ac7e341-eaad-43da-8a07-cb2855027684",
+            "raw": "For the original equiconvex lens of focal length $f$ and refractive index $\\mu_g = 1.5$, its radius of curvature is $R = f$. When cut, each plano-convex glass lens has a focal length of $2f$. The space filled with liquid forms a bi-concave lens of refractive index $\\mu_l = 1.7$ with focal length $f_"
+          }
+        ],
+        "markdown_bold": [
+          {
+            "question_id": "3b97309a-57c3-4159-9b07-8b612a16bb4d",
+            "raw": "Statements II, III, and V are correct: \n- **II**: Speed is the magnitude of velocity, so if speed varies, velocity must also change.\n- **III**: If only the direction of velocity changes, its magnitude (speed) remains constant.\n- **V**: For uniformly accelerated motion, velocity varies but the accele"
+          },
+          {
+            "question_id": "aa06f406-5467-48e3-82f1-dc0bdd7f1bbd",
+            "raw": "An energy gap of $E_{g1} = 0\\text{ eV}$ is characteristic of a **metal** (conductor). An energy gap of $E_{g2} = 1.1\\text{ eV}$ (like Silicon) is characteristic of a **semiconductor**. An energy gap of $E_{g3} = 5.4\\text{ eV}$ ($> 3\\text{ eV}$, like Diamond) corresponds to an **insulator**. Thus, th"
+          }
+        ],
+        "bare_backslash_space": [
+          {
+            "question_id": "5578dcbb-43af-4d61-8108-c5080d392863",
+            "raw": "The current amplitude in an LCR series circuit is maximum at resonance. The resonant angular frequency is given by $\\omega_r = \\frac{1}{\\sqrt{LC}}$. Substituting $L = 50\\text{ mH} = 50 \\times 10^{-3}\\text{ H}$ and $C = 20\\ \\mu\\text{F} = 20 \\times 10^{-6}\\text{ F}$, we get $\\omega_r = 1000\\text{ rad/"
+          },
+          {
+            "question_id": "bafdba4f-3828-43e9-b4e6-3a73ee6d1520",
+            "raw": "The circuit can be analyzed by identifying the nodes. The junction between the $6\\ \\mu\\text{F}$ and $2\\ \\mu\\text{F}$ capacitors is connected by wires to both the node above the $5\\ \\mu\\text{F}$ capacitor and the node below it. This effectively shorts out the $5\\ \\mu\\text{F}$ capacitor. The circuit t"
+          }
+        ]
+      }
+    },
+    "reasoning (admin-facing derivation)": {
+      "total_nonempty": 1675,
+      "pattern_hit_counts": {
+        "bare_backslash_command": 159,
+        "dollar_delimited": 178,
+        "markdown_italic_underscore": 209,
+        "caret_or_brace": 284,
+        "multiple_spaces": 33,
+        "markdown_bullet": 35,
+        "bare_backslash_space": 4,
+        "literal_escaped_newline": 33,
+        "markdown_bold": 6,
+        "double_dollar": 11,
+        "paren_inline_math": 2
+      },
+      "long_unbroken_paragraph_count": 475,
+      "samples": {
+        "long_unbroken_paragraph": [
+          {
+            "question_id": "003c02d9-a9e8-4eb3-a2ad-e390f27c24d8",
+            "raw": "1. Sweetness: Polysaccharides are tasteless/non-sweet. (A is incorrect). 2. Classification: They are commonly referred to as non-sugars due to their polymeric nature. (B is correct). 3. Example: Rhamnose is a deoxy-monosaccharide (a sugar), not a polysaccharide. (C is incorrect). 4. Hydrolysis: Poly",
+            "length": 428
+          },
+          {
+            "question_id": "008650d2-1f2e-4fb0-92c7-cdd844e7ce7a",
+            "raw": "Oxidation is the loss of electrons and reduction is the gain of electrons. In any redox reaction, the total number of electrons lost by the reducing agent must equal the total number of electrons gained by the oxidizing agent because electrons cannot be created or destroyed, leading to the simultane",
+            "length": 548
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "Formula for magnetic field at the center of a loop of radius R is B_c = μ₀I/(2R). Formula for axial magnetic field at distance x from center is B_a = μ₀IR² / [2(R² + x²)^(3/2)]. Problem states B_c = 2√2 * B_a. Substituting formulas: μ₀I / (2R) = 2√2 * [μ₀IR² / (2(R² + x²)^(3/2))]. Canceling μ₀I/2: 1",
+            "length": 558
+          },
+          {
+            "question_id": "00dd4a6a-71b0-4cb0-b99b-8416da88c276",
+            "raw": "Louis Pasteur's famous swan-neck flask experiment demonstrated biogenesis (life comes from pre-existing life). He used killed yeast in flasks. In the pre-sterilised flask (closed), life did not arise from the killed yeast. However, in the flask left open to the air, new living organisms arose from t",
+            "length": 496
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "Reactants: Two deuterons ($_1^2\text{H}$). Each deuteron has 2 nucleons, so total nucleons = 4. Binding energy per nucleon = $x_1$, so total BE of reactants = $2 \times 2 \times x_1 = 4x_1$. Products: One $\\alpha$-particle ($_2^4\text{He}$) which has 4 nucleons. Binding energy per nucleon = $x_2$, so to",
+            "length": 628
+          },
+          {
+            "question_id": "01fda45f-45d0-4bdb-8682-51566aa3943e",
+            "raw": "Logistic growth (Verhulst-Pearl logistic growth) is represented by a sigmoid (S-shaped) curve. It accounts for resource limitation. As the population density approaches carrying capacity (K), growth rate decreases, eventually forming an asymptote on the graph. Option 1 is incorrect because J-shaped ",
+            "length": 522
+          }
+        ],
+        "bare_backslash_command": [
+          {
+            "question_id": "0050d896-3139-4055-be2d-28e87fd4af40",
+            "raw": "1. Initial energy: $U_i = \\frac{1}{2}CV^2 = \\frac{Q^2}{2C}$ (since $Q = CV$).\n2. Battery is disconnected, so charge $Q$ remains constant.\n3. Dielectric slab of $K = 4$ is inserted, so the new capacitance is $C' = KC = 4C$.\n4. Final energy: $U_f = \\frac{Q^2}{2C'} = \\frac{Q^2}{2(4C)} = \\frac{U_i}{4}$."
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "Reactants: Two deuterons ($_1^2\text{H}$). Each deuteron has 2 nucleons, so total nucleons = 4. Binding energy per nucleon = $x_1$, so total BE of reactants = $2 \times 2 \times x_1 = 4x_1$. Products: One $\\alpha$-particle ($_2^4\text{He}$) which has 4 nucleons. Binding energy per nucleon = $x_2$, so to"
+          },
+          {
+            "question_id": "05ee65b4-fe0a-4db6-ab2a-a7f8c905fd29",
+            "raw": "The block experiences sliding friction from both the top and bottom horizontal rough surfaces. Since the plates are massless, normal reaction from each plate is equal to the weight of the block ($mg = 50\\text{ N}$). Friction from both surfaces: $f_1 = \\mu N = 0.1 \\times 50 = 5\\text{ N}$, $f_2 = \\mu "
+          },
+          {
+            "question_id": "0848a5ef-eb23-4c52-b932-6e4eada7a550",
+            "raw": "Let initial velocity be $u$ and acceleration be $a$. Distance in the first 5 seconds $S_5 = 5u + \\frac{1}{2}a(5)^2 = 20 \\implies 5u + 12.5a = 20$. Distance in the next 5 seconds (from $t=5$ to $t=10$) is $25\\text{ m}$, so total distance in $10\\text{ s}$ is $20 + 25 = 45\\text{ m}$. Thus, $S_{10} = 10"
+          },
+          {
+            "question_id": "08a53c36-2bf2-4dc4-9ab4-0ad45b454b50",
+            "raw": "Using the formula $B_0 = \\frac{E_0}{c}$, where $E_0 = 60\\text{ V/m}$ and speed of light $c = 3 \\times 10^8\\text{ m/s}$, we get $B_0 = \\frac{60}{3 \\times 10^8} = 20 \\times 10^{-8} = 2 \\times 10^{-7}\\text{ T}$. This corresponds to option (1)."
+          },
+          {
+            "question_id": "0a507dbd-901f-4645-8f83-040b73c41ed3",
+            "raw": "Mass $M = 6\\text{ kg}$, length $L = 5\\text{ m}$. Force to the right $F = 22\\text{ N}$, force to the left $F_1 = 6\\text{ N}$. Acceleration $a = (22 - 6) / 6 = 16/6 = 8/3\\text{ m/s}^2$. The block is uniform, so mass per unit length is $\\lambda = M/L = 6/5\\text{ kg/m}$. The tension at the mid-point sep"
+          }
+        ],
+        "dollar_delimited": [
+          {
+            "question_id": "0050d896-3139-4055-be2d-28e87fd4af40",
+            "raw": "1. Initial energy: $U_i = \\frac{1}{2}CV^2 = \\frac{Q^2}{2C}$ (since $Q = CV$).\n2. Battery is disconnected, so charge $Q$ remains constant.\n3. Dielectric slab of $K = 4$ is inserted, so the new capacitance is $C' = KC = 4C$.\n4. Final energy: $U_f = \\frac{Q^2}{2C'} = \\frac{Q^2}{2(4C)} = \\frac{U_i}{4}$."
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "Reactants: Two deuterons ($_1^2\text{H}$). Each deuteron has 2 nucleons, so total nucleons = 4. Binding energy per nucleon = $x_1$, so total BE of reactants = $2 \times 2 \times x_1 = 4x_1$. Products: One $\\alpha$-particle ($_2^4\text{He}$) which has 4 nucleons. Binding energy per nucleon = $x_2$, so to"
+          },
+          {
+            "question_id": "05ee65b4-fe0a-4db6-ab2a-a7f8c905fd29",
+            "raw": "The block experiences sliding friction from both the top and bottom horizontal rough surfaces. Since the plates are massless, normal reaction from each plate is equal to the weight of the block ($mg = 50\\text{ N}$). Friction from both surfaces: $f_1 = \\mu N = 0.1 \\times 50 = 5\\text{ N}$, $f_2 = \\mu "
+          },
+          {
+            "question_id": "0848a5ef-eb23-4c52-b932-6e4eada7a550",
+            "raw": "Let initial velocity be $u$ and acceleration be $a$. Distance in the first 5 seconds $S_5 = 5u + \\frac{1}{2}a(5)^2 = 20 \\implies 5u + 12.5a = 20$. Distance in the next 5 seconds (from $t=5$ to $t=10$) is $25\\text{ m}$, so total distance in $10\\text{ s}$ is $20 + 25 = 45\\text{ m}$. Thus, $S_{10} = 10"
+          },
+          {
+            "question_id": "08a53c36-2bf2-4dc4-9ab4-0ad45b454b50",
+            "raw": "Using the formula $B_0 = \\frac{E_0}{c}$, where $E_0 = 60\\text{ V/m}$ and speed of light $c = 3 \\times 10^8\\text{ m/s}$, we get $B_0 = \\frac{60}{3 \\times 10^8} = 20 \\times 10^{-8} = 2 \\times 10^{-7}\\text{ T}$. This corresponds to option (1)."
+          },
+          {
+            "question_id": "0a507dbd-901f-4645-8f83-040b73c41ed3",
+            "raw": "Mass $M = 6\\text{ kg}$, length $L = 5\\text{ m}$. Force to the right $F = 22\\text{ N}$, force to the left $F_1 = 6\\text{ N}$. Acceleration $a = (22 - 6) / 6 = 16/6 = 8/3\\text{ m/s}^2$. The block is uniform, so mass per unit length is $\\lambda = M/L = 6/5\\text{ kg/m}$. The tension at the mid-point sep"
+          }
+        ],
+        "markdown_italic_underscore": [
+          {
+            "question_id": "0050d896-3139-4055-be2d-28e87fd4af40",
+            "raw": "1. Initial energy: $U_i = \\frac{1}{2}CV^2 = \\frac{Q^2}{2C}$ (since $Q = CV$).\n2. Battery is disconnected, so charge $Q$ remains constant.\n3. Dielectric slab of $K = 4$ is inserted, so the new capacitance is $C' = KC = 4C$.\n4. Final energy: $U_f = \\frac{Q^2}{2C'} = \\frac{Q^2}{2(4C)} = \\frac{U_i}{4}$."
+          },
+          {
+            "question_id": "0072d130-b4f4-4ec7-af23-b2f1a4a22b76",
+            "raw": "The oxidation reaction is 1/2 H2(g) -> H+(aq) + e-. The Nernst equation for oxidation is E_ox = E_ox_std - (0.0591/n) * log(Q). E_ox = 0 - (0.0591/1) * log([H+]) (assuming P_H2 = 1 bar). E_ox = -0.0591 * (-pH) = 0.0591 * 7 = 0.4137 V."
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "Formula for magnetic field at the center of a loop of radius R is B_c = μ₀I/(2R). Formula for axial magnetic field at distance x from center is B_a = μ₀IR² / [2(R² + x²)^(3/2)]. Problem states B_c = 2√2 * B_a. Substituting formulas: μ₀I / (2R) = 2√2 * [μ₀IR² / (2(R² + x²)^(3/2))]. Canceling μ₀I/2: 1"
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "Reactants: Two deuterons ($_1^2\text{H}$). Each deuteron has 2 nucleons, so total nucleons = 4. Binding energy per nucleon = $x_1$, so total BE of reactants = $2 \times 2 \times x_1 = 4x_1$. Products: One $\\alpha$-particle ($_2^4\text{He}$) which has 4 nucleons. Binding energy per nucleon = $x_2$, so to"
+          },
+          {
+            "question_id": "029b2c4d-a346-4bab-94e8-d124f75d42f2",
+            "raw": "The minimum time to cross the river depends only on the component of the boat's velocity perpendicular to the river's flow (v_y = v_boat = 5 km/h) and the width of the river (d = 1 km). \n\nt_min = d / v_boat = 1 km / 5 km/h = 1/5 hours = (1/5) × 60 minutes = 12 minutes."
+          },
+          {
+            "question_id": "04df8062-05cc-4c6f-8ec9-114a4259d3dc",
+            "raw": "Using the formula for distance traveled in the nth second: S_n = u + (a/2)*(2n - 1). Given u = 10 m/s, a = -2 m/s², n = 5. S_5 = 10 + (-2/2)*(2*5 - 1) = 10 - 1*(9) = 1 m."
+          }
+        ],
+        "caret_or_brace": [
+          {
+            "question_id": "0050d896-3139-4055-be2d-28e87fd4af40",
+            "raw": "1. Initial energy: $U_i = \\frac{1}{2}CV^2 = \\frac{Q^2}{2C}$ (since $Q = CV$).\n2. Battery is disconnected, so charge $Q$ remains constant.\n3. Dielectric slab of $K = 4$ is inserted, so the new capacitance is $C' = KC = 4C$.\n4. Final energy: $U_f = \\frac{Q^2}{2C'} = \\frac{Q^2}{2(4C)} = \\frac{U_i}{4}$."
+          },
+          {
+            "question_id": "00bf53c5-451f-4474-bb22-2ab35d5d6e7f",
+            "raw": "Formula for magnetic field at the center of a loop of radius R is B_c = μ₀I/(2R). Formula for axial magnetic field at distance x from center is B_a = μ₀IR² / [2(R² + x²)^(3/2)]. Problem states B_c = 2√2 * B_a. Substituting formulas: μ₀I / (2R) = 2√2 * [μ₀IR² / (2(R² + x²)^(3/2))]. Canceling μ₀I/2: 1"
+          },
+          {
+            "question_id": "012d78a9-aa68-42b5-a809-10ca13e544b6",
+            "raw": "Let the initial velocity of projection be u and the angle of projection be ͒ = 45°. The initial kinetic energy is E = (1/2) m u^2. At the highest point, the vertical velocity is zero, and the horizontal velocity remains u_x = u cos 45°. The kinetic energy at the highest point is given as K = (1/2) m"
+          },
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "Reactants: Two deuterons ($_1^2\text{H}$). Each deuteron has 2 nucleons, so total nucleons = 4. Binding energy per nucleon = $x_1$, so total BE of reactants = $2 \times 2 \times x_1 = 4x_1$. Products: One $\\alpha$-particle ($_2^4\text{He}$) which has 4 nucleons. Binding energy per nucleon = $x_2$, so to"
+          },
+          {
+            "question_id": "0304c605-ac79-46fa-ad4e-7a689627163d",
+            "raw": "Nitrogen belongs to period 2 and its valence shell configuration is 2s^2 2p^3. It has only s and p orbitals available, lacking d-orbitals. Therefore, it cannot expand its covalency beyond 4, meaning pentahalides like NF5 cannot be formed. Both statements are scientifically accurate and the reason is"
+          },
+          {
+            "question_id": "05ee65b4-fe0a-4db6-ab2a-a7f8c905fd29",
+            "raw": "The block experiences sliding friction from both the top and bottom horizontal rough surfaces. Since the plates are massless, normal reaction from each plate is equal to the weight of the block ($mg = 50\\text{ N}$). Friction from both surfaces: $f_1 = \\mu N = 0.1 \\times 50 = 5\\text{ N}$, $f_2 = \\mu "
+          }
+        ],
+        "multiple_spaces": [
+          {
+            "question_id": "0168d020-c55d-4fbf-9302-52efd80e1d10",
+            "raw": "Reactants: Two deuterons ($_1^2\text{H}$). Each deuteron has 2 nucleons, so total nucleons = 4. Binding energy per nucleon = $x_1$, so total BE of reactants = $2 \times 2 \times x_1 = 4x_1$. Products: One $\\alpha$-particle ($_2^4\text{He}$) which has 4 nucleons. Binding energy per nucleon = $x_2$, so to"
+          },
+          {
+            "question_id": "0bae3f4b-5aea-45d4-8fdc-fda1563e68a8",
+            "raw": "Let the four surfaces of the two plates from left to right be 1, 2 (for Plate I) and 3, 4 (for Plate II).\nBy the properties of parallel conducting plates in electrostatics:\n1. The electric field inside the conducting plates must be zero. This requires the charges on the outermost surfaces to be equa"
+          },
+          {
+            "question_id": "0e50e34c-5df3-4b45-a713-19f82145990d",
+            "raw": "1. Motion in air (free fall):\n   - Height $h = 20\\text{ m}$\n   - $h = \\frac{1}{2}gt_1^2 \\implies 20 = \\frac{1}{2}(10)t_1^2 \\implies t_1^2 = 4 \\implies t_1 = 2\\text{ s}$.\n   - Velocity on hitting the water: $v = gt_1 = 10 \\times 2 = 20\\text{ m/s}$.\n2. Motion in water (constant velocity):\n   - Total t"
+          },
+          {
+            "question_id": "15382e6b-3169-4b9d-8ed7-3a6e8af5ab4d",
+            "raw": "Let the rate law be Rate = k[A]^x[B]^y.\nFrom experiments 1 and 2:\n(1.5 \times 10^{-4}) / (1.5 \times 10^{-4}) = (0.2 / 0.1)^x * (0.2 / 0.2)^y\n1 = 2^x => x = 0.\nFrom experiments 2 and 3:\n(3 \times 10^{-4}) / (1.5 \times 10^{-4}) = (0.2 / 0.2)^x * (0.4 / 0.2)^y\n2 = 2^y => y = 1.\nOverall order = x + y = 0 "
+          },
+          {
+            "question_id": "23c1bb6e-ae4c-4cd7-aeab-dd000ad16ba2",
+            "raw": "Assertion (A) states that the numerical value of $E_0$ is much larger than $B_0$. Since $E_0 = c B_0$ and $c \times 10^8$, $E_0$ is indeed much larger numerically than $B_0$ in SI units. Reason (R) correctly gives the relation $E_0/B_0 = c$, which is precisely why $E_0$ is much larger. Therefore, bot"
+          },
+          {
+            "question_id": "2a1d80d7-ba04-4df2-b775-328ee3c64cf5",
+            "raw": "The velocity of the particle at time t can be found by integrating the acceleration with respect to time, or by calculating the area under the acceleration-time graph.\nGiven initial velocity v₀ = 5 m/s at t = 0 s.\n\nFrom the graph:\n1. For the interval t = 0 s to t = 5 s, the acceleration a₁ = 10 m/s²"
+          }
+        ],
+        "markdown_bullet": [
+          {
+            "question_id": "03b51f29-b215-4b03-afa7-79face3983ee",
+            "raw": "Looking at the standard NCERT diagram for a stomatal apparatus in dicot leaves:\n- A represents the epidermal cell.\n- B represents the subsidiary cell.\n- C represents the stomatal pore (aperture).\n- D represents the guard cell.\nThe stomatal apparatus includes the guard cells (D), the stomatal apertur"
+          },
+          {
+            "question_id": "0e50e34c-5df3-4b45-a713-19f82145990d",
+            "raw": "1. Motion in air (free fall):\n   - Height $h = 20\\text{ m}$\n   - $h = \\frac{1}{2}gt_1^2 \\implies 20 = \\frac{1}{2}(10)t_1^2 \\implies t_1^2 = 4 \\implies t_1 = 2\\text{ s}$.\n   - Velocity on hitting the water: $v = gt_1 = 10 \\times 2 = 20\\text{ m/s}$.\n2. Motion in water (constant velocity):\n   - Total t"
+          },
+          {
+            "question_id": "10d8a34f-f337-4555-ae78-01b88857aea7",
+            "raw": "Let's trace the IUPAC name 3-ethoxy-1-methoxybutan-2-ol:\n1. Principal functional group: Alcohol (-ol), so the suffix is -2-ol on a 4-carbon chain (butane).\n2. Numbering gives the principal group lowest locant (C-2 has -OH).\n3. C-1 has a methoxy group: -CH2-OCH3.\n4. C-2 has -OH: -CH(OH)-\n5. C-3 has a"
+          },
+          {
+            "question_id": "1c61d439-4b43-4a1c-b48b-0ab2404d3e44",
+            "raw": "Looking at the compound:\n- Three ester groups (specifically, methyl ester / acetate groups attached via oxygens to the main skeleton, or rather acetyl groups forming esters: -O-C(=O)CH3).\n- One amide group: -C(=O)NH2.\nTotal number of functional groups present is 3."
+          },
+          {
+            "question_id": "2e0f15d1-1749-46fd-ae22-8016662d80e9",
+            "raw": "Let's assign oxidation states:\n- In Cu2O, Cu is +1 and O is -2.\n- In Cu2S, Cu is +1 and S is -2.\n- In elemental Cu, Cu is 0.\n- In SO2, S is +4 and O is -2.\n\nSulphur (S) in Cu2S is oxidized from -2 to +4, meaning it causes the reduction of Cu+ to Cu0 and itself gets oxidized. Therefore, the reductant"
+          },
+          {
+            "question_id": "2ffdb85c-e403-4568-a5c0-ac9da1574464",
+            "raw": "Let's count the structural isomers for C4H11N:\n1) Primary amines (R-NH2):\n   - Butan-1-amine\n   - Butan-2-amine\n   - 2-Methylpropan-1-amine\n   - 2-Methylpropan-2-amine (tert-butylamine)\n   Total 1° = 4\n2) Secondary amines (R-NH-R'):\n   - N-Methylpropan-1-amine\n   - N-Methylpropan-2-amine\n   - N-Ethy"
+          }
+        ],
+        "bare_backslash_space": [
+          {
+            "question_id": "0a57471a-47db-4012-8f47-690dbac0fe88",
+            "raw": "Given flux $\\Phi = 10t^2 + 4$.\nInduced EMF $e = \\frac{d\\Phi}{dt} = 20t$.\nAt $t = 1\\text{ s}$, $e = 20\\times 1 = 20\\text{ V}$.\nResistance $R = 100\\ \\Omega$.\nCurrent $I = \\frac{e}{R} = \\frac{20}{100} = \\frac{1}{5}\\text{ A}$.\nLooking at the options:\n(0) $\\frac{1}{5}\\text{ A}$\n(1) $\\frac{1}{2}\\text{ A}$"
+          },
+          {
+            "question_id": "658a1463-ffd1-4e4c-b2f6-5231d2ffd8c0",
+            "raw": "Given position vector $\\vec{r} = 3\\hat{i} + 2\\hat{j} - 3\\hat{k}$ and force vector $\\vec{F} = 2\\hat{i} - 3\\hat{j} + 4\\hat{k}$. Torque $\\vec{\\tau} = \\vec{r} \\times \\vec{F} = \\begin{vmatrix} \\hat{i} & \\hat{j} & \\hat{k} \\\\ 3 & 2 & -3 \\\\ 2 & -3 & 4 \\end{vmatrix} = \\hat{i}((2)(4) - (-3)(-3)) - \\hat{j}((3)"
+          },
+          {
+            "question_id": "bafdba4f-3828-43e9-b4e6-3a73ee6d1520",
+            "raw": "1. Identify the nodes in the circuit: Let $X$ be the top terminal and $Y$ be the bottom terminal.\n2. Node $A$ is the junction between the $6\\ \\mu\\text{F}$ and $2\\ \\mu\\text{F}$ capacitors.\n3. Node $B$ is the junction between the $3\\ \\mu\\text{F}$ and $5\\ \\mu\\text{F}$ capacitors.\n4. Node $C$ is the jun"
+          },
+          {
+            "question_id": "c6a29d5f-3b1b-4993-bb1a-133f9aae609b",
+            "raw": "Counting the sum of superscripts in $1s^2\\ 2s^2\\ 2p^6\\ 3s^2\\ 3p^6\\ 4s^2$: $2 + 2 + 6 + 2 + 6 + 2 = 20$. Atomic number 20 corresponds to Calcium (Ca). Potassium (K) has 19 electrons ($4s^1$), Zinc (Zn) has 30 electrons ($3d^{10}4s^2$), and Magnesium (Mg) has 12 electrons ($3s^2$). Thus, option (1) wh"
+          }
+        ],
+        "literal_escaped_newline": [
+          {
+            "question_id": "0e6af0bc-c641-4673-8946-fb594bd100c8",
+            "raw": "1. From Newton's law of gravitation and centripetal force for a circular orbit: $G \\frac{M m}{R^2} = m \\omega^2 R = m \\left(\\frac{2\\pi}{T}\\right)^2 R$.\n2. Rearranging gives $T^2 = \\left(\\frac{4\\pi^2}{GM}\\right) R^3$, where $M$ is the mass of the central body.\n3. Comparing with $T^2 = KR^3$, we find "
+          },
+          {
+            "question_id": "11e269a6-aae4-4d88-8f6d-7ac7a218dbc9",
+            "raw": "Let the position of the 10 kg block be $X$ and the position of the 2 kg block be $x$. Looking at the string geometry connected via the pulleys and the angle $37^\theta$, the length of the string is $L = X + \frac{x}{\\cos 37^\\circ} + \\text{constant}$ or similar length relation. Given $\\cos 37^\\circ = \\"
+          },
+          {
+            "question_id": "20a34321-db63-48c6-9a05-c1a9ec89f4ce",
+            "raw": "Given $V = c T^{1/2}$, we have $T \\propto V^2$ or $V^2 = c^2 T$. Differentiating gives $2V dV = c^2 dT$, so $dV = \\frac{c^2}{2V} dT$. The work done $W = \\int P dV = \\int \\frac{RT}{V} dV$. Substituting $P = \\frac{RT}{V}$ and $dV = \\frac{c^2}{2V}dT$, or directly using $W = \\int P dV$: since $P = \\frac"
+          },
+          {
+            "question_id": "218229f6-be1c-429d-866f-d12cd2c810a3",
+            "raw": "Let the wire of total length L be divided into two parts of lengths l_A and l_B such that l_A + l_B = L. The initial resistance of part A is R_A = \\rho (l_A / A) and part B is R_B = \\rho (l_B / A) assuming uniform cross-sectional area A and same material. When part A is stretched to double its lengt"
+          },
+          {
+            "question_id": "25b614f6-92c1-476b-a2e0-470610b9f846",
+            "raw": "Let's re-verify carefully: \n1) Lyman series shortest wavelength (limit): $\\frac{1}{x} = R_H (1)^2 \\left(\\frac{1}{1^2} - \\frac{1}{\\infty^2}\\right) = R_H \\implies x = \\frac{1}{R_H}$\n2) Balmer series longest wavelength for He$^+$ ($Z=2$): transition from $n=3$ to $n=2$.\n$\\frac{1}{\\lambda} = R_H Z^2 \\le"
+          },
+          {
+            "question_id": "2cc4dc0a-baae-4526-a7df-0d74aa34d825",
+            "raw": "1. According to Stefan's Law, $P = \\sigma A T^4 \\implies P \\propto T^4$.\n2. Initial temperature = $T$.\n3. Final temperature $T' = T + 0.5T = 1.5 T = \\frac{3}{2}T$.\n4. Ratio of final power to initial power: $\\frac{P'}{P} = \\left(\\frac{1.5T}{T}\\right)^4 = (1.5)^4 = 5.0625$.\n5. Percentage increase in p"
+          }
+        ],
+        "markdown_bold": [
+          {
+            "question_id": "30cb1e2b-94ae-412f-a4d7-b0254a7f50a5",
+            "raw": "1.  **Analyze graph (I):** This is an x-t graph that is concave up. The slope (velocity) is increasing, which implies positive acceleration (d²x/dt² > 0). So, (A) Positive acceleration matches (I).\n2.  **Analyze graph (II):** This is an x-t graph that is a straight line with a constant positive slop"
+          },
+          {
+            "question_id": "3b97309a-57c3-4159-9b07-8b612a16bb4d",
+            "raw": "Evaluating each statement:\n- **I**: Incorrect. If speed varies, the magnitude of velocity changes, meaning $\\vec{a} \\neq 0$.\n- **II**: Correct. Speed is $| \\vec{v}|$. A change in speed implies a change in the velocity vector.\n- **III**: Correct. Speed is the magnitude of velocity. If only the direct"
+          },
+          {
+            "question_id": "3c00f5a9-5772-41b9-83c2-fc9dff5e18ae",
+            "raw": "Let the downward direction be positive. The ball is dropped from a certain height.\n1.  **Falling down (0 to T):** The ball starts with zero velocity and accelerates downwards due to gravity (g). Since downward is positive, the velocity `v = gt` will increase linearly with time, having a positive slo"
+          },
+          {
+            "question_id": "699e6ce6-fefb-4887-b83c-e2472209dd43",
+            "raw": "1. **Statement A**: The car travels directly from $O (0\\text{ m})$ to $P (360\\text{ m})$. \n   - Path length $= 360\\text{ m}$\n   - Displacement $= +360\\text{ m}$, magnitude $= 360\\text{ m}$.\n   - Path length equals the magnitude of displacement. Thus, **A is true**.\n\n2. **Statement B**: The car trave"
+          },
+          {
+            "question_id": "a20d5a5f-0f7a-48c1-a07c-738c568874d1",
+            "raw": "1. **Assertion Evaluation**: Thermal conductivity ($k$) is defined by the material's ability to conduct heat. While it can vary with absolute temperature for some materials, it is independent of the temperature difference ($\\Delta T$) across the object. According to Fourier's Law ($Q/t = kA\\Delta T/"
+          },
+          {
+            "question_id": "e75595ac-5b55-4078-b63b-f07e4d057dcd",
+            "raw": "Let's analyze each statement:\n\n**Assertion A:** 'The displacement-time graph of a body moving with uniform acceleration is a straight line.'\nFor a body moving with uniform acceleration 'a' and initial velocity 'u', the displacement 's' at time 't' is given by the equation: s = ut + (1/2)at². This is"
+          }
+        ],
+        "double_dollar": [
+          {
+            "question_id": "46876fc6-525c-43c7-bf0c-db9964a61270",
+            "raw": "Let the rod extend from $x = 0$ to $x = L$. The linear mass density is $\\lambda(x) = a + \\frac{bx}{L}$.\n\nThe center of mass from $A$ ($x=0$) is:\n$$X_{cm} = \\frac{\\int_0^L x \\left(a + \\frac{bx}{L}\\right) dx}{\\int_0^L \\left(a + \\frac{bx}{L}\\right) dx}$$\n\nNumerator:\n$$\\int_0^L \\left(ax + \\frac{bx^2}{L}"
+          },
+          {
+            "question_id": "5282917c-cd1f-4e65-88e5-91577a20b2ee",
+            "raw": "Using the formula for Carnot efficiency $\\eta = 1 - \\frac{T_{\\text{sink}}}{T_{\\text{source}}}$:\nGiven $\\eta = 50\\% = 0.5$ and $T_{\\text{sink}} = 300\\text{ K}$.\n$$0.5 = 1 - \\frac{300}{T_{\\text{source}}}$$\n$$\\frac{300}{T_{\\text{source}}} = 0.5$$\n$$T_{\\text{source}} = \\frac{300}{0.5} = 600\\text{ K}$$\nT"
+          },
+          {
+            "question_id": "5ac7e341-eaad-43da-8a07-cb2855027684",
+            "raw": "1. For the original equiconvex lens:\n   $$\\frac{1}{f} = (\\mu_g - 1)\\left(\\frac{1}{R} - \\left(-\\frac{1}{R}\\right)\\right) = (1.5 - 1)\\frac{2}{R} = \\frac{1}{R} \\implies R = f$$\n\n2. Each of the two plano-convex glass lenses has focal length $f_g$:\n   $$\\frac{1}{f_g} = (\\mu_g - 1)\\frac{1}{R} = \\frac{0.5}"
+          },
+          {
+            "question_id": "6842f7e4-4a59-4d06-aa9b-c4cc0435f793",
+            "raw": "Given acceleration $a = \\frac{dv}{dt} = -kv^4$.\nSeparating variables:\n$$\\int_{v_0}^v v^{-4} dv = -k \\int_0^t dt$$\n$$\\left[ -\\frac{1}{3v^3} \\right]_{v_0}^v = -kt$$\n$$-\\frac{1}{3v^3} + \\frac{1}{3v_0^3} = -kt$$\n$$\\frac{1}{v^3} - \\frac{1}{v_0^3} = 3kt$$\n$$\\frac{1}{v^3} = \\frac{1 + 3ktv_0^3}{v_0^3}$$\nTak"
+          },
+          {
+            "question_id": "6a4bb059-dc45-4b9a-81c0-494e0623103e",
+            "raw": "The work done by the gas during expansion from initial volume $V_1 = V$ to final volume $V_2 = 2V$ under the pressure relation $P = \\alpha V$ is:\n$$W = \\int_{V_1}^{V_2} P \\, dV = \\int_{V}^{2V} \\alpha V \\, dV = \\alpha \\left[ \\frac{V^2}{2} \\right]_{V}^{2V} = \\frac{\\alpha}{2} ((2V)^2 - V^2) = \\frac{3}{"
+          },
+          {
+            "question_id": "6c6d3ecb-d3ce-465c-9b22-f18dc4d36fe1",
+            "raw": "The formula for velocity at the midpoint of a path traversed under constant acceleration is:\n$$v_{\\text{mid}} = \\sqrt{\\frac{v_1^2 + v_2^2}{2}}$$\nGiven $v_1 = 60\\text{ m/s}$ and $v_2 = 40\\text{ m/s}$:\n$$v_1^2 + v_2^2 = 3600 + 1600 = 5200$$\n$$v_{\\text{mid}} = \\sqrt{\\frac{5200}{2}} = \\sqrt{2600} \\appro"
+          }
+        ],
+        "paren_inline_math": [
+          {
+            "question_id": "54e48736-268a-45f2-a2c9-a50d342687e5",
+            "raw": "Using torque equation \\(\\tau = M B \\sin \\theta\\):\n1. Given: \\(\\tau = 0.032\\text{ N m}\\), \\(B = 0.16\\text{ T}\\), \\(\\theta = 30^\\circ\\).\n2. \\(\\sin 30^\\circ = 0.5\\).\n3. \\(0.032 = M \\times 0.16 \\times 0.5 = 0.08 M\\).\n4. \\(M = \\frac{0.032}{0.08} = 0.40\\text{ J/T}\\) (Option 2)."
+          },
+          {
+            "question_id": "efe9ab04-0e3f-4998-b40b-c72e366bda12",
+            "raw": "In a closed organ pipe, the frequencies of harmonics are odd multiples of the fundamental frequency (i.e., \\(f_n = (2n-1)\\frac{v}{4L}\\)).\nThe first overtone corresponds to \\(n = 2\\) (the 3rd harmonic):\n\\(f = \\frac{3v}{4L}\\)\n\nGiven:\n- First overtone frequency, \\(f = 220\\text{ Hz}\\)\n- Speed of sound, "
+          }
+        ]
+      }
+    }
+  }
+}

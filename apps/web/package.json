@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "tsc -p tsconfig.regression-tests.json && node .regression-test-build/lib/content/__tests__/regression.test.js"
   },
   "dependencies": {
     "@conceptdna/shared-types": "*",
