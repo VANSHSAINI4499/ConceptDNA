@@ -23,6 +23,7 @@ import {
   ShieldCheckIcon,
   ClipboardListIcon,
   SettingsIcon,
+  AlertTriangleIcon,
 } from "@/components/Icons";
 
 interface AdminSidebarProps {
@@ -72,9 +73,10 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/ai-question-studio", label: "AI Question Studio", icon: SparklesIcon },
       { href: "/admin/questions", label: "Review Queue", icon: TargetIcon },
       { href: "/admin/question-analytics", label: "Question Analytics", icon: BarChartIcon },
-      { href: "/admin/uploads", label: "Uploads", icon: FileTextIcon },
+      { href: "/admin", label: "Uploads", icon: FileTextIcon },
       { href: "/admin/bulk-approve", label: "Bulk Approve", icon: ShieldCheckIcon },
       { href: "/admin/integrity-review", label: "Integrity Review", icon: ShieldCheckIcon },
+      { href: "/admin/jobs/failed", label: "Failed Jobs", icon: AlertTriangleIcon },
     ],
   },
   {

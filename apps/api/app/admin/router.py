@@ -51,6 +51,7 @@ PDF_MAGIC = b"%PDF-"
 def _job_response(job: ExtractionJob) -> ExtractionJobResponse:
     return ExtractionJobResponse(
         id=str(job.id),
+        upload_id=str(job.upload_id),
         status=job.status,
         pages_total=job.pages_total,
         pages_done=job.pages_done,

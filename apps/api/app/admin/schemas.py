@@ -19,6 +19,7 @@ class FailedPage(BaseModel):
 
 class ExtractionJobResponse(BaseModel):
     id: str
+    upload_id: str
     status: JobStatusLiteral
     pages_total: int | None
     pages_done: int

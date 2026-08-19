@@ -14,6 +14,7 @@ export interface FailedPage {
 
 export interface ExtractionJob {
   id: string;
+  upload_id: string;
   status: JobStatus;
   pages_total: number | null;
   pages_done: number;
