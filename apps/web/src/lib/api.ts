@@ -360,6 +360,41 @@ export async function listQuestions(
   return res.json();
 }
 
+// Powers Previous/Next on the question detail page: walks the same
+// filtered+sorted list the review queue itself shows (ignoring the queue's
+// own 20-per-page UI chunking — that's a display concern, not a sequence
+// boundary) to find which question comes before/after the current one.
+// Bounded to 10 pages (1,000 questions) of API calls so a pathological
+// filter can't spin forever; comfortably covers this project's real scale
+// (the baseline dataset is 180 questions).
+const NEIGHBOR_SCAN_MAX_PAGES = 10;
+const NEIGHBOR_SCAN_PAGE_SIZE = 100;
+
+export async function findQuestionNeighbors(
+  accessToken: string,
+  questionId: string,
+  filters: QuestionListFilters = {},
+): Promise<{ prevId: string | null; nextId: string | null; index: number; total: number }> {
+  let page = 1;
+  let total = Infinity;
+  const ids: string[] = [];
+
+  while (ids.length < total && page <= NEIGHBOR_SCAN_MAX_PAGES) {
+    const res = await listQuestions(accessToken, { ...filters, page, page_size: NEIGHBOR_SCAN_PAGE_SIZE });
+    total = res.total;
+    ids.push(...res.items.map((q) => q.id));
+    page += 1;
+  }
+
+  const index = ids.indexOf(questionId);
+  return {
+    prevId: index > 0 ? ids[index - 1] : null,
+    nextId: index !== -1 && index < ids.length - 1 ? ids[index + 1] : null,
+    index,
+    total,
+  };
+}
+
 export async function getQuestion(accessToken: string, questionId: string): Promise<QuestionDetailResponse> {
   const res = await fetch(`${API_BASE_URL}/admin/questions/${questionId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },

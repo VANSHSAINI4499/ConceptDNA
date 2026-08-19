@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { QuestionListFilters } from "@conceptdna/shared-types";
 import QuestionsTable from "@/components/QuestionsTable";
+import { filtersToQueryString, queryToFilters } from "@/lib/questionQueryParams";
 
 const SUBJECTS = ["Physics", "Chemistry", "Botany", "Zoology"];
 const DIFFICULTIES = ["easy", "medium", "hard"];
@@ -24,10 +26,22 @@ const selectClass =
 const inputClass = selectClass + " min-w-[10rem]";
 
 export default function FilterBar({ accessToken }: { accessToken: string }) {
-  const [filters, setFilters] = useState<QuestionListFilters>({});
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  // Seeded from the URL (once) so returning here — e.g. via a question
+  // detail page's "Back to Review queue" link — restores the exact filters
+  // that were active, not a reset default set.
+  const [filters, setFilters] = useState<QuestionListFilters>(() =>
+    queryToFilters(Object.fromEntries(searchParams.entries())),
+  );
 
   function update(patch: Partial<QuestionListFilters>) {
-    setFilters((prev) => ({ ...prev, ...patch }));
+    const next = { ...filters, ...patch };
+    setFilters(next);
+    const qs = filtersToQueryString(next);
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
   return (
@@ -76,18 +90,21 @@ export default function FilterBar({ accessToken }: { accessToken: string }) {
           type="text"
           placeholder="Chapter contains…"
           className={inputClass}
+          defaultValue={filters.chapter ?? ""}
           onChange={(e) => update({ chapter: e.target.value || undefined })}
         />
         <input
           type="text"
           placeholder="Topic contains…"
           className={inputClass}
+          defaultValue={filters.topic ?? ""}
           onChange={(e) => update({ topic: e.target.value || undefined })}
         />
         <input
           type="text"
           placeholder="Search question text…"
           className={inputClass}
+          defaultValue={filters.search ?? ""}
           onChange={(e) => update({ search: e.target.value || undefined })}
         />
 

@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { PaginatedQuestions, QuestionListFilters } from "@conceptdna/shared-types";
 import { listQuestions } from "@/lib/api";
+import { filtersToQueryString } from "@/lib/questionQueryParams";
 import Badge from "./Badge";
 import Pagination from "./Pagination";
 
@@ -27,7 +29,13 @@ export default function QuestionsTable({
   accessToken: string;
   filters: QuestionListFilters;
 }) {
-  const [page, setPage] = useState(1);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  // Seeded from the URL so a page other than 1 survives navigating to a
+  // question and back via "Back to Review queue".
+  const [page, setPage] = useState(() => Number(searchParams.get("page")) || 1);
 
   // Filters changing (e.g. a search box) should reset to page 1, not keep an
   // out-of-range page from the previous filter set. Adjusted during render
@@ -38,6 +46,12 @@ export default function QuestionsTable({
   if (filterKey !== prevFilterKey) {
     setPrevFilterKey(filterKey);
     setPage(1);
+  }
+
+  function goToPage(next: number) {
+    setPage(next);
+    const qs = filtersToQueryString(filters, next);
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
   // `data`/`error` are only ever set from inside the promise callbacks below
@@ -68,6 +82,7 @@ export default function QuestionsTable({
   }, [accessToken, filterKey, page]);
 
   const { data, error } = result;
+  const rowQueryString = filtersToQueryString(filters, page);
 
   if (error) return <p className="text-sm text-signal">{error}</p>;
 
@@ -105,7 +120,10 @@ export default function QuestionsTable({
             data?.items.map((q) => (
               <tr key={q.id} className="border-b border-ink-60/10 align-top">
                 <td className="py-2">
-                  <Link href={`/admin/questions/${q.id}`} className="text-helix underline">
+                  <Link
+                    href={rowQueryString ? `/admin/questions/${q.id}?${rowQueryString}` : `/admin/questions/${q.id}`}
+                    className="text-helix underline"
+                  >
                     {q.source_question_number ?? "—"}
                   </Link>
                   {q.needs_priority_review && (
@@ -141,7 +159,7 @@ export default function QuestionsTable({
 
       {data && (
         <div className="mt-4">
-          <Pagination page={page} pageSize={data.page_size} total={data.total} onPageChange={setPage} />
+          <Pagination page={page} pageSize={data.page_size} total={data.total} onPageChange={goToPage} />
         </div>
       )}
     </div>
