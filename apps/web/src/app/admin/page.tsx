@@ -65,7 +65,7 @@ const QUICK_ACTIONS = [
   { label: "View All Question Bank", href: "/admin/questions" },
   { label: "Add New Student", href: "/admin/students" },
   { label: "Upload Study Material", href: "/admin/upload" },
-  { label: "Send Announcement", href: "/admin/system-health" },
+  { label: "Send Announcement", href: "/admin/notifications" },
   { label: "View Test Analytics", href: "/admin/analytics" },
 ];
 

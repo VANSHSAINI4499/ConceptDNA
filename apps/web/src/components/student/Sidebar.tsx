@@ -191,8 +191,8 @@ export default function Sidebar({
       )}
 
       {/* Desktop Sidebar (md+) */}
-      <aside className="chrome-scope hidden md:flex w-64 shrink-0 border-r border-ink-60/20 bg-paper min-h-screen flex-col justify-between p-6 select-none overflow-y-auto">
-        <div>
+      <aside className="chrome-scope hidden md:flex w-64 shrink-0 border-r border-ink-60/20 bg-paper sticky top-0 h-screen flex-col justify-between p-6 select-none">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {/* Brand */}
           <div className="mb-8">
             <Link href="/student" className="group block">
