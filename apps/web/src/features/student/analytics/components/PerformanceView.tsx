@@ -565,24 +565,25 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ profile, analy
           <div>
             <h2 className="font-serif text-lg font-semibold text-ink">Intelligence Engine Integration Points</h2>
             <p className="text-xs text-ink-60">
-              Future AI engines will activate seamlessly here when Phase 5 & 6 models are deployed.
+              Learning DNA is live. AIR Prediction and Recovery activate here once Phase 6 ships.
             </p>
           </div>
-          <Badge tone="rank">Future Capability Roadmap</Badge>
+          <Badge tone="rank">Roadmap</Badge>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Learning DNA Integration Placeholder (Phase 5) */}
-          <Card className="border-dashed border-ink-60/30 bg-paper-card/40 relative overflow-hidden flex flex-col justify-between">
+          {/* Learning DNA — real, built (Phase 5). Links out to the
+              dedicated view rather than duplicating it here. */}
+          <Card className="border-helix/30 bg-helix/5 relative overflow-hidden flex flex-col justify-between">
             <CardHeader>
               <div className="flex items-center justify-between mb-2">
                 <CardTitle className="text-base text-ink flex items-center gap-2">
                   🧬 Learning DNA Profile
                 </CardTitle>
-                <Badge tone="neutral">Phase 5 Engine</Badge>
+                <Badge tone="helix">Live</Badge>
               </div>
               <CardDescription className="text-xs text-ink-60">
-                Bayesian topic-mastery double-helix visualization.
+                Per-topic mastery, accuracy and speed strands, braided.
               </CardDescription>
             </CardHeader>
             <CardContent className="py-6 flex flex-col items-center justify-center text-center">
@@ -590,14 +591,16 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ profile, analy
                 🧬
               </div>
               <p className="text-sm font-medium text-ink mb-1">
-                Learning DNA will appear after enough practice data is available.
+                Your Learning DNA updates after every submitted test.
               </p>
               <p className="text-xs text-ink-60 max-w-xs">
-                Our Bayesian topic-mastery engine will map conceptual vs. applied DNA strands once diagnostic threshold is reached.
+                See the full per-subject, per-topic breakdown on the Learning Analysis page.
               </p>
             </CardContent>
             <CardFooter className="bg-ink-60/5 border-t border-ink-60/10 text-center py-2.5">
-              <span className="text-[10px] font-mono text-ink-60">Status: Awaiting Phase 5 Backend Engine</span>
+              <Link href="/student/learning-analysis" className="text-[11px] font-medium text-helix">
+                View Learning DNA →
+              </Link>
             </CardFooter>
           </Card>
 
