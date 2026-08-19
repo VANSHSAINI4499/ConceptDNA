@@ -124,6 +124,15 @@ export async function listUploads(accessToken: string): Promise<Upload[]> {
   return res.json();
 }
 
+export async function listFailedJobs(accessToken: string): Promise<ExtractionJob[]> {
+  const res = await fetch(`${API_BASE_URL}/admin/jobs/failed`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
 export async function getUpload(accessToken: string, uploadId: string): Promise<Upload> {
   const res = await fetch(`${API_BASE_URL}/admin/uploads/${uploadId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },

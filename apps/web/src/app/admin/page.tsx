@@ -1,18 +1,15 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/require-admin";
-import { listUploads } from "@/lib/api";
+import { listUploads, listQuestions, listFailedJobs } from "@/lib/api";
 import Badge from "@/components/Badge";
 import Button from "@/components/Button";
 import { Card, CardHeader, CardTitle } from "@/components/Card";
 import StatCard from "@/components/StatCard";
-import MetricChart from "@/components/MetricChart";
 import {
   UserIcon,
   TrendingUpIcon,
   FileTextIcon,
-  CheckIcon,
   LayersIcon,
-  SparklesIcon,
   AlertTriangleIcon,
   BrainIcon,
 } from "@/components/Icons";
@@ -24,42 +21,6 @@ const STATUS_TONE = {
   failed: "signal",
 } as const;
 
-// Illustrative — the admin analytics aggregation endpoint (active students, live tests,
-// batch/topic rollups) doesn't exist yet (Phase 7-9 territory per Phases.md). Real data below:
-// the uploads table. See Memory.md before wiring real numbers in here.
-const KPIS = [
-  { icon: UserIcon, label: "Active Students", value: "12,482", delta: "+8.4% vs last week", tone: "rank" as const },
-  { icon: TrendingUpIcon, label: "New Enrollments", value: "284", delta: "+12.0% vs last week", tone: "helix" as const },
-  { icon: FileTextIcon, label: "Tests Live", value: "6", delta: "3 ending today", tone: "signal" as const },
-  { icon: CheckIcon, label: "Tests Completed Today", value: "1,284", delta: "+15.0% vs yesterday", tone: "helix" as const },
-  { icon: LayersIcon, label: "Questions in Bank", value: "48,920", delta: "+320 this week", tone: "rank" as const },
-  { icon: SparklesIcon, label: "AI Generated Questions", value: "32,480", delta: "+3,140 this week", tone: "rank" as const },
-  { icon: AlertTriangleIcon, label: "Pending AI Review", value: "126", delta: "Needs your review", tone: "signal" as const },
-  { icon: AlertTriangleIcon, label: "System Alerts", value: "4", delta: "Requires attention", tone: "signal" as const },
-];
-
-const LIVE_ACTIVITY = [
-  { text: "Student CD-26-10284 started NEET Full Test #08", time: "2 min ago" },
-  { text: "284 students are currently attempting Test #01", time: "5 min ago" },
-  { text: "AI generated 1,134 personalized practice questions", time: "18 min ago" },
-  { text: "42 students completed today's test", time: "30 min ago" },
-  { text: "18 questions flagged by students", time: "1 hr ago" },
-];
-
-const TOP_BATCHES = [
-  { name: "NEET 2026 - Batch A", students: 1842, avgScore: 612, avgAccuracy: "78%" },
-  { name: "NEET 2026 - Dropper", students: 2306, avgScore: 598, avgAccuracy: "72%" },
-  { name: "NEET 2027 - Batch A", students: 1298, avgScore: 585, avgAccuracy: "70%" },
-];
-
-const WEAK_TOPICS = [
-  { topic: "Rotational Motion", subject: "Physics", accuracy: "42%" },
-  { topic: "Thermodynamics", subject: "Physics", accuracy: "45%" },
-  { topic: "Organic Chemistry", subject: "Chemistry", accuracy: "46%" },
-  { topic: "Chemical Bonding", subject: "Chemistry", accuracy: "48%" },
-  { topic: "Genetics", subject: "Botany", accuracy: "50%" },
-];
-
 const QUICK_ACTIONS = [
   { label: "Create New Test", href: "/admin/create-test" },
   { label: "View All Question Bank", href: "/admin/questions" },
@@ -69,9 +30,33 @@ const QUICK_ACTIONS = [
   { label: "View Test Analytics", href: "/admin/analytics" },
 ];
 
+function timeAgo(dateStr: string): string {
+  const diffMs = Date.now() - new Date(dateStr).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
 export default async function AdminHomePage() {
   const { profile, accessToken } = await requireAdmin();
+
   const uploads = await listUploads(accessToken);
+
+  // page_size:1 — only .total is needed, not the rows themselves.
+  const [approvedQuestions, pendingQuestions, failedJobs] = await Promise.all([
+    listQuestions(accessToken, { status: "approved", page_size: 1 }),
+    listQuestions(accessToken, { status: "pending_review", page_size: 1 }),
+    listFailedJobs(accessToken),
+  ]);
+
+  const processingUploads = uploads.filter((u) => u.status === "processing").length;
+  const failedUploads = uploads.filter((u) => u.status === "failed").length;
+  const recentUploads = [...uploads]
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 6);
 
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10">
@@ -85,69 +70,92 @@ export default async function AdminHomePage() {
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-5 mb-8">
-        {KPIS.map((k) => (
-          <StatCard key={k.label} label={k.label} value={k.value} tone={k.tone} icon={<k.icon size={16} />} />
-        ))}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-5 mb-8">
+        <StatCard label="Total Uploads" value={uploads.length} tone="rank" icon={<FileTextIcon size={16} />} />
+        <StatCard label="Questions in Bank" value={approvedQuestions.total} tone="helix" icon={<LayersIcon size={16} />} />
+        <StatCard
+          label="Pending AI Review"
+          value={pendingQuestions.total}
+          tone={pendingQuestions.total > 0 ? "signal" : "helix"}
+          icon={<AlertTriangleIcon size={16} />}
+        />
+        <StatCard
+          label="Failed Extraction Jobs"
+          value={failedJobs.length}
+          tone={failedJobs.length > 0 ? "signal" : "helix"}
+          icon={<AlertTriangleIcon size={16} />}
+        />
+        <StatCard label="Active Students" value="—" tone="rank" icon={<UserIcon size={16} />} preview />
+        <StatCard label="New Enrollments" value="—" tone="rank" icon={<TrendingUpIcon size={16} />} preview />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <Card>
           <CardHeader>
-            <CardTitle as="h3" className="text-base">Live Activity</CardTitle>
+            <CardTitle as="h3" className="text-base">Recent Upload Activity</CardTitle>
           </CardHeader>
-          <ul className="space-y-3">
-            {LIVE_ACTIVITY.map((a, i) => (
-              <li key={i} className="flex items-start justify-between gap-3 text-sm border-b border-ink-60/10 last:border-0 pb-3 last:pb-0">
-                <span className="text-ink">{a.text}</span>
-                <span className="text-[11px] text-ink-60 shrink-0 font-mono">{a.time}</span>
-              </li>
-            ))}
-          </ul>
+          {recentUploads.length === 0 ? (
+            <p className="text-xs text-ink-60">No uploads yet.</p>
+          ) : (
+            <ul className="space-y-3">
+              {recentUploads.map((u) => (
+                <li
+                  key={u.id}
+                  className="flex items-start justify-between gap-3 text-sm border-b border-ink-60/10 last:border-0 pb-3 last:pb-0"
+                >
+                  <span className="text-ink truncate">
+                    {u.filename} <span className="text-ink-60">— {u.status}</span>
+                  </span>
+                  <span className="text-[11px] text-ink-60 shrink-0 font-mono">{timeAgo(u.created_at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
-        <MetricChart
-          title="Performance Overview (All Students)"
-          type="sparkline"
-          data={[
-            { label: "12 Aug", value: 540 },
-            { label: "13 Aug", value: 556 },
-            { label: "14 Aug", value: 570 },
-            { label: "15 Aug", value: 561 },
-            { label: "16 Aug", value: 588 },
-            { label: "17 Aug", value: 605 },
-            { label: "18 Aug", value: 612 },
-          ]}
-        />
+        <Card>
+          <CardHeader>
+            <CardTitle as="h3" className="text-base">Ingestion Pipeline Status</CardTitle>
+          </CardHeader>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-ink">Processing</span>
+              <span className="font-mono text-ink">{processingUploads}</span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-ink">Failed</span>
+              <span className="font-mono text-signal">{failedUploads}</span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-ink">Approved questions</span>
+              <span className="font-mono text-helix">{approvedQuestions.total}</span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-ink">Pending review</span>
+              <span className="font-mono text-ink">{pendingQuestions.total}</span>
+            </div>
+          </div>
+        </Card>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         <Card>
           <CardHeader>
-            <CardTitle as="h3" className="text-base">Top Performing Batches</CardTitle>
+            <CardTitle as="h3" className="text-base">Batches</CardTitle>
           </CardHeader>
-          <div className="space-y-3">
-            {TOP_BATCHES.map((b) => (
-              <div key={b.name} className="flex items-center justify-between text-xs">
-                <span className="text-ink font-medium">{b.name}</span>
-                <span className="text-ink-60">{b.students} · <span className="font-mono text-ink">{b.avgScore}</span> · {b.avgAccuracy}</span>
-              </div>
-            ))}
-          </div>
+          <p className="text-xs text-ink-60 leading-relaxed">
+            Batch/cohort grouping isn&apos;t wired to a real data model yet — students exist individually today.
+          </p>
         </Card>
         <Card>
           <CardHeader>
             <CardTitle as="h3" className="text-base flex items-center gap-2">
-              <BrainIcon size={14} className="text-signal" /> Weakest Topics
+              <BrainIcon size={14} className="text-signal" /> Weakest Topics (All Students)
             </CardTitle>
           </CardHeader>
-          <div className="space-y-3">
-            {WEAK_TOPICS.map((t) => (
-              <div key={t.topic} className="flex items-center justify-between text-xs">
-                <span className="text-ink font-medium">{t.topic}</span>
-                <span className="text-ink-60">{t.subject} · <span className="font-mono text-signal">{t.accuracy}</span></span>
-              </div>
-            ))}
-          </div>
+          <p className="text-xs text-ink-60 leading-relaxed">
+            Needs a cross-student topic-performance rollup, which doesn&apos;t exist yet — today&apos;s per-topic
+            accuracy is only computed per individual student.
+          </p>
         </Card>
         <Card>
           <CardHeader>
