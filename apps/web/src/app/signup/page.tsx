@@ -6,19 +6,44 @@ import { createClient } from "@/lib/supabase/client";
 import { completeSignup } from "@/lib/api";
 import { AuthSplitLayout } from "@/components/onboarding/AuthSplitLayout";
 
+// Mirrors app/auth/service.py's is_minor() — client-side only to decide
+// whether to show the parent-email field. The server recomputes and
+// enforces this independently; this is a UX convenience, not the gate.
+function isMinor(dob: string): boolean {
+  if (!dob) return false;
+  const birth = new Date(dob);
+  if (Number.isNaN(birth.getTime())) return false;
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const beforeBirthday =
+    today.getMonth() < birth.getMonth() ||
+    (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate());
+  if (beforeBirthday) age -= 1;
+  return age < 18;
+}
+
 export default function SignupPage() {
   const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
+  const [parentEmail, setParentEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pendingConfirmation, setPendingConfirmation] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const minor = isMinor(dateOfBirth);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (minor && !parentEmail.trim()) {
+      setError("A parent or guardian email is required for accounts under 18.");
+      return;
+    }
+
     setSubmitting(true);
 
     const supabase = createClient();
@@ -28,7 +53,7 @@ export default function SignupPage() {
       // Stored in Supabase's user_metadata even before email confirmation —
       // the dashboard reads it back to provision the profile on first login
       // when confirmation happens out-of-band (see dashboard/page.tsx).
-      options: { data: { full_name: fullName, date_of_birth: dateOfBirth } },
+      options: { data: { full_name: fullName, date_of_birth: dateOfBirth, parent_email: parentEmail || undefined } },
     });
 
     if (signUpError) {
@@ -50,6 +75,7 @@ export default function SignupPage() {
       await completeSignup(data.session.access_token, {
         full_name: fullName,
         date_of_birth: dateOfBirth,
+        parent_email: parentEmail || undefined,
       });
       router.push("/dashboard");
     } catch (err) {
@@ -94,6 +120,22 @@ export default function SignupPage() {
             className={inputClass}
           />
         </Field>
+
+        {minor && (
+          <Field label="Parent / guardian email">
+            <input
+              required
+              type="email"
+              value={parentEmail}
+              onChange={(e) => setParentEmail(e.target.value)}
+              className={inputClass}
+            />
+            <p className="mt-1.5 text-xs text-[#6b6f80]">
+              Required for accounts under 18 — India&apos;s DPDP Act requires verified parental consent before you
+              can use ConceptDNA.
+            </p>
+          </Field>
+        )}
 
         <Field label="Email">
           <input

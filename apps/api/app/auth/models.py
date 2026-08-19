@@ -62,8 +62,13 @@ class Profile(Base):
 
 
 class ConsentRecord(Base):
-    """Stub for the parental-consent gate — status=pending only, no
-    verification mechanism yet (that's a separate decision, see PRD.md).
+    """Parental-consent gate: token-based email-link verification.
+
+    token_hash is a SHA-256 hash of the token embedded in the emailed
+    link — never the raw token — so a DB read alone can't be used to
+    forge a verification (app/auth/consent.py). No email-sending
+    provider is wired up yet (see Memory.md): Admin generates the link
+    from /admin/consent-review and relays it manually until one is.
     """
 
     __tablename__ = "consent_records"
@@ -76,6 +81,10 @@ class ConsentRecord(Base):
         Enum(*CONSENT_STATUSES, name="consent_status"), nullable=False, default="pending"
     )
     method: Mapped[str | None] = mapped_column(String, nullable=True)
+    parent_email: Mapped[str | None] = mapped_column(String, nullable=True)
+    token_hash: Mapped[str | None] = mapped_column(String, nullable=True, unique=True)
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

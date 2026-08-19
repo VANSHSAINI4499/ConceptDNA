@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     supabase_url: str
     supabase_service_role_key: str
     cors_origins: list[str] = ["http://localhost:3000"]
+    # Used only to build the parental-consent verification link
+    # (app/auth/consent.py) — no email provider is wired up yet, so this
+    # link is surfaced to Admin for manual relay, not emailed automatically.
+    frontend_base_url: str = "http://localhost:3000"
 
     # --- Phase 2: ingestion pipeline ---
     # Optional so the API still boots for auth-only work before these exist.

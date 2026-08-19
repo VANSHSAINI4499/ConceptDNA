@@ -13,6 +13,9 @@ from app.admin.schemas import (
     BulkApproveResponse,
     ClassificationJobCreate,
     ClassificationJobResponse,
+    ConsentPendingItem,
+    ConsentResendRequest,
+    ConsentResendResponse,
     ExtractionJobResponse,
     IntegrityReviewInfo,
     IntegrityReviewResolveRequest,
@@ -30,7 +33,8 @@ from app.admin.schemas import (
     ValidationJobResponse,
     ValidationNotes,
 )
-from app.auth.models import Profile
+from app.auth.consent import build_verification_link, generate_token, log_verification_link
+from app.auth.models import ConsentRecord, Profile
 from app.core import storage
 from app.core.config import get_settings
 from app.core.db import get_db
@@ -933,3 +937,67 @@ def bulk_approve_questions(
     return BulkApproveResponse(
         dry_run=False, count=len(approvable), sample_question_ids=[], skipped_no_correct_option=skipped
     )
+
+
+@router.get("/consent/pending", response_model=list[ConsentPendingItem])
+def list_pending_consent(
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> list[ConsentPendingItem]:
+    """Every minor's consent record, pending first — the manual-relay
+    worklist for Admin until a real email provider is wired up (see
+    Memory.md and app/auth/consent.py)."""
+    records = (
+        db.query(ConsentRecord)
+        .join(Profile, Profile.id == ConsentRecord.student_id)
+        .order_by(ConsentRecord.status.asc(), ConsentRecord.created_at.desc())
+        .all()
+    )
+    return [
+        ConsentPendingItem(
+            student_id=str(c.student_id),
+            student_name=c.student.full_name,
+            student_email=c.student.email,
+            date_of_birth=c.student.date_of_birth,
+            parent_email=c.parent_email,
+            status=c.status,
+            token_expires_at=c.token_expires_at,
+        )
+        for c in records
+    ]
+
+
+@router.post("/consent/{student_id}/resend", response_model=ConsentResendResponse)
+def resend_consent_link(
+    student_id: str,
+    body: ConsentResendRequest,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> ConsentResendResponse:
+    """Generates a fresh verification token/link for Admin to relay to the
+    parent by hand (call, WhatsApp, forward — whatever's available; no
+    automated send exists yet). Returns the raw link exactly once — after
+    this call only its hash is stored, matching how the token itself is
+    never persisted in the clear."""
+    consent = db.query(ConsentRecord).filter_by(student_id=uuid.UUID(student_id)).one_or_none()
+    if consent is None:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No consent record for this student."})
+
+    if body.parent_email:
+        consent.parent_email = body.parent_email
+    if not consent.parent_email:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "parent_email_required", "message": "Set a parent email before generating a link."},
+        )
+
+    raw_token, token_hash, expires_at = generate_token()
+    consent.token_hash = token_hash
+    consent.token_expires_at = expires_at
+    consent.method = "email_link"
+    db.commit()
+
+    link = build_verification_link(raw_token)
+    log_verification_link(consent.student.email, consent.parent_email, link)
+
+    return ConsentResendResponse(verification_link=link, parent_email=consent.parent_email, expires_at=expires_at)

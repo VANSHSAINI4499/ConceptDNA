@@ -53,6 +53,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Students",
     items: [
       { href: "/admin/students", label: "Students", icon: UsersIcon },
+      { href: "/admin/consent-review", label: "Consent Review", icon: ShieldCheckIcon },
       { href: "/admin/batches", label: "Batches", icon: LayersIcon },
       { href: "/admin/enrollments", label: "Enrollments", icon: UserIcon },
     ],

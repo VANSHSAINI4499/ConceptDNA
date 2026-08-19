@@ -49,6 +49,7 @@ export interface ProfileResponse {
   is_minor: boolean;
   created_at: string;
   consent_status: "pending" | "verified" | "rejected" | null;
+  consent_parent_email: string | null;
   target_exam_year: number | null;
   theme_preference: "standard" | "high-contrast" | null;
   font_size_preference: "standard" | "large" | null;
@@ -58,7 +59,7 @@ export interface ProfileResponse {
 // user whose email confirmation happened out-of-band).
 export async function completeSignup(
   accessToken: string,
-  payload: { full_name: string; date_of_birth: string },
+  payload: { full_name: string; date_of_birth: string; parent_email?: string },
 ): Promise<ProfileResponse> {
   const res = await fetch(`${API_BASE_URL}/auth/complete-signup`, {
     method: "POST",
@@ -108,6 +109,96 @@ export async function updatePreferences(
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(payload),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Parental consent gate ---
+
+// Retroactive path for minor accounts created before parent_email was
+// captured at signup.
+export async function submitParentEmail(accessToken: string, parentEmail: string): Promise<ProfileResponse> {
+  const res = await fetch(`${API_BASE_URL}/auth/consent/parent-email`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ parent_email: parentEmail }),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export interface ConsentInfo {
+  student_name: string;
+  student_email: string;
+}
+
+// Public — no login (the parent has no account).
+export async function getConsentInfo(token: string): Promise<ConsentInfo> {
+  const url = new URL(`${API_BASE_URL}/auth/consent-info`);
+  url.searchParams.set("token", token);
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export interface VerifyConsentResult {
+  status: "verified";
+  student_name: string;
+}
+
+// Public — no login. Explicit POST triggered by a button click, not a bare
+// GET on the emailed link, so a link scanner/prefetch can't trigger it.
+export async function verifyConsent(token: string): Promise<VerifyConsentResult> {
+  const res = await fetch(`${API_BASE_URL}/auth/verify-consent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export interface ConsentPendingItem {
+  student_id: string;
+  student_name: string;
+  student_email: string;
+  date_of_birth: string | null;
+  parent_email: string | null;
+  status: "pending" | "verified" | "rejected";
+  token_expires_at: string | null;
+}
+
+export async function listPendingConsent(accessToken: string): Promise<ConsentPendingItem[]> {
+  const res = await fetch(`${API_BASE_URL}/admin/consent/pending`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export interface ConsentResendResult {
+  verification_link: string;
+  parent_email: string | null;
+  expires_at: string;
+}
+
+export async function resendConsentLink(
+  accessToken: string,
+  studentId: string,
+  parentEmail?: string,
+): Promise<ConsentResendResult> {
+  const res = await fetch(`${API_BASE_URL}/admin/consent/${studentId}/resend`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ parent_email: parentEmail ?? null }),
   });
   if (!res.ok) return parseError(res);
   return res.json();

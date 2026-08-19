@@ -28,10 +28,12 @@ export default async function DashboardPage() {
     const metadata = (user?.user_metadata ?? {}) as {
       full_name?: string;
       date_of_birth?: string;
+      parent_email?: string;
     };
     profile = await completeSignup(session.access_token, {
       full_name: metadata.full_name ?? "",
       date_of_birth: metadata.date_of_birth ?? "",
+      parent_email: metadata.parent_email,
     });
   }
 

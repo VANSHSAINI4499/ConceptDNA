@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -347,3 +347,25 @@ class JobReconcileResponse(BaseModel):
     validation_jobs: int
     answer_key_jobs: int
     unified_ai_jobs: int
+
+
+class ConsentPendingItem(BaseModel):
+    student_id: str
+    student_name: str
+    student_email: str
+    date_of_birth: date | None
+    parent_email: str | None
+    status: Literal["pending", "verified", "rejected"]
+    token_expires_at: datetime | None
+
+
+class ConsentResendRequest(BaseModel):
+    # Lets Admin set/correct the parent email while regenerating the link,
+    # covering the case where the student hasn't self-reported one yet.
+    parent_email: str | None = None
+
+
+class ConsentResendResponse(BaseModel):
+    verification_link: str
+    parent_email: str | None
+    expires_at: datetime

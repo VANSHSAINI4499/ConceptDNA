@@ -82,16 +82,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, an
         }
       />
 
-      {/* Parental Consent Notice if Minor */}
-      {profile.is_minor && profile.consent_status !== "verified" && (
-        <div className="mb-8 rounded-lg border border-signal/40 bg-signal/10 p-4 text-sm text-ink">
-          <div className="font-semibold text-signal">Parental consent pending verification</div>
-          <p className="mt-1 text-ink-60 leading-relaxed">
-            Parental consent is pending review. You can explore the workspace and practice questions while your account verification is in progress.
-          </p>
-        </div>
-      )}
-
       {/* Insight banner */}
       <div className="mb-6 flex items-start gap-3 rounded-lg bg-helix/5 border border-helix/15 p-4">
         <SparklesIcon size={18} className="text-helix shrink-0 mt-0.5" />
@@ -192,7 +182,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, an
             </div>
           ) : (
             <p className="text-xs text-ink-60 leading-relaxed">
-              No subject breakdown yet — this fills in once you've attempted questions in at least one subject.
+              No subject breakdown yet — this fills in once you&apos;ve attempted questions in at least one subject.
             </p>
           )}
         </Card>
@@ -205,11 +195,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, an
             <DnaIcon size={22} />
           </div>
           <p className="text-xs text-ink-60 leading-relaxed">
-            The braided-strand mastery visualization isn't built yet — it needs the full analysis engine behind it,
+            The braided-strand mastery visualization isn&apos;t built yet — it needs the full analysis engine behind it,
             not just a stand-in chart.
           </p>
           <Link href="/student/learning-analysis" className="text-xs text-helix font-medium mt-3">
-            See what's available today →
+            See what&apos;s available today →
           </Link>
         </Card>
       </section>
@@ -323,7 +313,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, an
           ) : (
             <>
               <p className="text-xs text-ink-60 leading-relaxed">
-                No test scheduled — test scheduling isn't wired up yet. Start one whenever you're ready.
+                No test scheduled — test scheduling isn&apos;t wired up yet. Start one whenever you&apos;re ready.
               </p>
               <Link href="/student/tests/new" className="block mt-4">
                 <Button variant="secondary" size="sm" fullWidth>Start a Test →</Button>

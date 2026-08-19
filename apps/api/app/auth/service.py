@@ -27,6 +27,7 @@ def get_or_create_profile(
     email: str,
     full_name: str,
     date_of_birth: date,
+    parent_email: str | None = None,
 ) -> Profile:
     """Idempotent: a repeat call (e.g. a returning user completing signup
     again after an out-of-band email confirmation) returns the existing
@@ -57,9 +58,9 @@ def get_or_create_profile(
         return db.get(Profile, user_id)  # type: ignore[return-value]
 
     if minor:
-        # Stub only: status=pending, no verification mechanism wired up yet
-        # (explicit, separate decision — see PRD.md / Rules.md).
-        db.add(ConsentRecord(student_id=profile.id, status="pending"))
+        # No token yet — Admin generates and hands out the verification
+        # link from /admin/consent-review (see app/auth/consent.py).
+        db.add(ConsentRecord(student_id=profile.id, status="pending", parent_email=parent_email))
 
     db.commit()
     db.refresh(profile)

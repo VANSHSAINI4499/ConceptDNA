@@ -1,9 +1,20 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.auth.consent import hash_token
 from app.auth.models import ConsentRecord, Profile
-from app.auth.schemas import CompleteSignupRequest, ProfileResponse, UpdatePreferencesRequest
-from app.auth.service import get_or_create_profile
+from app.auth.schemas import (
+    CompleteSignupRequest,
+    ConsentInfoResponse,
+    ProfileResponse,
+    SubmitParentEmailRequest,
+    UpdatePreferencesRequest,
+    VerifyConsentRequest,
+    VerifyConsentResponse,
+)
+from app.auth.service import get_or_create_profile, is_minor
 from app.core.db import get_db
 from app.core.security import get_current_profile, get_current_user_claims
 
@@ -21,10 +32,53 @@ def _to_response(db: Session, profile: Profile) -> ProfileResponse:
         is_minor=profile.is_minor,
         created_at=profile.created_at,
         consent_status=consent.status if consent else None,
+        consent_parent_email=consent.parent_email if consent else None,
         target_exam_year=profile.target_exam_year,
         theme_preference=profile.theme_preference,
         font_size_preference=profile.font_size_preference,
     )
+
+
+def _lookup_consent_by_token(db: Session, token: str) -> ConsentRecord:
+    """Shared by both public consent-verification endpoints below. Deliberately
+    returns the same 404 for "no such token" and "expired" — an attacker
+    probing tokens shouldn't be able to distinguish the two."""
+    consent = db.query(ConsentRecord).filter_by(token_hash=hash_token(token)).one_or_none()
+    if consent is None:
+        raise HTTPException(status_code=404, detail={"code": "invalid_token", "message": "This link is invalid."})
+    if consent.token_expires_at is not None and consent.token_expires_at < datetime.now(timezone.utc):
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "expired_token", "message": "This link has expired. Ask the school to send a new one."},
+        )
+    return consent
+
+
+@router.get("/consent-info", response_model=ConsentInfoResponse)
+def get_consent_info(token: str, db: Session = Depends(get_db)) -> ConsentInfoResponse:
+    """Public — no login. Lets the /consent/verify page show the parent who
+    they're about to confirm consent for before asking them to click
+    anything."""
+    consent = _lookup_consent_by_token(db, token)
+    return ConsentInfoResponse(student_name=consent.student.full_name, student_email=consent.student.email)
+
+
+@router.post("/verify-consent", response_model=VerifyConsentResponse)
+def verify_consent(payload: VerifyConsentRequest, db: Session = Depends(get_db)) -> VerifyConsentResponse:
+    """Public — no login (the parent has no account). The explicit POST
+    triggered by a button click on /consent/verify, not a bare GET on the
+    emailed link itself, is what makes this "verifiable consent" rather
+    than "whoever clicked a link" — a link-scanner or email-client
+    prefetch can't trigger it."""
+    consent = _lookup_consent_by_token(db, payload.token)
+    if consent.status != "verified":
+        consent.status = "verified"
+        consent.verified_at = datetime.now(timezone.utc)
+        # One-time use: burn the token so the link can't be replayed.
+        consent.token_hash = None
+        consent.token_expires_at = None
+        db.commit()
+    return VerifyConsentResponse(status="verified", student_name=consent.student.full_name)
 
 
 @router.post("/complete-signup", response_model=ProfileResponse)
@@ -39,12 +93,22 @@ def complete_signup(
             status_code=400, detail={"code": "no_email", "message": "Account has no email on record."}
         )
 
+    if is_minor(payload.date_of_birth) and not (payload.parent_email and "@" in payload.parent_email):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "parent_email_required",
+                "message": "A parent or guardian email is required for accounts under 18.",
+            },
+        )
+
     profile = get_or_create_profile(
         db,
         user_id=claims["sub"],
         email=email,
         full_name=payload.full_name,
         date_of_birth=payload.date_of_birth,
+        parent_email=payload.parent_email,
     )
     return _to_response(db, profile)
 
@@ -54,6 +118,30 @@ def read_me(
     profile: Profile = Depends(get_current_profile),
     db: Session = Depends(get_db),
 ) -> ProfileResponse:
+    return _to_response(db, profile)
+
+
+@router.post("/consent/parent-email", response_model=ProfileResponse)
+def submit_parent_email(
+    payload: SubmitParentEmailRequest,
+    profile: Profile = Depends(get_current_profile),
+    db: Session = Depends(get_db),
+) -> ProfileResponse:
+    """Retroactive path for minor accounts created before parent_email was
+    captured at signup — lets the (still-gated) student self-report their
+    own parent's contact so Admin has someone to send the verification
+    link to. Does not itself change consent status."""
+    if not profile.is_minor:
+        raise HTTPException(
+            status_code=400, detail={"code": "not_minor", "message": "This account doesn't need parental consent."}
+        )
+    consent = db.query(ConsentRecord).filter_by(student_id=profile.id).one_or_none()
+    if consent is None:
+        consent = ConsentRecord(student_id=profile.id, status="pending")
+        db.add(consent)
+    consent.parent_email = payload.parent_email
+    db.commit()
+    db.refresh(profile)
     return _to_response(db, profile)
 
 
