@@ -33,7 +33,7 @@ export default function NewTestForm({ accessToken }: NewTestFormProps) {
         test_type: testType,
       });
 
-      router.push(`/student/tests/${test.id}`);
+      router.push(`/student/tests/${test.id}/instructions`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not generate test.");
       setCreating(false);

@@ -6,7 +6,9 @@ Two visual modes run through the whole product (see Design.md):
 - Quiet mode (Diagnostic/Practice/Mock while in progress): no nav chrome, Paper background, Ink text, one Helix progress indicator. Reads like a real exam booklet.
 - Dense mode (dashboards, review queue, DNA report): tables, confidence badges, full color palette.
 
-Status key: [BUILT] a working implementation exists today. [NEEDED] no implementation exists yet.
+Status key: [BUILT] a working implementation exists today. [STUB] a route exists but shows an explicit "not wired yet" placeholder. [NEEDED] no implementation exists yet.
+
+Re-audited against the live repo (route-by-route) — see summary at bottom.
 
 
 A. PUBLIC / AUTH
@@ -24,141 +26,156 @@ A. PUBLIC / AUTH
    "Check your email" screen. Supabase email confirmation is on, but signup currently has nowhere to land while waiting for it.
 
 5. Parental consent gate [NEEDED]
-   Required before collecting anything beyond the signup form from a declared under-18 user. No verification UI exists yet.
+   Profile page shows a read-only consent-status badge (pending/verified/not-applicable), but there is no verification flow — nothing actually collects or confirms parental consent for a declared under-18 user.
 
 6. Forgot / reset password [NEEDED]
    Standard self-serve password reset. Doesn't exist for students or admins yet.
 
 7. 404 / Not found [NEEDED]
-   Generic not-found page.
+   No not-found.tsx anywhere in the app — unmatched routes fall through to Next's default.
 
-8. Generic role-routing dashboard [BUILT, likely legacy]
-   Predates the split into Student and Admin portals — confirm with the team whether it's still in use.
+8. Generic role-routing dashboard — RESOLVED
+   /dashboard is now a pure server-side redirect() to /admin or /student (also where first-login profile completion happens). No longer a visible legacy screen — removed as a gap.
 
 
 B. STUDENT — CORE LOOP
 -----------------------
-9. Student dashboard
-   Home hub for the whole student experience.
+9. Student dashboard [BUILT]
+   Home hub for the whole student experience (features/student/dashboard/components/DashboardView.tsx).
 
-10. Student shell — nav, loading, error states
-    The chrome (sidebar, loading skeleton, error boundary) wrapping every student screen.
+10. Student shell — nav, loading, error states [BUILT]
+    Sidebar + student/loading.tsx + student/error.tsx all present.
 
-11. Profile
-    Student's own account details.
+11. Profile [BUILT]
 
-12. Test list ("my tests") 
-    List of tests available/assigned to the student.
+12. Test list ("my tests") [BUILT]
+    student/tests/page.tsx
 
-13. New test setup
-    Diagnostic / Practice / Mock selector and configuration.
+13. New test setup [BUILT]
+    student/tests/new — Diagnostic / Practice / Mock selector with inline descriptions.
 
-14. Practice test configuration 
-    Topic and question-count picker for adaptive practice.
+14. Practice test configuration [BUILT]
+    student/practice/page.tsx
 
-15. Diagnostic intro / first-time explainer
-    A dedicated first-run moment introducing the Diagnostic as the very first thing a new student does.
+15. Diagnostic intro / first-time explainer [NEEDED]
+    No dedicated first-run screen — only a short description inline in the New Test Setup selector card.
 
-16. Mock test instructions
-    Pre-test rules screen — timer, marking scheme (+4/-1), no-pause framing — mirroring real exam conditions.
+16. Mock test instructions [NEEDED]
+    No dedicated pre-test rules screen (timer / marking scheme / no-pause framing) — same gap as #15, covered only by a one-line description in the selector.
 
-17. Test-taking screen 
-    The quiet-mode question player. (Two implementations currently exist in the repo — confirm which is canonical.)
+17. Test-taking screen [BUILT]
+    Canonical implementation is student/tests/[id]/test-player.tsx — confirmed via link graph (every nav path goes through /student/tests/...). /tests/[id]/test-taking.tsx is orphaned dead code — nothing links to it except its own /tests/[id]/result sibling. Recommend deleting test-taking.tsx to remove the ambiguity noted in the original inventory.
 
-18. Submit confirmation 
-    Unanswered-question warning dialog before final submit.
+18. Submit confirmation [BUILT]
+    Inline dialog inside test-player.tsx (unanswered-count warning before final submit).
 
-19. Result / score screen
-    Raw score and outcome immediately after submitting a test.
+19. Result / score screen [BUILT]
+    tests/[id]/result
 
-20. Solutions / answer review 
-    Question-by-question review with correct answers and explanations.
+20. Solutions / answer review [BUILT]
+    student/tests/[id]/solutions/solutions-viewer.tsx
 
-21. Test history 
-    List of past attempts.
+21. Test history [BUILT]
+    student/history
 
 
 C. STUDENT — PERFORMANCE INTELLIGENCE
 ---------------------------------------
-22. Post-test performance breakdown 
-    Accuracy, time-per-question, topic-level weakness. Confirm scope against the full breakdown the PRD describes.
+22. Post-test performance breakdown [BUILT]
+    features/student/analytics/components/PerformanceView.tsx — accuracy, time-per-question, topic weakness, plus a Mistake Analysis donut chart.
 
-23. Learning DNA report — the helix visualization 
-    The product's signature screen: two strands per topic per subject (e.g. accuracy vs. speed), braided, with width/opacity encoding confidence. Not a bar chart or radar chart. Nothing like it exists yet — deserves the most design attention on this list.
+23. Learning DNA report — the helix visualization [NEEDED]
+    Dashboard currently shows a RadarChart labeled "Your Learning DNA" — a placeholder, not the spec'd braided-helix visualization. The dedicated /student/learning-analysis route is an explicit stub: "This expands on the Learning DNA radar... once the underlying analysis engine ships." Still the single biggest visual gap in the product — flagged in the original inventory and confirmed unchanged.
 
 
 D. STUDENT — RECOVERY & PREDICTION
 -------------------------------------
-24. Recovery plan / missions list 
-    Targeted practice missions generated from the student's weak topics.
+24. Recovery plan / missions list [NEEDED]
+    "Recovery plan & weak-topic drills" appears only as a bullet in the My Plan subscription feature list — no functional screen exists.
 
-25. AIR prediction screen 
-    Predicted All-India Rank. Must always show a confidence range, never a bare number. Uses the reserved Rank purple.
+25. AIR prediction screen [NEEDED]
+    Same pattern — "AIR Prediction with confidence range" is marketing copy on My Plan, not a real screen. No route anywhere computes or displays a predicted rank.
 
 
 E. STUDENT — AI MENTOR
 ------------------------
-26. Mentor Q&A screen 
-    Guided, grounded-only Q&A about the student's own data (e.g. "why is my Physics rank lower than Chem?"). Deliberately not an open-ended chatbot — keep it scoped.
+26. Mentor Q&A screen [NEEDED]
+    "AI Mentor Q&A" appears only as a Premium-tier pricing bullet on /onboarding/plans. No functional screen.
 
 
 F. ADMIN — INGESTION PIPELINE
 --------------------------------
-27. Admin dashboard 
-    Home hub for Admin — entry point to uploads, review queue, and question bank tools.
+27. Admin dashboard [BUILT]
+    admin/page.tsx — 8 KPI cards, Live Activity, Performance Overview, Top Batches, Weakest Topics, Quick Actions.
 
-28. PDF upload (single/multi) 
-    Upload one or more question-paper PDFs for extraction.
+28. PDF upload (single/multi) [BUILT]
+    admin/upload (multi-upload-form.tsx)
 
-29. Upload detail 
-    Page-by-page extraction status for one uploaded PDF.
+29. Upload detail [BUILT]
+    admin/uploads/[id]
 
-30. Classification panel
-    Runs and displays the subject/chapter/topic/difficulty classification pass.
+30. Classification panel [BUILT]
+    admin/uploads/[id]/classification-panel.tsx
 
-31. Validation panel 
-    Runs and displays the AI quality-assurance pass over extracted/classified questions.
+31. Validation panel [BUILT]
+    admin/uploads/[id]/validation-panel.tsx
 
-32. Answer-key panel 
-    Manual correct-option entry — source PDFs ship with no answer key.
+32. Answer-key panel [BUILT]
+    admin/uploads/[id]/answer-key-panel.tsx
 
-33. Unified pipeline panel 
-    Combined view of the extraction -> classification -> validation pipeline for an upload.
+33. Unified pipeline panel [BUILT]
+    admin/uploads/[id]/unified-panel.tsx
 
-34. Failed jobs view 
-    Visibility into failed background (Celery) jobs. The API exists; no frontend screen was found — confirm before assuming it's covered.
+34. Failed jobs view [NEEDED]
+    No frontend screen found (confirmed by repo-wide search) — same gap as originally noted.
 
 
 G. ADMIN — REVIEW & PUBLISH
 ------------------------------
-35. Review queue 
-    Confidence-sorted, filterable list of questions pending Admin review.
+35. Review queue [BUILT]
+    admin/questions — filters synced to URL, confidence-sorted.
 
-36. Question detail — edit / approve / reject 
-    Full editor for a single question, with the approve/reject/publish actions.
+36. Question detail — edit / approve / reject [BUILT]
+    admin/questions/[id] — now with Previous/Next queue navigation (keyboard + buttons).
 
-37. Bulk approve 
-    Approve multiple questions at once.
+37. Bulk approve [BUILT]
+    admin/bulk-approve
 
-38. Question bank browser 
-    Browse/search view over the published question bank — distinct from the pending-review queue. Named in the PRD; not confirmed to exist yet.
+38. Question bank browser [STUB]
+    admin/question-bank renders AdminStubPage: "isn't wired to a real endpoint yet," links out to the Review Queue instead.
 
-39. Integrity review 
-    Question bank integrity audit tooling.
+39. Integrity review [BUILT]
+    admin/integrity-review — real table wired to the integrity-audit scripts/data.
 
 
 H. SHARED PATTERNS (not standalone screens — components/states used throughout)
 -----------------------------------------------------------------------------
-40. Empty states
-    No tests taken yet, empty review queue, no recovery missions yet, etc. Voice: plain and direct, explain what happened and what to do next — no false encouragement.
+40. Empty states [BUILT]
+    Shared EmptyState component, used across student pages (progress, learning-analysis, etc).
 
-41. Loading states
-    Skeleton loading pattern. Exists for the Student portal; needs a consistent version for Admin too.
+41. Loading states [PARTIAL]
+    student/loading.tsx exists (skeleton pattern). No equivalent loading.tsx anywhere under admin/ — still needed.
 
-42. Error states
-    Error boundary pattern. Exists for the Student portal; needs a consistent version for Admin too.
+42. Error states [PARTIAL]
+    student/error.tsx exists. No equivalent error.tsx anywhere under admin/ — still needed.
 
-43. Confidence badges
-    Recurs in the review queue, question detail, and eventually the DNA report — worth designing once as a shared component.
+43. Confidence badges [BUILT]
+    Shared Badge component with a tone system, used in review queue, question detail, and student profile/analytics.
 
 
+SUMMARY
+-------
+BUILT:    27 / 43
+STUB:      1 / 43  (question bank browser)
+PARTIAL:   2 / 43  (admin loading/error states)
+NEEDED:   13 / 43
+
+Remaining gaps, roughly in priority order:
+1. Learning DNA helix visualization (#23) — the product's signature screen, currently a generic radar chart placeholder.
+2. Recovery plan (#24) and AIR prediction (#25) — both entirely unbuilt; only exist as pricing-page bullet copy. These plus #23 are the core "Performance Intelligence" pillar from the PRD and are the largest missing chunk.
+3. Auth edge cases (#4 email-pending, #5 consent gate, #6 forgot-password, #7 404) — all standard, all missing.
+4. Admin loading/error states (#41/#42) — pattern already proven in the student portal, just needs porting.
+5. Failed jobs view (#34) and Question bank browser (#38) — both have working backend/data, just no frontend.
+6. Diagnostic intro (#15) and Mock instructions (#16) — currently compressed into the New Test Setup selector; PRD implies dedicated pre-test moments.
+7. Mentor Q&A (#26) — explicit Phase 5 scope, not started.
+8. Dead code: /tests/[id]/test-taking.tsx is an orphaned duplicate of the canonical test-player — safe to delete.
