@@ -94,8 +94,20 @@ export const ComponentShowcase = () => {
         <h2 className="font-serif text-lg font-semibold">5. Helix Mastery Braid & Data Viz</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="p-6 rounded-xl border border-ink-60/15 bg-paper-card space-y-4">
-            <HelixProgress label="Kinematics & Motion" accuracy={85} speedSeconds={45} count={30} />
-            <HelixProgress label="Thermodynamics" accuracy={62} speedSeconds={75} count={25} />
+            <HelixProgress
+              label="Kinematics & Motion"
+              accuracyMastery={85}
+              speedMastery={70}
+              confidence={1}
+              questionsAttempted={30}
+            />
+            <HelixProgress
+              label="Thermodynamics"
+              accuracyMastery={62}
+              speedMastery={35}
+              confidence={0.4}
+              questionsAttempted={3}
+            />
           </div>
 
           <div className="p-6 rounded-xl border border-ink-60/15 bg-paper-card flex items-center justify-around">

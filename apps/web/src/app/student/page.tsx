@@ -1,6 +1,6 @@
-import type { TestResponse, StudentAnalyticsResponse } from "@conceptdna/shared-types";
+import type { TestResponse, StudentAnalyticsResponse, LearningDnaResponse } from "@conceptdna/shared-types";
 import { requireStudent } from "@/lib/require-student";
-import { listTests, getStudentAnalytics } from "@/shared/services";
+import { listTests, getStudentAnalytics, getLearningDna } from "@/shared/services";
 import { StudentProvider } from "@/features/student/context/StudentContext";
 import { DashboardView } from "@/features/student/dashboard/components/DashboardView";
 
@@ -21,9 +21,16 @@ export default async function StudentDashboardPage() {
     analytics = null;
   }
 
+  let learningDna: LearningDnaResponse | null = null;
+  try {
+    learningDna = await getLearningDna(accessToken);
+  } catch {
+    learningDna = null;
+  }
+
   return (
     <StudentProvider profile={profile} accessToken={accessToken}>
-      <DashboardView profile={profile} tests={tests} analytics={analytics} />
+      <DashboardView profile={profile} tests={tests} analytics={analytics} learningDna={learningDna} />
     </StudentProvider>
   );
 }

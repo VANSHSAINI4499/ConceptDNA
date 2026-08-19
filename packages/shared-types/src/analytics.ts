@@ -49,3 +49,22 @@ export interface StudentAnalyticsResponse {
   topics: TopicPerformance[];
   progression: TestProgressionItem[];
 }
+
+export interface TopicMasteryItem {
+  topic: string;
+  accuracy_mastery: number;
+  speed_mastery: number;
+  confidence: number;
+  questions_attempted: number;
+  questions_correct: number;
+}
+
+export interface SubjectMastery {
+  subject: string;
+  topics: TopicMasteryItem[];
+}
+
+export interface LearningDnaResponse {
+  subjects: SubjectMastery[];
+  has_data: boolean;
+}

@@ -7,6 +7,7 @@ import type {
   ClassificationJob,
   ExtractionJob,
   IntegrityReviewResolveRequest,
+  LearningDnaResponse,
   PaginatedQuestions,
   QuestionDetailResponse,
   QuestionListFilters,
@@ -677,6 +678,15 @@ export async function listTests(
 
 export async function getStudentAnalytics(accessToken: string): Promise<StudentAnalyticsResponse> {
   const res = await fetch(`${API_BASE_URL}/analytics/summary`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getLearningDna(accessToken: string): Promise<LearningDnaResponse> {
+  const res = await fetch(`${API_BASE_URL}/analytics/learning-dna`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });

@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import type { TestResponse, StudentAnalyticsResponse } from "@conceptdna/shared-types";
+import type { TestResponse, StudentAnalyticsResponse, LearningDnaResponse } from "@conceptdna/shared-types";
 import type { ProfileResponse } from "@/shared/services";
 import StudentHeader from "@/components/student/StudentHeader";
 import PageContainer from "@/components/student/PageContainer";
@@ -11,6 +11,7 @@ import EmptyState from "@/components/EmptyState";
 import StatCard from "@/components/StatCard";
 import ChecklistCard from "@/components/ChecklistCard";
 import MetricChart from "@/components/MetricChart";
+import HelixProgress from "@/components/HelixProgress";
 import { SparklesIcon, TrendingUpIcon, DnaIcon } from "@/components/Icons";
 
 const SUBJECT_TONE: Record<string, string> = {
@@ -38,13 +39,22 @@ export interface DashboardViewProps {
   profile: ProfileResponse;
   tests: TestResponse[];
   analytics: StudentAnalyticsResponse | null;
+  learningDna: LearningDnaResponse | null;
 }
 
-export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, analytics }) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, analytics, learningDna }) => {
   const overall = analytics?.overall ?? null;
   const subjects = analytics?.subjects.filter((s) => s.questions_attempted > 0) ?? [];
   const progression = analytics?.progression ?? [];
   const topics = analytics?.topics.filter((t) => t.questions_attempted >= 3) ?? [];
+
+  // Top 3 topics by attempt count, across all subjects, for the dashboard's
+  // compact preview — the full per-subject breakdown lives on
+  // /student/learning-analysis.
+  const topMasteryTopics = (learningDna?.subjects ?? [])
+    .flatMap((s) => s.topics.map((t) => ({ ...t, subject: s.subject })))
+    .sort((a, b) => b.questions_attempted - a.questions_attempted)
+    .slice(0, 3);
 
   const completedTests = tests.filter((t) => t.status === "submitted");
   const completedTestsCount = completedTests.length;
@@ -186,21 +196,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, an
             </p>
           )}
         </Card>
-        <Card className="flex flex-col items-center justify-center text-center">
-          <div className="flex items-center gap-2 self-start mb-2">
+        <Card className={learningDna?.has_data ? "" : "flex flex-col items-center justify-center text-center"}>
+          <div className="flex items-center justify-between mb-3">
             <h4 className="font-serif text-sm font-semibold text-ink">Your Learning DNA</h4>
-            <Badge tone="neutral" size="xs">Coming Soon</Badge>
+            {learningDna?.has_data && (
+              <Link href="/student/learning-analysis" className="text-xs text-helix font-medium">
+                View All
+              </Link>
+            )}
           </div>
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-helix/10 text-helix my-3">
-            <DnaIcon size={22} />
-          </div>
-          <p className="text-xs text-ink-60 leading-relaxed">
-            The braided-strand mastery visualization isn&apos;t built yet — it needs the full analysis engine behind it,
-            not just a stand-in chart.
-          </p>
-          <Link href="/student/learning-analysis" className="text-xs text-helix font-medium mt-3">
-            See what&apos;s available today →
-          </Link>
+          {learningDna?.has_data ? (
+            <div className="space-y-4">
+              {topMasteryTopics.map((t) => (
+                <HelixProgress
+                  key={`${t.subject}-${t.topic}`}
+                  label={t.topic}
+                  accuracyMastery={t.accuracy_mastery}
+                  speedMastery={t.speed_mastery}
+                  confidence={t.confidence}
+                  questionsAttempted={t.questions_attempted}
+                />
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-helix/10 text-helix my-3 mx-auto">
+                <DnaIcon size={22} />
+              </div>
+              <p className="text-xs text-ink-60 leading-relaxed">
+                Not enough attempts yet to chart your mastery per topic — this fills in as you complete tests.
+              </p>
+              <Link href="/student/learning-analysis" className="text-xs text-helix font-medium mt-3">
+                See what&apos;s available today →
+              </Link>
+            </>
+          )}
         </Card>
       </section>
 

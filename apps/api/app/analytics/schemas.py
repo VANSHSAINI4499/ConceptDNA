@@ -52,3 +52,24 @@ class StudentAnalyticsResponse(BaseModel):
     difficulties: list[DifficultyPerformance]
     topics: list[TopicPerformance]
     progression: list[TestProgressionItem]
+
+
+class TopicMasteryItem(BaseModel):
+    topic: str
+    accuracy_mastery: float
+    speed_mastery: float
+    confidence: float
+    questions_attempted: int
+    questions_correct: int
+
+
+class SubjectMastery(BaseModel):
+    subject: str
+    topics: list[TopicMasteryItem]
+
+
+class LearningDnaResponse(BaseModel):
+    subjects: list[SubjectMastery]
+    # False until at least one topic has a mastery row — lets the frontend
+    # show an honest "not enough data yet" state instead of an empty helix.
+    has_data: bool

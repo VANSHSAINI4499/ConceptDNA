@@ -1,10 +1,13 @@
 """Test generation ("intelligent selection", no AI call) and attempt lifecycle.
 
 Phase 4 per Phases.md: Diagnostic/Practice/Mock generation + attempt capture,
-ending in a raw score — the richer topic/time/difficulty breakdown is
-Phase 5's Performance Analysis, not built here.
+ending in a raw score. finalize_attempt also triggers Phase 5's Learning
+DNA recomputation (app/analytics/mastery.py) as a side effect of a
+successful submit — see that call site's comment for why it's
+synchronous rather than a queued job.
 """
 
+import logging
 import random
 import uuid
 from datetime import datetime, timezone
@@ -12,9 +15,12 @@ from datetime import datetime, timezone
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from app.analytics.mastery import recompute_topic_mastery_for_attempt
 from app.questions.models import Option, Question
 from app.tests.models import Attempt, AttemptAnswer, Test, TestQuestion
 from app.tests.schemas import PracticeConfig
+
+logger = logging.getLogger("tests")
 
 SUBJECTS = ("Physics", "Chemistry", "Botany", "Zoology")
 
@@ -245,6 +251,20 @@ def finalize_attempt(db: Session, attempt: Attempt) -> dict:
     # else: another concurrent request already won the race and committed
     # this exact same (deterministic) result — nothing left to write.
     db.commit()
+
+    if outcome.rowcount == 1:
+        # Synchronous, not a queued Celery job (Rules.md names this as a
+        # candidate) — scoring above is already synchronous despite Rules.md
+        # naming it too, and per-attempt mastery recompute is bounded work
+        # (one test's worth of topics), so matching that existing precedent
+        # beats adding a new async job type for this pass. Rules.md's other
+        # line — never fail a submission because this step errors — is why
+        # this is try/except'd: the score above is already committed and
+        # correct regardless of what happens here.
+        try:
+            recompute_topic_mastery_for_attempt(db, attempt)
+        except Exception:
+            logger.exception("Learning DNA recompute failed for attempt %s", attempt.id)
 
     total_questions = len(test.questions)
     return {

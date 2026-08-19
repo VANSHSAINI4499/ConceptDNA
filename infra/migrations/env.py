@@ -10,6 +10,7 @@ from sqlalchemy import engine_from_config, pool
 # alembic.ini's prepend_sys_path (which is relative to the invocation cwd).
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "apps", "api"))
 
+from app.analytics import models as analytics_models  # noqa: F401,E402
 from app.auth import models as auth_models  # noqa: F401,E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import Base  # noqa: E402
