@@ -11,17 +11,14 @@ import EmptyState from "@/components/EmptyState";
 import StatCard from "@/components/StatCard";
 import ChecklistCard from "@/components/ChecklistCard";
 import MetricChart from "@/components/MetricChart";
-import { RadarChart } from "@/components/dataviz/DataVizCharts";
-import { SparklesIcon, TrendingUpIcon } from "@/components/Icons";
+import { SparklesIcon, TrendingUpIcon, DnaIcon } from "@/components/Icons";
 
-// Illustrative until per-subject accuracy is wired from StudentAnalyticsResponse.subjects
-// into this component's props — see Memory.md before changing.
-const SUBJECT_PERFORMANCE = [
-  { name: "Physics", accuracy: 74, tone: "#3b82f6" },
-  { name: "Chemistry", accuracy: 80, tone: "#ef4444" },
-  { name: "Botany", accuracy: 86, tone: "#22c55e" },
-  { name: "Zoology", accuracy: 79, tone: "#8b5cf6" },
-];
+const SUBJECT_TONE: Record<string, string> = {
+  Physics: "#3b82f6",
+  Chemistry: "#ef4444",
+  Botany: "#22c55e",
+  Zoology: "#8b5cf6",
+};
 
 function formatDate(dateStr: string): string {
   try {
@@ -40,15 +37,30 @@ function formatDate(dateStr: string): string {
 export interface DashboardViewProps {
   profile: ProfileResponse;
   tests: TestResponse[];
-  overall: StudentAnalyticsResponse["overall"] | null;
+  analytics: StudentAnalyticsResponse | null;
 }
 
-export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, overall }) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, analytics }) => {
+  const overall = analytics?.overall ?? null;
+  const subjects = analytics?.subjects.filter((s) => s.questions_attempted > 0) ?? [];
+  const progression = analytics?.progression ?? [];
+  const topics = analytics?.topics.filter((t) => t.questions_attempted >= 3) ?? [];
+
   const completedTests = tests.filter((t) => t.status === "submitted");
   const completedTestsCount = completedTests.length;
+  const inProgressTest = tests.find((t) => t.status === "in_progress") ?? null;
   const questionsSolvedCount = overall?.questions_attempted ?? 0;
   const accuracyPercentage = overall?.accuracy_percentage ?? null;
   const avgTimePerQuestion = overall?.average_time_per_question_seconds ?? null;
+
+  // Weakest real subject/topic, used for the insight banner and Next Best
+  // Step — derived from actually-attempted questions, not fabricated.
+  const weakestSubject = subjects.length
+    ? [...subjects].sort((a, b) => (a.accuracy_percentage ?? 100) - (b.accuracy_percentage ?? 100))[0]
+    : null;
+  const weakestTopic = topics.length
+    ? [...topics].sort((a, b) => (a.accuracy_percentage ?? 100) - (b.accuracy_percentage ?? 100))[0]
+    : null;
 
   return (
     <PageContainer>
@@ -84,8 +96,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, ov
       <div className="mb-6 flex items-start gap-3 rounded-lg bg-helix/5 border border-helix/15 p-4">
         <SparklesIcon size={18} className="text-helix shrink-0 mt-0.5" />
         <p className="text-sm text-ink">
-          {accuracyPercentage !== null
-            ? "Your recent performance shows an opportunity to improve time management in Physics."
+          {weakestSubject
+            ? `Your weakest subject right now is ${weakestSubject.subject} at ${Math.round(
+                weakestSubject.accuracy_percentage ?? 0
+              )}% accuracy.`
             : "Take your first Diagnostic Test to unlock a personalized performance snapshot."}
         </p>
       </div>
@@ -93,8 +107,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, ov
       {/* Stat strip (6 cards) + Next Best Step */}
       <section className="mb-10 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
         <div className="grid grid-cols-2 md:grid-cols-3 gap-5">
-          <StatCard label="NEET Predicted Score" value="612" unit="/ 720" tone="rank" />
-          <StatCard label="Platform Rank" value="#4,821" tone="rank" />
+          <StatCard label="NEET Predicted Score" value="—" tone="rank" preview />
+          <StatCard label="Platform Rank" value="—" tone="rank" preview />
           <StatCard
             label="Overall Accuracy"
             value={accuracyPercentage !== null ? `${Math.round(accuracyPercentage)}%` : "—"}
@@ -102,8 +116,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, ov
           />
           <StatCard
             label="Avg Time / Question"
-            value={avgTimePerQuestion ? Math.round(avgTimePerQuestion) : "52"}
-            unit="sec"
+            value={avgTimePerQuestion !== null ? Math.round(avgTimePerQuestion) : "—"}
+            unit={avgTimePerQuestion !== null ? "sec" : undefined}
             tone="helix"
           />
           <StatCard label="Tests Completed" value={completedTestsCount} tone="helix" />
@@ -112,16 +126,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, ov
 
         <Card className="flex flex-col">
           <h4 className="font-serif text-sm font-semibold text-ink">Your Next Best Step</h4>
-          <div className="mt-3 flex-1">
-            <p className="text-sm font-medium text-ink">Physics — Laws of Motion</p>
-            <p className="text-xs text-ink-60 mt-0.5">Recommended Practice</p>
-            <p className="text-xs text-ink-60 mt-3 leading-relaxed">
-              Accuracy is good, but you are spending more time than expected on application-based questions.
-            </p>
-          </div>
-          <Link href="/student/practice" className="mt-4">
-            <Button size="sm" fullWidth>Practice Now →</Button>
-          </Link>
+          {weakestTopic ? (
+            <>
+              <div className="mt-3 flex-1">
+                <p className="text-sm font-medium text-ink">
+                  {weakestTopic.subject}
+                  {weakestTopic.topic ? ` — ${weakestTopic.topic}` : weakestTopic.chapter ? ` — ${weakestTopic.chapter}` : ""}
+                </p>
+                <p className="text-xs text-ink-60 mt-0.5">Recommended Practice</p>
+                <p className="text-xs text-ink-60 mt-3 leading-relaxed">
+                  {Math.round(weakestTopic.accuracy_percentage ?? 0)}% accuracy across {weakestTopic.questions_attempted}{" "}
+                  attempted questions here — your lowest-scoring topic with enough attempts to be meaningful.
+                </p>
+              </div>
+              <Link href="/student/practice" className="mt-4">
+                <Button size="sm" fullWidth>Practice Now →</Button>
+              </Link>
+            </>
+          ) : (
+            <div className="mt-3 flex-1">
+              <p className="text-xs text-ink-60 leading-relaxed">
+                Complete a few tests and this fills in with your actual lowest-scoring topic — not a guess.
+              </p>
+            </div>
+          )}
         </Card>
       </section>
 
@@ -130,55 +158,58 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, ov
         <MetricChart
           title="Your Preparation Trend"
           type="sparkline"
-          data={
-            completedTests.length > 0
-              ? completedTests.slice(0, 6).map((t, i) => ({ label: `T${i + 1}`, value: t.question_count ?? 0 }))
-              : [
-                  { label: "T1", value: 529 },
-                  { label: "T2", value: 545 },
-                  { label: "T3", value: 560 },
-                  { label: "T4", value: 590 },
-                  { label: "T5", value: 612 },
-                ]
-          }
+          data={progression
+            .slice()
+            .reverse()
+            .slice(0, 6)
+            .map((p, i) => ({ label: `T${i + 1}`, value: p.score }))}
         />
         <Card>
           <div className="flex items-center justify-between mb-4">
             <h4 className="font-serif text-sm font-semibold text-ink">Subject Performance</h4>
             <Link href="/student/performance" className="text-xs text-helix font-medium">View All</Link>
           </div>
-          <div className="space-y-4">
-            {SUBJECT_PERFORMANCE.map((s) => (
-              <div key={s.name}>
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="flex items-center gap-2 text-ink">
-                    <span className="h-2 w-2 rounded-full shrink-0" style={{ background: s.tone }} />
-                    {s.name}
-                  </span>
-                  <span className="font-mono text-ink-60">{s.accuracy}%</span>
-                </div>
-                <div className="h-1.5 rounded-full bg-paper-muted overflow-hidden">
-                  <div className="h-full rounded-full" style={{ width: `${s.accuracy}%`, background: s.tone }} />
-                </div>
-              </div>
-            ))}
-          </div>
+          {subjects.length > 0 ? (
+            <div className="space-y-4">
+              {subjects.map((s) => {
+                const accuracy = Math.round(s.accuracy_percentage ?? 0);
+                const tone = SUBJECT_TONE[s.subject] ?? "#6b7280";
+                return (
+                  <div key={s.subject}>
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="flex items-center gap-2 text-ink">
+                        <span className="h-2 w-2 rounded-full shrink-0" style={{ background: tone }} />
+                        {s.subject}
+                      </span>
+                      <span className="font-mono text-ink-60">{accuracy}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-paper-muted overflow-hidden">
+                      <div className="h-full rounded-full" style={{ width: `${accuracy}%`, background: tone }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-ink-60 leading-relaxed">
+              No subject breakdown yet — this fills in once you've attempted questions in at least one subject.
+            </p>
+          )}
         </Card>
-        <Card className="flex flex-col items-center">
-          <h4 className="font-serif text-sm font-semibold text-ink self-start mb-2">Your Learning DNA</h4>
-          <RadarChart
-            tone="rank"
-            data={[
-              { label: "Accuracy", value: 78 },
-              { label: "Time Management", value: 52 },
-              { label: "Concept Strength", value: 70 },
-              { label: "Consistency", value: 64 },
-              { label: "Question Selection", value: 58 },
-              { label: "Mistake Pattern", value: 45 },
-            ]}
-          />
-          <Link href="/student/learning-analysis" className="text-xs text-helix font-medium mt-2">
-            Explore Full Analysis →
+        <Card className="flex flex-col items-center justify-center text-center">
+          <div className="flex items-center gap-2 self-start mb-2">
+            <h4 className="font-serif text-sm font-semibold text-ink">Your Learning DNA</h4>
+            <Badge tone="neutral" size="xs">Coming Soon</Badge>
+          </div>
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-helix/10 text-helix my-3">
+            <DnaIcon size={22} />
+          </div>
+          <p className="text-xs text-ink-60 leading-relaxed">
+            The braided-strand mastery visualization isn't built yet — it needs the full analysis engine behind it,
+            not just a stand-in chart.
+          </p>
+          <Link href="/student/learning-analysis" className="text-xs text-helix font-medium mt-3">
+            See what's available today →
           </Link>
         </Card>
       </section>
@@ -272,29 +303,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, ov
 
       {/* Today's Plan / Upcoming Test / Recent Tests */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <ChecklistCard
-          items={[
-            { task: "Physics Practice - 20 Questions", done: true },
-            { task: "Review Mistakes - 10 min", done: true },
-            { task: "Chemistry Revision - 15 min", done: false },
-            { task: "Biology Practice - 20 Questions", done: false },
-          ]}
-        />
+        <ChecklistCard items={[]} />
 
         <Card>
           <div className="flex items-center justify-between mb-3">
-            <h4 className="font-serif text-sm font-semibold text-ink">Upcoming Test</h4>
+            <h4 className="font-serif text-sm font-semibold text-ink">
+              {inProgressTest ? "Continue Test" : "Upcoming Test"}
+            </h4>
             <TrendingUpIcon size={14} className="text-rank" />
           </div>
-          <p className="text-sm font-medium text-ink">NEET Full Test #05</p>
-          <p className="text-xs text-ink-60 mt-1">Sunday, 24 August 2026 · 10:00 AM</p>
-          <div className="mt-4 flex items-center gap-2">
-            <span className="font-mono text-2xl font-bold text-rank">24</span>
-            <span className="text-xs text-ink-60">days left</span>
-          </div>
-          <Link href="/student/tests" className="block mt-4">
-            <Button variant="secondary" size="sm" fullWidth>View Details →</Button>
-          </Link>
+          {inProgressTest ? (
+            <>
+              <p className="text-sm font-medium text-ink">{inProgressTest.test_type.toUpperCase()} Test</p>
+              <p className="text-xs text-ink-60 mt-1">Started {formatDate(inProgressTest.created_at)} · in progress</p>
+              <Link href={`/student/tests/${inProgressTest.id}`} className="block mt-4">
+                <Button size="sm" fullWidth>Resume →</Button>
+              </Link>
+            </>
+          ) : (
+            <>
+              <p className="text-xs text-ink-60 leading-relaxed">
+                No test scheduled — test scheduling isn't wired up yet. Start one whenever you're ready.
+              </p>
+              <Link href="/student/tests/new" className="block mt-4">
+                <Button variant="secondary" size="sm" fullWidth>Start a Test →</Button>
+              </Link>
+            </>
+          )}
         </Card>
 
         <Card padding="none" className="overflow-hidden lg:col-span-1">

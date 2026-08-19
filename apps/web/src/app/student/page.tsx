@@ -14,16 +14,16 @@ export default async function StudentDashboardPage() {
     tests = [];
   }
 
-  let overallAccuracy: StudentAnalyticsResponse["overall"] | null = null;
+  let analytics: StudentAnalyticsResponse | null = null;
   try {
-    overallAccuracy = (await getStudentAnalytics(accessToken)).overall;
+    analytics = await getStudentAnalytics(accessToken);
   } catch {
-    overallAccuracy = null;
+    analytics = null;
   }
 
   return (
     <StudentProvider profile={profile} accessToken={accessToken}>
-      <DashboardView profile={profile} tests={tests} overall={overallAccuracy} />
+      <DashboardView profile={profile} tests={tests} analytics={analytics} />
     </StudentProvider>
   );
 }
