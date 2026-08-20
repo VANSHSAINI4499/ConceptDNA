@@ -6,9 +6,11 @@ import type {
   BulkApproveResponse,
   ClassificationJob,
   ExtractionJob,
+  AirPredictionResponse,
   IntegrityReviewResolveRequest,
   LearningDnaResponse,
   PaginatedQuestions,
+  RecoveryMissionsResponse,
   QuestionDetailResponse,
   QuestionListFilters,
   QuestionRejectRequest,
@@ -687,6 +689,24 @@ export async function getStudentAnalytics(accessToken: string): Promise<StudentA
 
 export async function getLearningDna(accessToken: string): Promise<LearningDnaResponse> {
   const res = await fetch(`${API_BASE_URL}/analytics/learning-dna`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getAirPrediction(accessToken: string): Promise<AirPredictionResponse> {
+  const res = await fetch(`${API_BASE_URL}/analytics/air-prediction`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getRecoveryMissions(accessToken: string): Promise<RecoveryMissionsResponse> {
+  const res = await fetch(`${API_BASE_URL}/recovery/missions`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });

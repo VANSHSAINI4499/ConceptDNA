@@ -21,6 +21,7 @@ import {
   LogOutIcon,
   MenuIcon,
   XIcon,
+  TargetIcon,
 } from "@/components/Icons";
 
 interface SidebarProps {
@@ -36,6 +37,7 @@ const NAV_ITEMS = [
   { href: "/student/practice", label: "Practice", icon: ZapIcon },
   { href: "/student/performance", label: "Performance", icon: BarChartIcon },
   { href: "/student/learning-analysis", label: "Learning Analysis", icon: BrainIcon },
+  { href: "/student/recovery", label: "Recovery Plan", icon: TargetIcon },
   { href: "/student/study-material", label: "Study Material", icon: BookOpenIcon },
   { href: "/student/progress", label: "Progress", icon: TrendingUpIcon },
   { href: "/student/mistake-book", label: "Mistake Book", icon: XCircleIcon },

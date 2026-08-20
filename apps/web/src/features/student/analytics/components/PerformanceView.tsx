@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import type { StudentAnalyticsResponse } from "@conceptdna/shared-types";
+import type { StudentAnalyticsResponse, AirPredictionResponse } from "@conceptdna/shared-types";
 import type { ProfileResponse } from "@/shared/services";
 import StudentHeader from "@/components/student/StudentHeader";
 import PageContainer from "@/components/student/PageContainer";
@@ -38,9 +38,10 @@ const CANONICAL_SUBJECT_SYLLABUS: Record<string, string> = {
 export interface PerformanceViewProps {
   profile: ProfileResponse;
   analytics: StudentAnalyticsResponse;
+  airPrediction?: AirPredictionResponse | null;
 }
 
-export const PerformanceView: React.FC<PerformanceViewProps> = ({ profile, analytics }) => {
+export const PerformanceView: React.FC<PerformanceViewProps> = ({ profile, analytics, airPrediction }) => {
   const { overall, subjects, difficulties, topics, progression } = analytics;
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>("All");
 
@@ -565,10 +566,11 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ profile, analy
           <div>
             <h2 className="font-serif text-lg font-semibold text-ink">Intelligence Engine Integration Points</h2>
             <p className="text-xs text-ink-60">
-              Learning DNA is live. AIR Prediction and Recovery activate here once Phase 6 ships.
+              Learning DNA, Recovery, and AIR Prediction are all live — AIR Prediction is a provisional estimate
+              until real historical data replaces the current reference model.
             </p>
           </div>
-          <Badge tone="rank">Roadmap</Badge>
+          <Badge tone="helix">Live</Badge>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -604,43 +606,63 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ profile, analy
             </CardFooter>
           </Card>
 
-          {/* AIR Prediction Integration Placeholder (Phase 6) */}
-          <Card className="border-dashed border-ink-60/30 bg-paper-card/40 relative overflow-hidden flex flex-col justify-between">
+          {/* AIR Prediction — real, built (Phase 6), but permanently
+              provisional by nature (cold-start reference data, not a
+              verified historical dataset — see app/air_prediction). */}
+          <Card className="border-rank/30 bg-rank/5 relative overflow-hidden flex flex-col justify-between">
             <CardHeader>
               <div className="flex items-center justify-between mb-2">
                 <CardTitle className="text-base text-ink flex items-center gap-2">
-                  🏆 AIR Prediction Engine
+                  🏆 AIR Prediction
                 </CardTitle>
-                <Badge tone="rank">Phase 6 Engine</Badge>
+                <Badge tone="rank">{airPrediction?.has_data ? "Estimated" : "Live"}</Badge>
               </div>
               <CardDescription className="text-xs text-ink-60">
-                All-India Rank estimation based on NEET distribution trends.
+                All-India Rank estimation — always a range, never a single number.
               </CardDescription>
             </CardHeader>
-            <CardContent className="py-6 flex flex-col items-center justify-center text-center">
-              <div className="h-12 w-12 rounded-full bg-rank/10 flex items-center justify-center text-rank text-xl mb-3">
-                🎯
-              </div>
-              <p className="text-sm font-medium text-ink mb-1">
-                Your AIR prediction will appear after the rank estimation engine is enabled.
-              </p>
-              <p className="text-xs text-ink-60 max-w-xs">
-                Ranged percentile scaling grounded on historical NEET score distributions.
-              </p>
-            </CardContent>
+            {airPrediction?.has_data ? (
+              <CardContent className="py-4 flex flex-col items-center justify-center text-center">
+                <div className="font-mono text-2xl font-bold text-rank tabular-nums">
+                  {airPrediction.predicted_rank_low?.toLocaleString("en-IN")}
+                  {" – "}
+                  {airPrediction.predicted_rank_high?.toLocaleString("en-IN")}
+                </div>
+                <p className="text-[11px] text-ink-60 mt-1">
+                  estimated AIR · {airPrediction.predicted_marks_low}–{airPrediction.predicted_marks_high} / 720 ·{" "}
+                  {airPrediction.confidence_basis}
+                </p>
+                <p className="text-[10px] text-ink-60 mt-3 max-w-xs leading-relaxed">{airPrediction.methodology_note}</p>
+              </CardContent>
+            ) : (
+              <CardContent className="py-6 flex flex-col items-center justify-center text-center">
+                <div className="h-12 w-12 rounded-full bg-rank/10 flex items-center justify-center text-rank text-xl mb-3">
+                  🎯
+                </div>
+                <p className="text-sm font-medium text-ink mb-1">
+                  Your AIR estimate will appear after your first Diagnostic or Mock test.
+                </p>
+                <p className="text-xs text-ink-60 max-w-xs">
+                  Always a range, never a bare number — narrows as you complete more tests.
+                </p>
+              </CardContent>
+            )}
             <CardFooter className="bg-ink-60/5 border-t border-ink-60/10 text-center py-2.5">
-              <span className="text-[10px] font-mono text-ink-60">Status: Awaiting Phase 6 Backend Engine</span>
+              <span className="text-[10px] font-mono text-ink-60">
+                {airPrediction?.has_data ? "Provisional estimate, not an official AIR" : "Awaiting first attempt"}
+              </span>
             </CardFooter>
           </Card>
 
-          {/* Recovery Engine Integration Placeholder (Phase 6) */}
-          <Card className="border-dashed border-ink-60/30 bg-paper-card/40 relative overflow-hidden flex flex-col justify-between">
+          {/* Recovery Engine — real, built (Phase 6). Links out to the
+              dedicated view rather than duplicating it here. */}
+          <Card className="border-signal/30 bg-signal/5 relative overflow-hidden flex flex-col justify-between">
             <CardHeader>
               <div className="flex items-center justify-between mb-2">
                 <CardTitle className="text-base text-ink flex items-center gap-2">
                   ⚡ Recovery Engine
                 </CardTitle>
-                <Badge tone="signal">Phase 6 Engine</Badge>
+                <Badge tone="signal">Live</Badge>
               </div>
               <CardDescription className="text-xs text-ink-60">
                 Targeted practice recommendations for weak topics.
@@ -651,14 +673,16 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ profile, analy
                 ⚡
               </div>
               <p className="text-sm font-medium text-ink mb-1">
-                Practice recommendations will appear after Learning DNA is available.
+                Recovery missions update as your Learning DNA does.
               </p>
               <p className="text-xs text-ink-60 max-w-xs">
-                Automated micro-practice generation targeting your weakest conceptual nodes.
+                Practice generated from topics with enough data to confidently call them weak — not just untested.
               </p>
             </CardContent>
             <CardFooter className="bg-ink-60/5 border-t border-ink-60/10 text-center py-2.5">
-              <span className="text-[10px] font-mono text-ink-60">Status: Awaiting Phase 6 Backend Engine</span>
+              <Link href="/student/recovery" className="text-[11px] font-medium text-signal">
+                View Recovery Plan →
+              </Link>
             </CardFooter>
           </Card>
         </div>

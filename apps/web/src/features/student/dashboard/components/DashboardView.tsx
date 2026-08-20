@@ -1,6 +1,11 @@
 import React from "react";
 import Link from "next/link";
-import type { TestResponse, StudentAnalyticsResponse, LearningDnaResponse } from "@conceptdna/shared-types";
+import type {
+  TestResponse,
+  StudentAnalyticsResponse,
+  LearningDnaResponse,
+  AirPredictionResponse,
+} from "@conceptdna/shared-types";
 import type { ProfileResponse } from "@/shared/services";
 import StudentHeader from "@/components/student/StudentHeader";
 import PageContainer from "@/components/student/PageContainer";
@@ -21,6 +26,14 @@ const SUBJECT_TONE: Record<string, string> = {
   Zoology: "#8b5cf6",
 };
 
+// NEET/AIR ranks are always discussed in lakhs in India, not thousands —
+// "15L" reads naturally here, "1500K" doesn't.
+function formatRank(n: number): string {
+  if (n >= 100_000) return `${(n / 100_000).toFixed(1).replace(/\.0$/, "")}L`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
+  return String(n);
+}
+
 function formatDate(dateStr: string): string {
   try {
     const d = new Date(dateStr);
@@ -40,9 +53,16 @@ export interface DashboardViewProps {
   tests: TestResponse[];
   analytics: StudentAnalyticsResponse | null;
   learningDna: LearningDnaResponse | null;
+  airPrediction: AirPredictionResponse | null;
 }
 
-export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, analytics, learningDna }) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  profile,
+  tests,
+  analytics,
+  learningDna,
+  airPrediction,
+}) => {
   const overall = analytics?.overall ?? null;
   const subjects = analytics?.subjects.filter((s) => s.questions_attempted > 0) ?? [];
   const progression = analytics?.progression ?? [];
@@ -107,8 +127,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, an
       {/* Stat strip (6 cards) + Next Best Step */}
       <section className="mb-10 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
         <div className="grid grid-cols-2 md:grid-cols-3 gap-5">
-          <StatCard label="NEET Predicted Score" value="—" tone="rank" preview />
-          <StatCard label="Platform Rank" value="—" tone="rank" preview />
+          <StatCard
+            label="NEET Predicted Score"
+            value={
+              airPrediction?.has_data
+                ? `${airPrediction.predicted_marks_low}–${airPrediction.predicted_marks_high}`
+                : "—"
+            }
+            unit={airPrediction?.has_data ? "/ 720 (est.)" : undefined}
+            tone="rank"
+            preview={!airPrediction?.has_data}
+          />
+          <StatCard
+            label="Predicted AIR"
+            value={
+              airPrediction?.has_data && airPrediction.predicted_rank_low && airPrediction.predicted_rank_high
+                ? `${formatRank(airPrediction.predicted_rank_low)}–${formatRank(airPrediction.predicted_rank_high)}`
+                : "—"
+            }
+            unit={airPrediction?.has_data ? "est. range" : undefined}
+            tone="rank"
+            preview={!airPrediction?.has_data}
+          />
           <StatCard
             label="Overall Accuracy"
             value={accuracyPercentage !== null ? `${Math.round(accuracyPercentage)}%` : "—"}
@@ -139,7 +179,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, an
                   attempted questions here — your lowest-scoring topic with enough attempts to be meaningful.
                 </p>
               </div>
-              <Link href="/student/practice" className="mt-4">
+              <Link href="/student/recovery" className="mt-4">
                 <Button size="sm" fullWidth>Practice Now →</Button>
               </Link>
             </>

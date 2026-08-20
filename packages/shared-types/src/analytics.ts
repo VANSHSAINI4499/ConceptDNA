@@ -68,3 +68,14 @@ export interface LearningDnaResponse {
   subjects: SubjectMastery[];
   has_data: boolean;
 }
+
+export interface AirPredictionResponse {
+  has_data: boolean;
+  predicted_marks_low: number | null;
+  predicted_marks_high: number | null;
+  predicted_rank_low: number | null;
+  predicted_rank_high: number | null;
+  percentile_estimate: number | null;
+  confidence_basis: string | null;
+  methodology_note: string | null;
+}

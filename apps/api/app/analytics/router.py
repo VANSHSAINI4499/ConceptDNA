@@ -3,6 +3,8 @@ from collections import defaultdict
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.air_prediction.schemas import AirPredictionResponse
+from app.air_prediction.service import predict_air
 from app.analytics.models import TopicMastery
 from app.analytics.schemas import (
     LearningDnaResponse,
@@ -55,3 +57,11 @@ def get_learning_dna(
         subjects=[SubjectMastery(subject=subject, topics=topics) for subject, topics in by_subject.items()],
         has_data=len(rows) > 0,
     )
+
+
+@router.get("/air-prediction", response_model=AirPredictionResponse)
+def get_air_prediction(
+    student: Profile = Depends(require_role("student")),
+    db: Session = Depends(get_db),
+) -> AirPredictionResponse:
+    return predict_air(db, student.id)

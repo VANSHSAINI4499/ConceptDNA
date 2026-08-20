@@ -10,6 +10,7 @@ from app.admin.router import router as admin_router
 from app.analytics.router import router as analytics_router
 from app.auth.router import router as auth_router
 from app.core.config import get_settings
+from app.recovery_engine.router import router as recovery_router
 from app.tests.router import attempts_router, router as tests_router
 
 logger = logging.getLogger("conceptdna")
@@ -62,6 +63,7 @@ app.include_router(admin_router)
 app.include_router(tests_router)
 app.include_router(attempts_router)
 app.include_router(analytics_router)
+app.include_router(recovery_router)
 
 
 @app.get("/health")

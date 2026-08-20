@@ -1,10 +1,18 @@
+import type { AirPredictionResponse } from "@conceptdna/shared-types";
 import { requireStudent } from "@/lib/require-student";
-import { getStudentAnalytics } from "@/shared/services";
+import { getStudentAnalytics, getAirPrediction } from "@/shared/services";
 import { AnalyticsProvider } from "@/features/student/analytics/context/AnalyticsContext";
 import { PerformanceView } from "@/features/student/analytics/components/PerformanceView";
 
 export default async function PerformancePage() {
   const { profile, accessToken } = await requireStudent();
+
+  let airPrediction: AirPredictionResponse | null = null;
+  try {
+    airPrediction = await getAirPrediction(accessToken);
+  } catch {
+    airPrediction = null;
+  }
 
   let analytics;
   try {
@@ -37,7 +45,7 @@ export default async function PerformancePage() {
 
   return (
     <AnalyticsProvider analytics={analytics}>
-      <PerformanceView profile={profile} analytics={analytics} />
+      <PerformanceView profile={profile} analytics={analytics} airPrediction={airPrediction} />
     </AnalyticsProvider>
   );
 }
