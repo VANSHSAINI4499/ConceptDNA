@@ -1,6 +1,6 @@
 # ConceptDNA — Question Bank Integrity Audit
 
-Generated: 2026-08-12T15:35:10.069357+00:00
+Generated: 2026-08-20T08:57:13.891058+00:00
 
 **This is a read-only audit. No database records were modified — see §Verification at the end.**
 
@@ -34,62 +34,62 @@ Every flagged question in this report includes the full stored answer and full e
 | Metric | Count |
 | --- | ---: |
 | Total questions (all statuses) | 1814 |
-| &nbsp;&nbsp;— status = pending_review | 132 |
-| &nbsp;&nbsp;— status = approved | 1682 |
-| Approved questions | 1682 |
-| Successfully audited | 1682 |
+| &nbsp;&nbsp;— status = approved | 1811 |
+| &nbsp;&nbsp;— status = rejected | 3 |
+| Approved questions | 1811 |
+| Successfully audited | 1811 |
 | Skipped (audit error) | 0 |
-| Explanation/answer-key MISMATCH | 73 |
-| Explanation/answer-key MATCH | 467 |
-| Unclear explanations | 1142 |
+| Explanation/answer-key MISMATCH | 43 |
+| Explanation/answer-key MATCH | 530 |
+| Unclear explanations | 1238 |
 | Missing explanations | 0 |
 | Missing answer keys (MISSING_CORRECT_OPTION) | 0 |
 | Multiple correct answers | 0 |
 | Missing options | 0 |
-| Empty options | 0 |
-| Duplicate option rows | 4 |
-| Stale answer-key metadata (post-hoc edit signal) | 1 |
-| Potential duplicate/near-duplicate questions | 420 |
-| **Total flagged questions** | **78** |
-| **Critical mismatches** | **73** |
+| Empty options | 1 |
+| Duplicate option rows | 11 |
+| Stale answer-key metadata (post-hoc edit signal) | 47 |
+| Potential duplicate/near-duplicate questions | 655 |
+| **Total flagged questions** | **95** |
+| **Critical mismatches** | **43** |
 
 ### Severity Breakdown
 
 | Severity | Count |
 | --- | ---: |
-| CRITICAL | 73 |
-| HIGH | 0 |
-| MEDIUM | 1 |
-| LOW | 4 |
+| CRITICAL | 43 |
+| HIGH | 1 |
+| MEDIUM | 40 |
+| LOW | 11 |
 
 ## Subject Summary
 
 | Subject | Total | Mismatch | % | Unclear | Missing Key | Other Issues |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Physics | 402 | 34 | 8.5 | 208 | 0 | 4 |
-| Chemistry | 413 | 24 | 5.8 | 257 | 0 | 2 |
-| Botany | 487 | 10 | 2.1 | 392 | 0 | 0 |
-| Zoology | 380 | 5 | 1.3 | 285 | 0 | 0 |
+| Physics | 429 | 12 | 2.8 | 229 | 0 | 37 |
+| Chemistry | 459 | 17 | 3.7 | 289 | 0 | 18 |
+| Botany | 520 | 9 | 1.7 | 417 | 0 | 2 |
+| Zoology | 403 | 5 | 1.2 | 303 | 0 | 5 |
 
 ## Difficulty Summary
 
 | Difficulty | Total | Mismatch | % | Unclear | Other Issues |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| easy | 860 | 26 | 3.0 | 588 | 2 |
-| medium | 797 | 42 | 5.3 | 541 | 4 |
-| hard | 25 | 5 | 20.0 | 13 | 0 |
+| easy | 901 | 17 | 1.9 | 617 | 19 |
+| medium | 882 | 24 | 2.7 | 605 | 38 |
+| hard | 28 | 2 | 7.1 | 16 | 5 |
 
 ## Confidence vs. Mismatch Rate
 
 | Confidence bucket | Total | Mismatches | Mismatch % |
 | --- | ---: | ---: | ---: |
-| < 0.50 | 38 | 2 | 5.3 |
-| 0.50–0.70 | 31 | 0 | 0.0 |
-| 0.70–0.85 | 243 | 15 | 6.2 |
-| 0.85–0.95 | 133 | 12 | 9.0 |
-| > 0.95 | 1237 | 44 | 3.6 |
+| < 0.50 | 105 | 7 | 6.7 |
+| 0.50–0.70 | 68 | 2 | 2.9 |
+| 0.70–0.85 | 268 | 7 | 2.6 |
+| 0.85–0.95 | 133 | 5 | 3.8 |
+| > 0.95 | 1237 | 22 | 1.8 |
 
-## Critical Mismatches — full detail (73 total, showing all)
+## Critical Mismatches — full detail (43 total, showing all)
 
 ### Question `28fa5bd0-87bd-4be9-8ffd-fb35a16ae443`
 
@@ -168,17 +168,6 @@ Every flagged question in this report includes the full stored answer and full e
 - **Status: CRITICAL MISMATCH**
 - Reason: Stored correct option is 'All of these' but the explanation appears to conclude 'Inhibiting ovulation' (detected via text_conclusion_cue).
 
-### Question `e66ffab8-32ad-4f54-ac8b-505d1ffc95df`
-
-- Subject/Chapter/Topic: Botany / Ecosystem / Energy Flow
-- Question type: single_correct | Difficulty: easy
-- Source paper: AITS-10_Class-Dropper_Set-03 NEET (2025-26)_Date-29-03-2026_Question paper.pdf.pdf (upload `35c03646-5927-41e4-a175-74a422d749fd`), source question #122
-- Confidence: overall=0.98, answer_key=1.0
-- **Stored answer key:** '10,000 J'
-- **Explanation's apparent answer:** '1,000 J' (detected via `text_conclusion_cue`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '10,000 J' but the explanation appears to conclude '1,000 J' (detected via text_conclusion_cue).
-
 ### Question `eb9da426-e17f-479c-8cca-f3af0de1eaaf`
 
 - Subject/Chapter/Topic: Botany / Cell: The Unit of Life / Cell Membrane
@@ -201,61 +190,6 @@ Every flagged question in this report includes the full stored answer and full e
 - **Status: CRITICAL MISMATCH**
 - Reason: Stored correct option is 'pili.' but the explanation appears to conclude 'basal body.' (detected via text_conclusion_cue).
 
-### Question `2271ac67-d124-4305-bcd2-1741340419b9`
-
-- Subject/Chapter/Topic: Chemistry / Electrochemistry / Faraday's Laws of Electrolysis
-- Question type: single_correct | Difficulty: medium
-- Source paper: AITS-11_Class-12th_Set-01 NEET (2025-26)_Date-12-04-2026_Question paper.pdf.pdf (upload `f3d48096-4d28-473c-994b-e0b6d3c4f910`), source question #65
-- Confidence: overall=0.95, answer_key=0.95
-- **Stored answer key:** '16'
-- **Explanation's apparent answer:** '8' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '16' but the explanation appears to conclude '8' (detected via trailing_numeric_conclusion).
-
-### Question `269cdcd4-edab-4c7a-b2f1-abd0afef97d7`
-
-- Subject/Chapter/Topic: Chemistry / Haloalkanes and Haloarenes / Polyhalogen compounds
-- Question type: single_correct | Difficulty: medium
-- Source paper: AITS-11_Class-12th_Set-01 NEET (2025-26)_Date-12-04-2026_Question paper.pdf.pdf (upload `f3d48096-4d28-473c-994b-e0b6d3c4f910`), source question #86
-- Confidence: overall=0.95, answer_key=0.99
-- **Stored answer key:** 'HCHO'
-- **Explanation's apparent answer:** 'H_3CCHO' (detected via `text_conclusion_cue`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is 'HCHO' but the explanation appears to conclude 'H_3CCHO' (detected via text_conclusion_cue).
-
-### Question `328ca278-2b3e-4dd5-9814-711ac0736c3b`
-
-- Subject/Chapter/Topic: Chemistry / Chemical Equilibrium / Le Chatelier's Principle
-- Question type: single_correct | Difficulty: easy
-- Source paper: AITS-11_Class-12th_Set-01 NEET (2025-26)_Date-12-04-2026_Question paper.pdf.pdf (upload `f3d48096-4d28-473c-994b-e0b6d3c4f910`), source question #55
-- Confidence: overall=1.0, answer_key=1.0
-- **Stored answer key:** 'Right hand side'
-- **Explanation's apparent answer:** 'Left hand side' (detected via `text_conclusion_cue`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is 'Right hand side' but the explanation appears to conclude 'Left hand side' (detected via text_conclusion_cue).
-
-### Question `3b11fa34-177c-4b1d-bc91-dcd9b71a0a77`
-
-- Subject/Chapter/Topic: Chemistry / Qualitative Analysis / Group Analysis of Cations
-- Question type: single_correct | Difficulty: hard
-- Source paper: Mastery Test Series-2.5_DROPPER NEET (2025-26)_Date-09-04-2026_Question paper (1).pdf.pdf (upload `f732ec77-242a-465e-a41d-9e4482bf5d81`), source question #65
-- Confidence: overall=0.8, answer_key=0.8
-- **Stored answer key:** '2'
-- **Explanation's apparent answer:** '1' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '2' but the explanation appears to conclude '1' (detected via trailing_numeric_conclusion).
-
-### Question `3e05ec1c-89c3-448e-b015-48d33dbedebd`
-
-- Subject/Chapter/Topic: Chemistry / Thermodynamics / Relation between Delta H and Delta U
-- Question type: single_correct | Difficulty: medium
-- Source paper: AITS-05_11th_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `1739deb5-09fb-48c8-b7d0-cf97121c1b4e`), source question #81
-- Confidence: overall=0.99, answer_key=0.99
-- **Stored answer key:** '-5.67\\text{ kJ}'
-- **Explanation's apparent answer:** '-8.73\\text{ kJ}' (detected via `explicit_option_reference`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '-5.67\\text{ kJ}' but the explanation appears to conclude '-8.73\\text{ kJ}' (detected via explicit_option_reference).
-
 ### Question `440ede28-0fc6-459a-9bab-aed7d24edaf6`
 
 - Subject/Chapter/Topic: Chemistry / Biomolecules / Nucleic Acids
@@ -273,21 +207,10 @@ Every flagged question in this report includes the full stored answer and full e
 - Question type: single_correct | Difficulty: medium
 - Source paper: MS-02_19-Jul-2026_ROI_Class_Dropper_Ph-3_Code_826_Questions.pdf.pdf (upload `e790b4be-ad5f-4004-826f-a32b5ea286ed`), source question #87
 - Confidence: overall=0.95, answer_key=1.0
-- **Stored answer key:** '8'
+- **Stored answer key:** '7'
 - **Explanation's apparent answer:** '5' (detected via `trailing_numeric_conclusion`)
 - **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '8' but the explanation appears to conclude '5' (detected via trailing_numeric_conclusion).
-
-### Question `5f3dd4bb-086e-45e4-ae6b-6d996bf09937`
-
-- Subject/Chapter/Topic: Chemistry / Hydrocarbons / Alkanes - Isomerism
-- Question type: single_correct | Difficulty: medium
-- Source paper: AITS-05_11th_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `1739deb5-09fb-48c8-b7d0-cf97121c1b4e`), source question #87
-- Confidence: overall=0.95, answer_key=0.95
-- **Stored answer key:** '10'
-- **Explanation's apparent answer:** '9' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '10' but the explanation appears to conclude '9' (detected via trailing_numeric_conclusion).
+- Reason: metadata says the model originally picked option at position 0 ('8') but is_correct is now set on a different option ('7') — looks like a post-hoc edit that didn't regenerate the explanation. | Stored correct option is '7' but the explanation appears to conclude '5' (detected via trailing_numeric_conclusion).
 
 ### Question `667bdce9-8e3f-4e6f-9dc5-1f0439427050`
 
@@ -350,10 +273,21 @@ Every flagged question in this report includes the full stored answer and full e
 - Question type: single_correct | Difficulty: medium
 - Source paper: AITS-05_DROPPER_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `67935fac-897f-440a-a2bd-5427cd63668c`), source question #49
 - Confidence: overall=0.3, answer_key=1.0
-- **Stored answer key:** '4'
+- **Stored answer key:** '3'
 - **Explanation's apparent answer:** '2' (detected via `trailing_numeric_conclusion`)
 - **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '4' but the explanation appears to conclude '2' (detected via trailing_numeric_conclusion).
+- Reason: metadata says the model originally picked option at position 3 ('4') but is_correct is now set on a different option ('3') — looks like a post-hoc edit that didn't regenerate the explanation. | Stored correct option is '3' but the explanation appears to conclude '2' (detected via trailing_numeric_conclusion).
+
+### Question `7b6d1319-7bf9-484b-ac98-23af4cd36b6c`
+
+- Subject/Chapter/Topic: Chemistry / Equilibrium / Buffer Solutions
+- Question type: single_correct | Difficulty: medium
+- Source paper: AITS-11_Class-12th_Set-01 NEET (2025-26)_Date-12-04-2026_Question paper.pdf.pdf (upload `f3d48096-4d28-473c-994b-e0b6d3c4f910`), source question #79
+- Confidence: overall=0.4, answer_key=0.95
+- **Stored answer key:** '9.85'
+- **Explanation's apparent answer:** '8.9' (detected via `trailing_numeric_conclusion`)
+- **Status: CRITICAL MISMATCH**
+- Reason: 5 option(s); NEET MCQs are expected to have exactly 4. | Stored correct option is '9.85' but the explanation appears to conclude '8.9' (detected via trailing_numeric_conclusion).
 
 ### Question `84737d1e-0f46-49ab-a877-c70b9ab06ce2`
 
@@ -377,27 +311,16 @@ Every flagged question in this report includes the full stored answer and full e
 - **Status: CRITICAL MISMATCH**
 - Reason: Stored correct option is 'R_f = \\frac{y}{x}' but the explanation appears to conclude 'R_f = y' (detected via text_conclusion_cue).
 
-### Question `b791a8d8-1212-4047-9ed3-529b25ba2496`
-
-- Subject/Chapter/Topic: Chemistry / Some Basic Concepts of Chemistry / Atomic and Molecular Masses
-- Question type: single_correct | Difficulty: medium
-- Source paper: MS-02_19-Jul-2026_ROI_Class_Dropper_Ph-3_Code_826_Questions.pdf.pdf (upload `e790b4be-ad5f-4004-826f-a32b5ea286ed`), source question #86
-- Confidence: overall=0.8, answer_key=0.95
-- **Stored answer key:** '73.93%'
-- **Explanation's apparent answer:** '76.85%' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '73.93%' but the explanation appears to conclude '76.85%' (detected via trailing_numeric_conclusion).
-
 ### Question `c135def1-af1c-49b6-89ef-a598f3277046`
 
 - Subject/Chapter/Topic: Chemistry / Organic Chemistry - Some Basic Principles and Techniques / Qualitative Analysis of Organic Compounds
 - Question type: match_following | Difficulty: medium
 - Source paper: Mastery Test Series-2.5_DROPPER NEET (2025-26)_Date-09-04-2026_Question paper (1).pdf.pdf (upload `f732ec77-242a-465e-a41d-9e4482bf5d81`), source question #49
 - Confidence: overall=0.8, answer_key=0.95
-- **Stored answer key:** 'A-IV; B-III; C-II; D-I'
+- **Stored answer key:** 'A-II; B-III; C-IV; D-I'
 - **Explanation's apparent answer:** 'A-II; B-I; C-IV; D-III' (detected via `explicit_option_reference`)
 - **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is 'A-IV; B-III; C-II; D-I' but the explanation appears to conclude 'A-II; B-I; C-IV; D-III' (detected via explicit_option_reference).
+- Reason: metadata says the model originally picked option at position 2 ('A-IV; B-III; C-II; D-I') but is_correct is now set on a different option ('A-II; B-III; C-IV; D-I') — looks like a post-hoc edit that didn't regenerate the explanation. | Stored correct option is 'A-II; B-III; C-IV; D-I' but the explanation appears to conclude 'A-II; B-I; C-IV; D-III' (detected via explicit_option_reference).
 
 ### Question `c36edbc0-7b05-42c2-8b39-804a6bfe740b`
 
@@ -421,28 +344,6 @@ Every flagged question in this report includes the full stored answer and full e
 - **Status: CRITICAL MISMATCH**
 - Reason: Stored correct option is '+3' but the explanation appears to conclude '+5' (detected via trailing_numeric_conclusion).
 
-### Question `deae1d57-d944-431d-9916-2982beca3317`
-
-- Subject/Chapter/Topic: Chemistry / Equilibrium / Chemical Equilibrium and Kp
-- Question type: single_correct | Difficulty: medium
-- Source paper: AITS-11_Class-12th_Set-01 NEET (2025-26)_Date-12-04-2026_Question paper.pdf.pdf (upload `f3d48096-4d28-473c-994b-e0b6d3c4f910`), source question #76
-- Confidence: overall=0.85, answer_key=0.99
-- **Stored answer key:** '200'
-- **Explanation's apparent answer:** '100' (detected via `explicit_option_reference`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '200' but the explanation appears to conclude '100' (detected via explicit_option_reference).
-
-### Question `e6122e0a-8e7f-4333-bc8b-2a698446aa0e`
-
-- Subject/Chapter/Topic: Chemistry / Organic Chemistry - Some Basic Principles and Techniques / Nomenclature of Organic Compounds
-- Question type: single_correct | Difficulty: medium
-- Source paper: AITS-05_DROPPER_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `67935fac-897f-440a-a2bd-5427cd63668c`), source question #57
-- Confidence: overall=0.95, answer_key=0.95
-- **Stored answer key:** '4-Ethyl-3-methylhex-5-en-1-yne'
-- **Explanation's apparent answer:** '3-Ethyl-4-methylhex-1-en-5-yne' (detected via `text_conclusion_cue`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '4-Ethyl-3-methylhex-5-en-1-yne' but the explanation appears to conclude '3-Ethyl-4-methylhex-1-en-5-yne' (detected via text_conclusion_cue).
-
 ### Question `e6c13ead-720a-4c75-b2e8-119c1295906e`
 
 - Subject/Chapter/Topic: Chemistry / Some Basic Principles of Organic Chemistry / Purification and Characterisation of Organic Compounds
@@ -454,16 +355,27 @@ Every flagged question in this report includes the full stored answer and full e
 - **Status: CRITICAL MISMATCH**
 - Reason: Stored correct option is 'Eluant' but the explanation appears to conclude 'Adsorbent' (detected via text_conclusion_cue).
 
-### Question `ff3c2d0f-7033-460c-99e8-8210ae9f3b21`
+### Question `e93ee275-4a7a-45c1-b3d3-9e3dd0c0e668`
 
-- Subject/Chapter/Topic: Chemistry / Hydrocarbons / Alkyne reactions
-- Question type: single_correct | Difficulty: hard
-- Source paper: Mastery Test Series-1.3_DROPPER NEET (2025-26)_Date-10-02-2026_Question paper.pdf.pdf (upload `b8ac0fbd-fcfd-477c-90ea-66e2c6edbf6b`), source question #32
-- Confidence: overall=0.9, answer_key=0.9
-- **Stored answer key:** 'Hexane-1,2-diol'
-- **Explanation's apparent answer:** 'Hexane-3,4-diol' (detected via `text_conclusion_cue`)
+- Subject/Chapter/Topic: Chemistry / Hydrocarbons / Chemical Properties of Alkynes
+- Question type: single_correct | Difficulty: easy
+- Source paper: AITS-05_DROPPER_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `67935fac-897f-440a-a2bd-5427cd63668c`), source question #83
+- Confidence: overall=0.3, answer_key=0.99
+- **Stored answer key:** 'Trans-pent-2-ene (alternate drawing)'
+- **Explanation's apparent answer:** 'Trans-pent-2-ene' (detected via `text_conclusion_cue`)
 - **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is 'Hexane-1,2-diol' but the explanation appears to conclude 'Hexane-3,4-diol' (detected via text_conclusion_cue).
+- Reason: Stored correct option is 'Trans-pent-2-ene (alternate drawing)' but the explanation appears to conclude 'Trans-pent-2-ene' (detected via text_conclusion_cue).
+
+### Question `f5c7c433-c3e7-4c71-826b-4ef0f7b59dba`
+
+- Subject/Chapter/Topic: Chemistry / Coordination Compounds / Crystal Field Theory
+- Question type: single_correct | Difficulty: easy
+- Source paper: AITS-11_Class-12th_Set-01 NEET (2025-26)_Date-12-04-2026_Question paper.pdf.pdf (upload `f3d48096-4d28-473c-994b-e0b6d3c4f910`), source question #56
+- Confidence: overall=0.2, answer_key=1.0
+- **Stored answer key:** '(d_{xy} = d_{yz} = d_{xz}) (d_{x^2-y^2} = d_{z^2})'
+- **Explanation's apparent answer:** 'd_{xy} = d_{yz} = d_{xz}' (detected via `text_conclusion_cue`)
+- **Status: CRITICAL MISMATCH**
+- Reason: Stored correct option is '(d_{xy} = d_{yz} = d_{xz}) (d_{x^2-y^2} = d_{z^2})' but the explanation appears to conclude 'd_{xy} = d_{yz} = d_{xz}' (detected via text_conclusion_cue).
 
 ### Question `0168d020-c55d-4fbf-9302-52efd80e1d10`
 
@@ -471,32 +383,10 @@ Every flagged question in this report includes the full stored answer and full e
 - Question type: single_correct | Difficulty: medium
 - Source paper: AITS-10_Class-Dropper_Set-03 NEET (2025-26)_Date-29-03-2026_Question paper.pdf.pdf (upload `35c03646-5927-41e4-a175-74a422d749fd`), source question #43
 - Confidence: overall=0.95, answer_key=0.99
-- **Stored answer key:** '2(x_2 - x_1)'
+- **Stored answer key:** '4(x_2 - x_1)'
 - **Explanation's apparent answer:** '2(x_1 + x_2)' (detected via `explicit_option_reference`)
 - **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '2(x_2 - x_1)' but the explanation appears to conclude '2(x_1 + x_2)' (detected via explicit_option_reference).
-
-### Question `1d978d92-7b79-4a04-8e8c-6898b9d7b86d`
-
-- Subject/Chapter/Topic: Physics / Thermal Properties of Matter / Measurement of Temperature
-- Question type: single_correct | Difficulty: easy
-- Source paper: Mastery Test Series-1.3_DROPPER NEET (2025-26)_Date-10-02-2026_Question paper.pdf.pdf (upload `b8ac0fbd-fcfd-477c-90ea-66e2c6edbf6b`), source question #16
-- Confidence: overall=0.98, answer_key=1.0
-- **Stored answer key:** '$40^{\\circ}\\text{C}$'
-- **Explanation's apparent answer:** '$30^{\\circ}\\text{C}$' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '$40^{\\circ}\\text{C}$' but the explanation appears to conclude '$30^{\\circ}\\text{C}$' (detected via trailing_numeric_conclusion).
-
-### Question `38f8cad4-594a-4e5f-8cdc-eb807f370e86`
-
-- Subject/Chapter/Topic: Physics / Electromagnetic Induction / Magnetic Flux and Faraday's Law of Induction
-- Question type: single_correct | Difficulty: easy
-- Source paper: Mastery Test Series-1.7_DROPPER NEET (2025-26)_Date-26-02-2026_Question paper.pdf.pdf (upload `66217d94-5be4-4ffe-ab85-dde5eff251ba`), source question #37
-- Confidence: overall=0.9, answer_key=1.0
-- **Stored answer key:** '2\\text{ C}'
-- **Explanation's apparent answer:** '4\\text{ C}' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '2\\text{ C}' but the explanation appears to conclude '4\\text{ C}' (detected via trailing_numeric_conclusion).
+- Reason: metadata says the model originally picked option at position 3 ('2(x_2 - x_1)') but is_correct is now set on a different option ('4(x_2 - x_1)') — looks like a post-hoc edit that didn't regenerate the explanation. | Stored correct option is '4(x_2 - x_1)' but the explanation appears to conclude '2(x_1 + x_2)' (detected via explicit_option_reference).
 
 ### Question `3a8e5b5f-b8f0-4eff-94d7-6dee0d4a5e0d`
 
@@ -509,16 +399,16 @@ Every flagged question in this report includes the full stored answer and full e
 - **Status: CRITICAL MISMATCH**
 - Reason: Stored correct option is '28' but the explanation appears to conclude '8' (detected via trailing_numeric_conclusion).
 
-### Question `43199c56-933d-49bd-a992-27d9900fa120`
+### Question `3f59efde-bafe-46a5-b46a-bff0b836cbbe`
 
-- Subject/Chapter/Topic: Physics / Work, Energy and Power / Work Done by a Constant Force
+- Subject/Chapter/Topic: Physics / Moving Charges and Magnetism / Motion of a charged particle in a magnetic field
 - Question type: single_correct | Difficulty: easy
-- Source paper: AITS-11_Class-12th_Set-01 NEET (2025-26)_Date-12-04-2026_Question paper.pdf.pdf (upload `f3d48096-4d28-473c-994b-e0b6d3c4f910`), source question #15
-- Confidence: overall=0.9, answer_key=1.0
-- **Stored answer key:** '10 J'
-- **Explanation's apparent answer:** '14 J' (detected via `trailing_numeric_conclusion`)
+- Source paper: AITS-11_Class-12th_Set-01 NEET (2025-26)_Date-12-04-2026_Question paper.pdf.pdf (upload `f3d48096-4d28-473c-994b-e0b6d3c4f910`), source question #19
+- Confidence: overall=0.2, answer_key=0.2
+- **Stored answer key:** 'Helical'
+- **Explanation's apparent answer:** 'Circular' (detected via `text_conclusion_cue`)
 - **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '10 J' but the explanation appears to conclude '14 J' (detected via trailing_numeric_conclusion).
+- Reason: Stored correct option is 'Helical' but the explanation appears to conclude 'Circular' (detected via text_conclusion_cue).
 
 ### Question `44a686ad-6f4c-4a4b-bdbf-6e83cc998d5c`
 
@@ -531,93 +421,16 @@ Every flagged question in this report includes the full stored answer and full e
 - **Status: CRITICAL MISMATCH**
 - Reason: metadata says the model originally picked option at position 1 ('3.75\\text{ J}') but is_correct is now set on a different option ('4.50\\text{ J}') — looks like a post-hoc edit that didn't regenerate the explanation. | Stored correct option is '4.50\\text{ J}' but the explanation appears to conclude '3.75\\text{ J}' (detected via trailing_numeric_conclusion).
 
-### Question `489d9cb3-48e4-4d42-9f92-b2f09cbda841`
-
-- Subject/Chapter/Topic: Physics / Dual Nature of Radiation and Matter / Electron Emission and Specific Charge
-- Question type: single_correct | Difficulty: easy
-- Source paper: Mastery Test Series-1.7_DROPPER NEET (2025-26)_Date-26-02-2026_Question paper.pdf.pdf (upload `66217d94-5be4-4ffe-ab85-dde5eff251ba`), source question #38
-- Confidence: overall=0.95, answer_key=0.95
-- **Stored answer key:** '1.76 \\times 10^{7}\\text{ C}'
-- **Explanation's apparent answer:** '1.76 \\times 10^{5}\\text{ C}' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '1.76 \\times 10^{7}\\text{ C}' but the explanation appears to conclude '1.76 \\times 10^{5}\\text{ C}' (detected via trailing_numeric_conclusion).
-
-### Question `4a218162-2bd0-4a42-aa08-4fd42c530bc8`
-
-- Subject/Chapter/Topic: Physics / System of Particles and Rotational Motion / Center of Mass of Continuous Bodies
-- Question type: image_dependent | Difficulty: medium
-- Source paper: AITS-05_DROPPER_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `67935fac-897f-440a-a2bd-5427cd63668c`), source question #20
-- Confidence: overall=0.95, answer_key=1.0
-- **Stored answer key:** '20 cm'
-- **Explanation's apparent answer:** '5 cm' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '20 cm' but the explanation appears to conclude '5 cm' (detected via trailing_numeric_conclusion).
-
-### Question `7cdc53cb-7202-49e1-858f-390a97ecb6b1`
-
-- Subject/Chapter/Topic: Physics / Ray Optics and Optical Instruments / Reflection at Plane Surfaces
-- Question type: single_correct | Difficulty: hard
-- Source paper: MS-14_15-Feb-2026_ROI_Dropper_Ph-3_Code_934_Questions.pdf.pdf (upload `44abcc7f-551b-4adf-ae2b-cde7650797d8`), source question #37
-- Confidence: overall=0.95, answer_key=0.95
-- **Stored answer key:** '14\\text{ cm/s}'
-- **Explanation's apparent answer:** '26\\text{ cm/s}' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '14\\text{ cm/s}' but the explanation appears to conclude '26\\text{ cm/s}' (detected via trailing_numeric_conclusion).
-
-### Question `8057dae8-9a3b-47a4-81c7-c06713f3d142`
-
-- Subject/Chapter/Topic: Physics / Thermodynamics / First Law of Thermodynamics and Cyclic Processes
-- Question type: single_correct | Difficulty: medium
-- Source paper: AITS-05_11th_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `1739deb5-09fb-48c8-b7d0-cf97121c1b4e`), source question #2
-- Confidence: overall=0.8, answer_key=0.95
-- **Stored answer key:** '-20\\text{ J}'
-- **Explanation's apparent answer:** '-5\\text{ J}' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '-20\\text{ J}' but the explanation appears to conclude '-5\\text{ J}' (detected via trailing_numeric_conclusion).
-
-### Question `82b867a7-9430-42ab-b311-0fcec8743bda`
-
-- Subject/Chapter/Topic: Physics / Units and Measurement / Significant Figures
-- Question type: single_correct | Difficulty: medium
-- Source paper: MS-14_15-Feb-2026_ROI_11th_Ph-2_Code_901_Questions.pdf.pdf (upload `13091821-e522-447e-aeba-b72e29389031`), source question #11
-- Confidence: overall=0.95, answer_key=0.95
-- **Stored answer key:** '175\\text{ cm}^2,\\text{ }157\\text{ cm}^3'
-- **Explanation's apparent answer:** '175.1\\text{ cm}^2,\\text{ }157.6\\text{ cm}^3' (detected via `text_conclusion_cue`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '175\\text{ cm}^2,\\text{ }157\\text{ cm}^3' but the explanation appears to conclude '175.1\\text{ cm}^2,\\text{ }157.6\\text{ cm}^3' (detected via text_conclusion_cue).
-
-### Question `865a5236-2de2-4486-b4b1-8f696648de82`
-
-- Subject/Chapter/Topic: Physics / Motion in a Plane / Projectile Motion
-- Question type: single_correct | Difficulty: medium
-- Source paper: AITS-05_11th_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `1739deb5-09fb-48c8-b7d0-cf97121c1b4e`), source question #17
-- Confidence: overall=0.99, answer_key=0.99
-- **Stored answer key:** '60^{\\circ}'
-- **Explanation's apparent answer:** '45^{\\circ}' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '60^{\\circ}' but the explanation appears to conclude '45^{\\circ}' (detected via trailing_numeric_conclusion).
-
 ### Question `89ff4b34-b5d7-494f-9c12-9658db8225b9`
 
 - Subject/Chapter/Topic: Physics / Motion in a Straight Line / Kinematic Equations for Uniformly Accelerated Motion
 - Question type: single_correct | Difficulty: medium
 - Source paper: MS-02_19-Jul-2026_ROI_Class_Dropper_Ph-3_Code_826_Questions.pdf.pdf (upload `e790b4be-ad5f-4004-826f-a32b5ea286ed`), source question #33
 - Confidence: overall=0.95, answer_key=1.0
-- **Stored answer key:** '40 m'
+- **Stored answer key:** '30 m'
 - **Explanation's apparent answer:** '20 m' (detected via `trailing_numeric_conclusion`)
 - **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '40 m' but the explanation appears to conclude '20 m' (detected via trailing_numeric_conclusion).
-
-### Question `8a40c450-66d8-47a8-8730-4d7b919cbc73`
-
-- Subject/Chapter/Topic: Physics / Mechanical Properties of Solids / Stress and Strain
-- Question type: single_correct | Difficulty: easy
-- Source paper: Mastery Test Series-1.3_DROPPER NEET (2025-26)_Date-10-02-2026_Question paper.pdf.pdf (upload `b8ac0fbd-fcfd-477c-90ea-66e2c6edbf6b`), source question #20
-- Confidence: overall=0.95, answer_key=0.95
-- **Stored answer key:** '1\\text{ cm}'
-- **Explanation's apparent answer:** '0.5\\text{ cm}' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '1\\text{ cm}' but the explanation appears to conclude '0.5\\text{ cm}' (detected via trailing_numeric_conclusion).
+- Reason: metadata says the model originally picked option at position 1 ('40 m') but is_correct is now set on a different option ('30 m') — looks like a post-hoc edit that didn't regenerate the explanation. | Stored correct option is '30 m' but the explanation appears to conclude '20 m' (detected via trailing_numeric_conclusion).
 
 ### Question `91ba1e16-de23-459f-8c03-2597cea0526f`
 
@@ -636,10 +449,10 @@ Every flagged question in this report includes the full stored answer and full e
 - Question type: single_correct | Difficulty: hard
 - Source paper: AITS-05_11th_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `1739deb5-09fb-48c8-b7d0-cf97121c1b4e`), source question #40
 - Confidence: overall=0.8, answer_key=0.9
-- **Stored answer key:** '\\frac{a}{A}'
+- **Stored answer key:** '\\frac{2a}{A}'
 - **Explanation's apparent answer:** '\\frac{A}{2a}' (detected via `explicit_option_reference`)
 - **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '\\frac{a}{A}' but the explanation appears to conclude '\\frac{A}{2a}' (detected via explicit_option_reference).
+- Reason: metadata says the model originally picked option at position 3 ('\\frac{a}{A}') but is_correct is now set on a different option ('\\frac{2a}{A}') — looks like a post-hoc edit that didn't regenerate the explanation. | Stored correct option is '\\frac{2a}{A}' but the explanation appears to conclude '\\frac{A}{2a}' (detected via explicit_option_reference).
 
 ### Question `96252234-4e2f-41a3-baea-befc2e2ec81d`
 
@@ -647,76 +460,21 @@ Every flagged question in this report includes the full stored answer and full e
 - Question type: image_dependent | Difficulty: medium
 - Source paper: Mastery Test Series-2.5_DROPPER NEET (2025-26)_Date-09-04-2026_Question paper (1).pdf.pdf (upload `f732ec77-242a-465e-a41d-9e4482bf5d81`), source question #40
 - Confidence: overall=0.8, answer_key=0.9
-- **Stored answer key:** '2a + \\frac{2b}{\\sqrt{3}}'
+- **Stored answer key:** '2a + 2b'
 - **Explanation's apparent answer:** '\\frac{2}{\\sqrt{3}}a + 2b' (detected via `explicit_option_reference`)
 - **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '2a + \\frac{2b}{\\sqrt{3}}' but the explanation appears to conclude '\\frac{2}{\\sqrt{3}}a + 2b' (detected via explicit_option_reference).
+- Reason: metadata says the model originally picked option at position 0 ('2a + \\frac{2b}{\\sqrt{3}}') but is_correct is now set on a different option ('2a + 2b') — looks like a post-hoc edit that didn't regenerate the explanation. | Stored correct option is '2a + 2b' but the explanation appears to conclude '\\frac{2}{\\sqrt{3}}a + 2b' (detected via explicit_option_reference).
 
-### Question `a3ac92d7-9ef4-422d-ad36-414fbff92ddd`
+### Question `bb03e38b-0915-4149-b8f2-c3ed824018d9`
 
-- Subject/Chapter/Topic: Physics / Motion in a Plane / Relative Motion in River Boat Problems
-- Question type: single_correct | Difficulty: medium
-- Source paper: MS-14_15-Feb-2026_ROI_11th_Ph-2_Code_901_Questions.pdf.pdf (upload `13091821-e522-447e-aeba-b72e29389031`), source question #18
-- Confidence: overall=0.98, answer_key=0.99
-- **Stored answer key:** '150\\text{ min}'
-- **Explanation's apparent answer:** '160\\text{ min}' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '150\\text{ min}' but the explanation appears to conclude '160\\text{ min}' (detected via trailing_numeric_conclusion).
-
-### Question `b4d24485-0001-48e4-b3fa-de9ed435f1ed`
-
-- Subject/Chapter/Topic: Physics / Electric Charges and Fields / Gauss's Law and its Applications
+- Subject/Chapter/Topic: Physics / Electromagnetic Induction / Self-Inductance
 - Question type: image_dependent | Difficulty: medium
-- Source paper: AITS-05_DROPPER_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `67935fac-897f-440a-a2bd-5427cd63668c`), source question #39
-- Confidence: overall=0.8, answer_key=0.99
-- **Stored answer key:** '\\frac{2}{\\sqrt{3}}\\Phi_0'
-- **Explanation's apparent answer:** '\\frac{\\sqrt{3}}{2}\\Phi_0' (detected via `explicit_option_reference`)
+- Source paper: Mastery Test Series-2.5_DROPPER NEET (2025-26)_Date-09-04-2026_Question paper (1).pdf.pdf (upload `f732ec77-242a-465e-a41d-9e4482bf5d81`), source question #20
+- Confidence: overall=0.2, answer_key=1.0
+- **Stored answer key:** '$0.01\\text{ H}$'
+- **Explanation's apparent answer:** '$0.05\\text{ H}$' (detected via `trailing_numeric_conclusion`)
 - **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '\\frac{2}{\\sqrt{3}}\\Phi_0' but the explanation appears to conclude '\\frac{\\sqrt{3}}{2}\\Phi_0' (detected via explicit_option_reference).
-
-### Question `babddac3-9401-470b-a66d-6b7dcabc76c7`
-
-- Subject/Chapter/Topic: Physics / Waves / Standing Waves and Organ Pipes
-- Question type: single_correct | Difficulty: easy
-- Source paper: MS-14_15-Feb-2026_ROI_11th_Ph-2_Code_901_Questions.pdf.pdf (upload `13091821-e522-447e-aeba-b72e29389031`), source question #45
-- Confidence: overall=0.98, answer_key=1.0
-- **Stored answer key:** '150 Hz'
-- **Explanation's apparent answer:** '250 Hz' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '150 Hz' but the explanation appears to conclude '250 Hz' (detected via trailing_numeric_conclusion).
-
-### Question `bbf7ae5a-1018-4435-82e4-0188ee3996b5`
-
-- Subject/Chapter/Topic: Physics / Motion in a Straight Line / Kinematic Equations
-- Question type: single_correct | Difficulty: easy
-- Source paper: MS-02_19-Jul-2026_ROI_Class_Dropper_Ph-3_Code_826_Questions.pdf.pdf (upload `e790b4be-ad5f-4004-826f-a32b5ea286ed`), source question #17
-- Confidence: overall=0.85, answer_key=1.0
-- **Stored answer key:** '2.5'
-- **Explanation's apparent answer:** '2' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '2.5' but the explanation appears to conclude '2' (detected via trailing_numeric_conclusion).
-
-### Question `c0bed34b-73ff-4852-a515-d13c981a4fef`
-
-- Subject/Chapter/Topic: Physics / Semiconductor Electronics / Optoelectronic Junction Devices (LED)
-- Question type: single_correct | Difficulty: easy
-- Source paper: Mastery Test Series-1.7_DROPPER NEET (2025-26)_Date-26-02-2026_Question paper.pdf.pdf (upload `66217d94-5be4-4ffe-ab85-dde5eff251ba`), source question #15
-- Confidence: overall=0.9, answer_key=0.99
-- **Stored answer key:** '620 nm, Red'
-- **Explanation's apparent answer:** '500 nm, Green' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '620 nm, Red' but the explanation appears to conclude '500 nm, Green' (detected via trailing_numeric_conclusion).
-
-### Question `c4a771d1-96f3-44cc-a404-214da0b5c8f4`
-
-- Subject/Chapter/Topic: Physics / Wave Optics / Diffraction due to a single slit
-- Question type: single_correct | Difficulty: easy
-- Source paper: AITS-10_Class-Dropper_Set-03 NEET (2025-26)_Date-29-03-2026_Question paper.pdf.pdf (upload `35c03646-5927-41e4-a175-74a422d749fd`), source question #32
-- Confidence: overall=0.95, answer_key=0.95
-- **Stored answer key:** '\\sin^{-1}\\left(\\frac{2}{3}\\right)'
-- **Explanation's apparent answer:** '\\sin^{-1}(1)' (detected via `explicit_option_reference`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '\\sin^{-1}\\left(\\frac{2}{3}\\right)' but the explanation appears to conclude '\\sin^{-1}(1)' (detected via explicit_option_reference).
+- Reason: Stored correct option is '$0.01\\text{ H}$' but the explanation appears to conclude '$0.05\\text{ H}$' (detected via trailing_numeric_conclusion).
 
 ### Question `c7464d24-b811-40f3-bfae-4ef2b46d7677`
 
@@ -724,43 +482,10 @@ Every flagged question in this report includes the full stored answer and full e
 - Question type: single_correct | Difficulty: medium
 - Source paper: AITS-05_DROPPER_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `67935fac-897f-440a-a2bd-5427cd63668c`), source question #7
 - Confidence: overall=0.95, answer_key=1.0
-- **Stored answer key:** '1 s'
+- **Stored answer key:** '4 s'
 - **Explanation's apparent answer:** '3 s' (detected via `trailing_numeric_conclusion`)
 - **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '1 s' but the explanation appears to conclude '3 s' (detected via trailing_numeric_conclusion).
-
-### Question `cf8edc86-6970-4362-8e2a-5c74211cb04b`
-
-- Subject/Chapter/Topic: Physics / Ray Optics and Optical Instruments / Reflection of Light
-- Question type: single_correct | Difficulty: easy
-- Source paper: MS-14_15-Feb-2026_ROI_Dropper_Ph-3_Code_934_Questions.pdf.pdf (upload `44abcc7f-551b-4adf-ae2b-cde7650797d8`), source question #26
-- Confidence: overall=0.95, answer_key=0.95
-- **Stored answer key:** '0.69\\text{ m}'
-- **Explanation's apparent answer:** '0.75\\text{ m}' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '0.69\\text{ m}' but the explanation appears to conclude '0.75\\text{ m}' (detected via trailing_numeric_conclusion).
-
-### Question `d7c750d8-74f2-4d9f-a726-6c11600cde54`
-
-- Subject/Chapter/Topic: Physics / Ray Optics and Optical Instruments / Refraction at Spherical Surfaces and Lens Maker's Formula
-- Question type: single_correct | Difficulty: medium
-- Source paper: Mastery Test Series-1.7_DROPPER NEET (2025-26)_Date-26-02-2026_Question paper.pdf.pdf (upload `66217d94-5be4-4ffe-ab85-dde5eff251ba`), source question #12
-- Confidence: overall=0.99, answer_key=0.99
-- **Stored answer key:** '1.5'
-- **Explanation's apparent answer:** '1.33' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '1.5' but the explanation appears to conclude '1.33' (detected via trailing_numeric_conclusion).
-
-### Question `d9c7dc22-4888-4017-b61d-209322cbf240`
-
-- Subject/Chapter/Topic: Physics / Laws of Motion / Equilibrium of Forces
-- Question type: image_dependent | Difficulty: medium
-- Source paper: AITS-05_11th_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `1739deb5-09fb-48c8-b7d0-cf97121c1b4e`), source question #36
-- Confidence: overall=0.8, answer_key=0.99
-- **Stored answer key:** '2'
-- **Explanation's apparent answer:** '3' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '2' but the explanation appears to conclude '3' (detected via trailing_numeric_conclusion).
+- Reason: metadata says the model originally picked option at position 0 ('1 s') but is_correct is now set on a different option ('4 s') — looks like a post-hoc edit that didn't regenerate the explanation. | Stored correct option is '4 s' but the explanation appears to conclude '3 s' (detected via trailing_numeric_conclusion).
 
 ### Question `dbdc14fe-d5a4-4395-abcd-9ef21bf5ced4`
 
@@ -773,50 +498,6 @@ Every flagged question in this report includes the full stored answer and full e
 - **Status: CRITICAL MISMATCH**
 - Reason: Stored correct option is '$(2\\hat{i}-2\\hat{j})\\text{ m/s}$' but the explanation appears to conclude '$(2\\hat{i}+2\\hat{j})\\text{ m/s}$' (detected via explicit_option_reference).
 
-### Question `dcde3901-4045-4498-b073-cccc5e5c37a2`
-
-- Subject/Chapter/Topic: Physics / Ray Optics and Optical Instruments / Optical Instruments (Microscopes)
-- Question type: single_correct | Difficulty: medium
-- Source paper: MS-14_15-Feb-2026_ROI_Dropper_Ph-3_Code_934_Questions.pdf.pdf (upload `44abcc7f-551b-4adf-ae2b-cde7650797d8`), source question #42
-- Confidence: overall=0.95, answer_key=0.95
-- **Stored answer key:** '500'
-- **Explanation's apparent answer:** '1000' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '500' but the explanation appears to conclude '1000' (detected via trailing_numeric_conclusion).
-
-### Question `ecc57b21-4e0d-47da-b83c-2010b5aa25c1`
-
-- Subject/Chapter/Topic: Physics / Semiconductor Electronics: Materials, Devices and Simple Circuits / Zener Diode
-- Question type: image_dependent | Difficulty: medium
-- Source paper: Mastery Test Series-1.7_DROPPER NEET (2025-26)_Date-26-02-2026_Question paper.pdf.pdf (upload `66217d94-5be4-4ffe-ab85-dde5eff251ba`), source question #11
-- Confidence: overall=0.8, answer_key=0.99
-- **Stored answer key:** '20\\text{ mA}'
-- **Explanation's apparent answer:** '15\\text{ mA}' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '20\\text{ mA}' but the explanation appears to conclude '15\\text{ mA}' (detected via trailing_numeric_conclusion).
-
-### Question `f064f44b-72f3-4e15-88f1-b2ac0a95f50d`
-
-- Subject/Chapter/Topic: Physics / Electromagnetic Induction / Self Induction and Induced EMF
-- Question type: single_correct | Difficulty: medium
-- Source paper: MS-11_15-Feb-2026_ROI_Dropper_Ph-4_Code_962_Questions.pdf.pdf (upload `747a8d05-6aab-4272-a1dc-c3a9e3a78094`), source question #40
-- Confidence: overall=0.95, answer_key=0.95
-- **Stored answer key:** '1 s'
-- **Explanation's apparent answer:** '2 s' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '1 s' but the explanation appears to conclude '2 s' (detected via trailing_numeric_conclusion).
-
-### Question `f2157cfa-acfa-4691-8bcf-d98605cb9884`
-
-- Subject/Chapter/Topic: Physics / Electrostatic Potential and Capacitance / Electric Charges and Fields
-- Question type: single_correct | Difficulty: medium
-- Source paper: AITS-05_DROPPER_Set-01 NEET (2025-26)_Date-08-02-2026_Question paper.pdf.pdf (upload `67935fac-897f-440a-a2bd-5427cd63668c`), source question #2
-- Confidence: overall=0.9, answer_key=0.99
-- **Stored answer key:** '0 N'
-- **Explanation's apparent answer:** '0.9 N' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '0 N' but the explanation appears to conclude '0.9 N' (detected via trailing_numeric_conclusion).
-
 ### Question `f232dd3c-b951-4ddf-9548-39e45b273df5`
 
 - Subject/Chapter/Topic: Physics / Laws of Motion / Newton's First Law and Inertia
@@ -827,28 +508,6 @@ Every flagged question in this report includes the full stored answer and full e
 - **Explanation's apparent answer:** 'may not be accelerated.' (detected via `text_conclusion_cue`)
 - **Status: CRITICAL MISMATCH**
 - Reason: Stored correct option is 'Both (1) and (3)' but the explanation appears to conclude 'may not be accelerated.' (detected via text_conclusion_cue).
-
-### Question `f2bd8f9f-98a1-496e-bb05-1b74e17946fe`
-
-- Subject/Chapter/Topic: Physics / Laws of Motion / Equilibrium of Concurrent Forces
-- Question type: image_dependent | Difficulty: medium
-- Source paper: Mastery Test Series-1.3_DROPPER NEET (2025-26)_Date-10-02-2026_Question paper.pdf.pdf (upload `b8ac0fbd-fcfd-477c-90ea-66e2c6edbf6b`), source question #25
-- Confidence: overall=0.8, answer_key=1.0
-- **Stored answer key:** '10'
-- **Explanation's apparent answer:** '15' (detected via `trailing_numeric_conclusion`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is '10' but the explanation appears to conclude '15' (detected via trailing_numeric_conclusion).
-
-### Question `5e2e930c-e89d-4ecb-a93a-5620f54769da`
-
-- Subject/Chapter/Topic: Zoology / Chemical Coordination and Integration / Hormones of Endocrine Glands
-- Question type: multi_statement_count | Difficulty: medium
-- Source paper: MS-14_15-Feb-2026_ROI_11th_Ph-2_Code_901_Questions.pdf.pdf (upload `13091821-e522-447e-aeba-b72e29389031`), source question #173
-- Confidence: overall=1.0, answer_key=1.0
-- **Stored answer key:** 'A and D'
-- **Explanation's apparent answer:** 'B and C' (detected via `text_conclusion_cue`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is 'A and D' but the explanation appears to conclude 'B and C' (detected via text_conclusion_cue).
 
 ### Question `6896dd01-2234-4107-84b5-f50255798820`
 
@@ -861,6 +520,17 @@ Every flagged question in this report includes the full stored answer and full e
 - **Status: CRITICAL MISMATCH**
 - Reason: Stored correct option is 'A-I, B-IV, C-II, D-III' but the explanation appears to conclude 'A-III, B-IV, C-I, D-II' (detected via explicit_option_reference).
 
+### Question `9c6b634c-fd4d-4b4b-86da-20bb371246a6`
+
+- Subject/Chapter/Topic: Zoology / Biotechnology and its Applications / Biotechnological Applications in Agriculture and Medicine
+- Question type: match_following | Difficulty: medium
+- Source paper: Mastery Test Series-2.5_DROPPER NEET (2025-26)_Date-09-04-2026_Question paper (1).pdf.pdf (upload `f732ec77-242a-465e-a41d-9e4482bf5d81`), source question #171
+- Confidence: overall=0.5, answer_key=1.0
+- **Stored answer key:** 'A-III, B-IV, C-I, D-II'
+- **Explanation's apparent answer:** 'A-III, B-I, C-IV, D-II' (detected via `text_conclusion_cue`)
+- **Status: CRITICAL MISMATCH**
+- Reason: Stored correct option is 'A-III, B-IV, C-I, D-II' but the explanation appears to conclude 'A-III, B-I, C-IV, D-II' (detected via text_conclusion_cue).
+
 ### Question `b9ee52ea-ec5b-4384-976e-70ac4f8391b9`
 
 - Subject/Chapter/Topic: Zoology / Human Reproduction / Spermatogenesis and Semen
@@ -871,17 +541,6 @@ Every flagged question in this report includes the full stored answer and full e
 - **Explanation's apparent answer:** '60%' (detected via `trailing_numeric_conclusion`)
 - **Status: CRITICAL MISMATCH**
 - Reason: Stored correct option is '40%' but the explanation appears to conclude '60%' (detected via trailing_numeric_conclusion).
-
-### Question `d347e1fe-658b-47b8-8f6f-6482e3a89b97`
-
-- Subject/Chapter/Topic: Zoology / Structural Organisation in Animals / Animal Tissues
-- Question type: match_following | Difficulty: easy
-- Source paper: MS-14_15-Feb-2026_ROI_11th_Ph-2_Code_901_Questions.pdf.pdf (upload `13091821-e522-447e-aeba-b72e29389031`), source question #140
-- Confidence: overall=0.8, answer_key=1.0
-- **Stored answer key:** 'A-II, B-I, C-IV, D-III'
-- **Explanation's apparent answer:** 'A-II, B-III, C-I, D-IV' (detected via `explicit_option_reference`)
-- **Status: CRITICAL MISMATCH**
-- Reason: Stored correct option is 'A-II, B-I, C-IV, D-III' but the explanation appears to conclude 'A-II, B-III, C-I, D-IV' (detected via explicit_option_reference).
 
 ### Question `d47c73d3-13df-4676-a62b-a9a45823ac02`
 
@@ -894,71 +553,84 @@ Every flagged question in this report includes the full stored answer and full e
 - **Status: CRITICAL MISMATCH**
 - Reason: Stored correct option is 'Depolarisation of the ventricles.' but the explanation appears to conclude 'Repolarisation of the ventricles.' (detected via text_conclusion_cue).
 
+### Question `e8c88807-cae3-471b-8ec4-609d967bcf19`
+
+- Subject/Chapter/Topic: Zoology / Biotechnology and its Applications / Genetically Engineered Insulin
+- Question type: single_correct | Difficulty: easy
+- Source paper: AITS-11_Class-12th_Set-01 NEET (2025-26)_Date-12-04-2026_Question paper.pdf.pdf (upload `f3d48096-4d28-473c-994b-e0b6d3c4f910`), source question #165
+- Confidence: overall=0.6, answer_key=1.0
+- **Stored answer key:** 'The C peptide'
+- **Explanation's apparent answer:** 'Disulphide bridges' (detected via `text_conclusion_cue`)
+- **Status: CRITICAL MISMATCH**
+- Reason: Stored correct option is 'The C peptide' but the explanation appears to conclude 'Disulphide bridges' (detected via text_conclusion_cue).
+
 ## Non-Critical Flagged Questions (structural/completeness issues)
 
-Total: 5. Grouped by issue code below (question IDs only — full detail in the JSON report).
+Total: 52. Grouped by issue code below (question IDs only — full detail in the JSON report).
 
-- **DUPLICATE_OPTION** (4): 4795439e-e033-4f40-991e-d79e7812d1cd, 68646132-9a22-418f-84af-963d5bfff984, 8c99a101-1579-4e4e-94a7-f60d799cacf6, 9e320681-8550-4740-a9ab-16ab97295c94
-- **UNEXPECTED_OPTION_COUNT** (1): 75b39d67-8c7d-4df3-988c-9e5ad07b6675
+- **DUPLICATE_OPTION** (11): 0e20b37c-5d86-4692-9f1b-06366a25ca8c, 4144addb-ebe6-4d69-a46b-21f6e9822086, 4795439e-e033-4f40-991e-d79e7812d1cd, 6519d150-59ee-4490-bf2f-c58477792091, 68646132-9a22-418f-84af-963d5bfff984, 79cb5787-0b76-48f4-be6d-64a3a87ba849, 8c99a101-1579-4e4e-94a7-f60d799cacf6, 9e320681-8550-4740-a9ab-16ab97295c94, a0c7ce62-0a8c-4cb0-8a3c-f1ac3025969a, b1dad6c7-fc55-4151-9657-d030045b1d72, fb4cd2a5-747d-4ba0-8fb8-097eb1a36999
+- **EMPTY_OPTION** (1): cf258af1-90e8-4258-8292-8d4ada5d283d
+- **STALE_ANSWER_KEY_METADATA** (38): 1497795a-b149-403e-b184-709d8e7a6619, 1d978d92-7b79-4a04-8e8c-6898b9d7b86d, 2271ac67-d124-4305-bcd2-1741340419b9, 269cdcd4-edab-4c7a-b2f1-abd0afef97d7, 328ca278-2b3e-4dd5-9814-711ac0736c3b, 38f8cad4-594a-4e5f-8cdc-eb807f370e86, 3b11fa34-177c-4b1d-bc91-dcd9b71a0a77, 3e05ec1c-89c3-448e-b015-48d33dbedebd, 43199c56-933d-49bd-a992-27d9900fa120, 489d9cb3-48e4-4d42-9f92-b2f09cbda841, 4a218162-2bd0-4a42-aa08-4fd42c530bc8, 5e2e930c-e89d-4ecb-a93a-5620f54769da, 5f3dd4bb-086e-45e4-ae6b-6d996bf09937, 679a374a-9142-4f97-ba17-4dbbad14ce8a, 7cdc53cb-7202-49e1-858f-390a97ecb6b1 ...
+- **UNEXPECTED_OPTION_COUNT** (2): 75b39d67-8c7d-4df3-988c-9e5ad07b6675, e75fef9f-a183-4ef8-926e-a9b6e3909127
 
-## Potential Duplicate / Near-Duplicate Questions (420)
+## Potential Duplicate / Near-Duplicate Questions (655)
 
 Threshold: SequenceMatcher ratio >= 0.85, compared within the same subject only.
 
 | Subject | Similarity | Same correct answer? | Question A | Question B |
 | --- | ---: | --- | --- | --- |
+| Chemistry | 1.0 | **NO** | `0d907446-d6fd-4ebc-8f44-dfb4b7c71203` | `1dea3d4b-dcd6-421c-b1f6-72243a7be0e0` |
+| Chemistry | 1.0 | yes | `0d907446-d6fd-4ebc-8f44-dfb4b7c71203` | `2f7fb104-b892-4fef-b089-e0d3f562eb4f` |
 | Chemistry | 1.0 | **NO** | `0d907446-d6fd-4ebc-8f44-dfb4b7c71203` | `532017bf-d493-4daa-8e04-451cc8d106ac` |
+| Chemistry | 1.0 | **NO** | `0d907446-d6fd-4ebc-8f44-dfb4b7c71203` | `63d619ed-0959-4cd2-9140-8584c62c8530` |
 | Chemistry | 1.0 | **NO** | `0d907446-d6fd-4ebc-8f44-dfb4b7c71203` | `737cefc9-1bb7-4de8-9b0f-2da9c48b7b1b` |
 | Chemistry | 1.0 | **NO** | `0d907446-d6fd-4ebc-8f44-dfb4b7c71203` | `7386d62a-1c57-4908-a3b8-68794e19bcdd` |
 | Chemistry | 1.0 | **NO** | `0d907446-d6fd-4ebc-8f44-dfb4b7c71203` | `f0818b6c-6449-4b1a-ad72-f333be7b1423` |
 | Chemistry | 1.0 | **NO** | `0d907446-d6fd-4ebc-8f44-dfb4b7c71203` | `fd90f735-2844-45cf-8801-27008960c53c` |
+| Chemistry | 1.0 | **NO** | `1dea3d4b-dcd6-421c-b1f6-72243a7be0e0` | `2f7fb104-b892-4fef-b089-e0d3f562eb4f` |
+| Chemistry | 1.0 | **NO** | `1dea3d4b-dcd6-421c-b1f6-72243a7be0e0` | `532017bf-d493-4daa-8e04-451cc8d106ac` |
+| Chemistry | 1.0 | **NO** | `1dea3d4b-dcd6-421c-b1f6-72243a7be0e0` | `63d619ed-0959-4cd2-9140-8584c62c8530` |
+| Chemistry | 1.0 | yes | `1dea3d4b-dcd6-421c-b1f6-72243a7be0e0` | `737cefc9-1bb7-4de8-9b0f-2da9c48b7b1b` |
+| Chemistry | 1.0 | **NO** | `1dea3d4b-dcd6-421c-b1f6-72243a7be0e0` | `7386d62a-1c57-4908-a3b8-68794e19bcdd` |
+| Chemistry | 1.0 | **NO** | `1dea3d4b-dcd6-421c-b1f6-72243a7be0e0` | `f0818b6c-6449-4b1a-ad72-f333be7b1423` |
+| Chemistry | 1.0 | **NO** | `1dea3d4b-dcd6-421c-b1f6-72243a7be0e0` | `fd90f735-2844-45cf-8801-27008960c53c` |
+| Chemistry | 1.0 | **NO** | `2f7fb104-b892-4fef-b089-e0d3f562eb4f` | `532017bf-d493-4daa-8e04-451cc8d106ac` |
+| Chemistry | 1.0 | **NO** | `2f7fb104-b892-4fef-b089-e0d3f562eb4f` | `63d619ed-0959-4cd2-9140-8584c62c8530` |
+| Chemistry | 1.0 | **NO** | `2f7fb104-b892-4fef-b089-e0d3f562eb4f` | `737cefc9-1bb7-4de8-9b0f-2da9c48b7b1b` |
+| Chemistry | 1.0 | **NO** | `2f7fb104-b892-4fef-b089-e0d3f562eb4f` | `7386d62a-1c57-4908-a3b8-68794e19bcdd` |
+| Chemistry | 1.0 | **NO** | `2f7fb104-b892-4fef-b089-e0d3f562eb4f` | `f0818b6c-6449-4b1a-ad72-f333be7b1423` |
+| Chemistry | 1.0 | **NO** | `2f7fb104-b892-4fef-b089-e0d3f562eb4f` | `fd90f735-2844-45cf-8801-27008960c53c` |
+| Chemistry | 1.0 | **NO** | `532017bf-d493-4daa-8e04-451cc8d106ac` | `63d619ed-0959-4cd2-9140-8584c62c8530` |
 | Chemistry | 1.0 | **NO** | `532017bf-d493-4daa-8e04-451cc8d106ac` | `737cefc9-1bb7-4de8-9b0f-2da9c48b7b1b` |
 | Chemistry | 1.0 | **NO** | `532017bf-d493-4daa-8e04-451cc8d106ac` | `7386d62a-1c57-4908-a3b8-68794e19bcdd` |
 | Chemistry | 1.0 | **NO** | `532017bf-d493-4daa-8e04-451cc8d106ac` | `f0818b6c-6449-4b1a-ad72-f333be7b1423` |
 | Chemistry | 1.0 | yes | `532017bf-d493-4daa-8e04-451cc8d106ac` | `fd90f735-2844-45cf-8801-27008960c53c` |
+| Chemistry | 1.0 | **NO** | `63d619ed-0959-4cd2-9140-8584c62c8530` | `737cefc9-1bb7-4de8-9b0f-2da9c48b7b1b` |
+| Chemistry | 1.0 | **NO** | `63d619ed-0959-4cd2-9140-8584c62c8530` | `7386d62a-1c57-4908-a3b8-68794e19bcdd` |
+| Chemistry | 1.0 | **NO** | `63d619ed-0959-4cd2-9140-8584c62c8530` | `f0818b6c-6449-4b1a-ad72-f333be7b1423` |
+| Chemistry | 1.0 | **NO** | `63d619ed-0959-4cd2-9140-8584c62c8530` | `fd90f735-2844-45cf-8801-27008960c53c` |
 | Chemistry | 1.0 | **NO** | `737cefc9-1bb7-4de8-9b0f-2da9c48b7b1b` | `7386d62a-1c57-4908-a3b8-68794e19bcdd` |
 | Chemistry | 1.0 | **NO** | `737cefc9-1bb7-4de8-9b0f-2da9c48b7b1b` | `f0818b6c-6449-4b1a-ad72-f333be7b1423` |
 | Chemistry | 1.0 | **NO** | `737cefc9-1bb7-4de8-9b0f-2da9c48b7b1b` | `fd90f735-2844-45cf-8801-27008960c53c` |
 | Chemistry | 1.0 | **NO** | `7386d62a-1c57-4908-a3b8-68794e19bcdd` | `f0818b6c-6449-4b1a-ad72-f333be7b1423` |
 | Chemistry | 1.0 | **NO** | `7386d62a-1c57-4908-a3b8-68794e19bcdd` | `fd90f735-2844-45cf-8801-27008960c53c` |
 | Chemistry | 1.0 | **NO** | `f0818b6c-6449-4b1a-ad72-f333be7b1423` | `fd90f735-2844-45cf-8801-27008960c53c` |
+| Chemistry | 1.0 | **NO** | `60ad07e4-9584-422f-b8e0-ccfad098db57` | `74d4825e-a1fc-4200-9d6d-54ac433688da` |
 | Chemistry | 1.0 | **NO** | `b0416020-3013-489d-9b7d-945d2dea7ed0` | `c8229a7c-722a-4e55-8e0b-84ceaf4ad2dc` |
+| Chemistry | 1.0 | **NO** | `137279b1-b4fe-4242-b263-453c40a5e211` | `b80c6da3-01e9-47f3-9bb8-e7b6108e4ec3` |
+| Chemistry | 1.0 | **NO** | `137279b1-b4fe-4242-b263-453c40a5e211` | `df57bd4e-3186-41c1-85cc-cce9cd268604` |
 | Chemistry | 1.0 | **NO** | `b80c6da3-01e9-47f3-9bb8-e7b6108e4ec3` | `df57bd4e-3186-41c1-85cc-cce9cd268604` |
+| Chemistry | 1.0 | **NO** | `1b2716ff-4322-4822-872e-54134a50f28c` | `37bf5598-3758-4738-9702-43fc7b24e6df` |
 | Chemistry | 1.0 | **NO** | `1b2716ff-4322-4822-872e-54134a50f28c` | `491e5164-e379-450e-ae63-c509d6e004a3` |
 | Chemistry | 1.0 | **NO** | `1b2716ff-4322-4822-872e-54134a50f28c` | `739a4455-9977-490e-8be9-f964ce9b4ed7` |
 | Chemistry | 1.0 | **NO** | `1b2716ff-4322-4822-872e-54134a50f28c` | `7414bd37-cdac-4339-ab05-d883e4b642f2` |
 | Chemistry | 1.0 | **NO** | `1b2716ff-4322-4822-872e-54134a50f28c` | `76d8f762-2ab9-4440-8f09-38be1e74eb4e` |
 | Chemistry | 1.0 | **NO** | `1b2716ff-4322-4822-872e-54134a50f28c` | `79bc0766-b2a1-4efa-bdae-fadfa5e7e520` |
 | Chemistry | 1.0 | **NO** | `1b2716ff-4322-4822-872e-54134a50f28c` | `8247d8c5-f68b-42f4-abba-091db5469519` |
-| Chemistry | 1.0 | yes | `1b2716ff-4322-4822-872e-54134a50f28c` | `c135def1-af1c-49b6-89ef-a598f3277046` |
+| Chemistry | 1.0 | **NO** | `1b2716ff-4322-4822-872e-54134a50f28c` | `c135def1-af1c-49b6-89ef-a598f3277046` |
 | Chemistry | 1.0 | **NO** | `1b2716ff-4322-4822-872e-54134a50f28c` | `c5bd33e2-5d57-4ba9-9c43-a9cd99cec346` |
-| Chemistry | 1.0 | **NO** | `1b2716ff-4322-4822-872e-54134a50f28c` | `cf915bd6-3769-4750-98a3-17a123bd6b30` |
-| Chemistry | 1.0 | **NO** | `1b2716ff-4322-4822-872e-54134a50f28c` | `ef0c86d0-f31e-481b-8fc0-0a0b78535a42` |
-| Chemistry | 1.0 | **NO** | `491e5164-e379-450e-ae63-c509d6e004a3` | `739a4455-9977-490e-8be9-f964ce9b4ed7` |
-| Chemistry | 1.0 | **NO** | `491e5164-e379-450e-ae63-c509d6e004a3` | `7414bd37-cdac-4339-ab05-d883e4b642f2` |
-| Chemistry | 1.0 | **NO** | `491e5164-e379-450e-ae63-c509d6e004a3` | `76d8f762-2ab9-4440-8f09-38be1e74eb4e` |
-| Chemistry | 1.0 | **NO** | `491e5164-e379-450e-ae63-c509d6e004a3` | `79bc0766-b2a1-4efa-bdae-fadfa5e7e520` |
-| Chemistry | 1.0 | **NO** | `491e5164-e379-450e-ae63-c509d6e004a3` | `8247d8c5-f68b-42f4-abba-091db5469519` |
-| Chemistry | 1.0 | **NO** | `491e5164-e379-450e-ae63-c509d6e004a3` | `c135def1-af1c-49b6-89ef-a598f3277046` |
-| Chemistry | 1.0 | **NO** | `491e5164-e379-450e-ae63-c509d6e004a3` | `c5bd33e2-5d57-4ba9-9c43-a9cd99cec346` |
-| Chemistry | 1.0 | **NO** | `491e5164-e379-450e-ae63-c509d6e004a3` | `cf915bd6-3769-4750-98a3-17a123bd6b30` |
-| Chemistry | 1.0 | **NO** | `491e5164-e379-450e-ae63-c509d6e004a3` | `ef0c86d0-f31e-481b-8fc0-0a0b78535a42` |
-| Chemistry | 1.0 | **NO** | `739a4455-9977-490e-8be9-f964ce9b4ed7` | `7414bd37-cdac-4339-ab05-d883e4b642f2` |
-| Chemistry | 1.0 | **NO** | `739a4455-9977-490e-8be9-f964ce9b4ed7` | `76d8f762-2ab9-4440-8f09-38be1e74eb4e` |
-| Chemistry | 1.0 | **NO** | `739a4455-9977-490e-8be9-f964ce9b4ed7` | `79bc0766-b2a1-4efa-bdae-fadfa5e7e520` |
-| Chemistry | 1.0 | **NO** | `739a4455-9977-490e-8be9-f964ce9b4ed7` | `8247d8c5-f68b-42f4-abba-091db5469519` |
-| Chemistry | 1.0 | **NO** | `739a4455-9977-490e-8be9-f964ce9b4ed7` | `c135def1-af1c-49b6-89ef-a598f3277046` |
-| Chemistry | 1.0 | **NO** | `739a4455-9977-490e-8be9-f964ce9b4ed7` | `c5bd33e2-5d57-4ba9-9c43-a9cd99cec346` |
-| Chemistry | 1.0 | **NO** | `739a4455-9977-490e-8be9-f964ce9b4ed7` | `cf915bd6-3769-4750-98a3-17a123bd6b30` |
-| Chemistry | 1.0 | **NO** | `739a4455-9977-490e-8be9-f964ce9b4ed7` | `ef0c86d0-f31e-481b-8fc0-0a0b78535a42` |
-| Chemistry | 1.0 | **NO** | `7414bd37-cdac-4339-ab05-d883e4b642f2` | `76d8f762-2ab9-4440-8f09-38be1e74eb4e` |
-| Chemistry | 1.0 | yes | `7414bd37-cdac-4339-ab05-d883e4b642f2` | `79bc0766-b2a1-4efa-bdae-fadfa5e7e520` |
-| Chemistry | 1.0 | **NO** | `7414bd37-cdac-4339-ab05-d883e4b642f2` | `8247d8c5-f68b-42f4-abba-091db5469519` |
-| Chemistry | 1.0 | **NO** | `7414bd37-cdac-4339-ab05-d883e4b642f2` | `c135def1-af1c-49b6-89ef-a598f3277046` |
-| Chemistry | 1.0 | **NO** | `7414bd37-cdac-4339-ab05-d883e4b642f2` | `c5bd33e2-5d57-4ba9-9c43-a9cd99cec346` |
-| Chemistry | 1.0 | **NO** | `7414bd37-cdac-4339-ab05-d883e4b642f2` | `cf915bd6-3769-4750-98a3-17a123bd6b30` |
 
-_...and 370 more — see JSON report for the full list._
+_...and 605 more — see JSON report for the full list._
 
 ## Verification
 
