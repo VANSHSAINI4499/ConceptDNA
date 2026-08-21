@@ -351,6 +351,7 @@ export default function TestPlayer({
                       </span>
                       <OptionContent
                         text={opt.content}
+                        imageUrl={opt.image_url}
                         className="flex-1 text-sm text-ink leading-normal pt-0.5 break-words"
                       />
                     </div>

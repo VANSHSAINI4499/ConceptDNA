@@ -1,8 +1,10 @@
+import io
 import uuid
 from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from PIL import Image as PILImage
 from sqlalchemy.orm import Session
 
 from app.admin.schemas import (
@@ -16,6 +18,7 @@ from app.admin.schemas import (
     ConsentPendingItem,
     ConsentResendRequest,
     ConsentResendResponse,
+    CropOptionImageRequest,
     ExtractionJobResponse,
     IntegrityReviewInfo,
     IntegrityReviewResolveRequest,
@@ -172,6 +175,18 @@ def _question_list_item(q: Question) -> QuestionListItem:
     )
 
 
+def _option_response(o: Option) -> OptionResponse:
+    return OptionResponse(
+        id=str(o.id),
+        option_type=o.option_type,
+        content=o.content,
+        image_url=storage.presigned_url(o.image_url) if o.image_url else None,
+        is_correct=o.is_correct,
+        order_index=o.order_index,
+        label=o.label,
+    )
+
+
 def _question_detail_response(q: Question) -> QuestionDetailResponse:
     extra = q.extra or {}
     classification = extra.get("classification") or {}
@@ -185,17 +200,7 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
         source_question_number=q.source_question_number,
         question_type=q.question_type,
         stem_text=q.stem_text,
-        options=[
-            OptionResponse(
-                id=str(o.id),
-                option_type=o.option_type,
-                content=o.content,
-                is_correct=o.is_correct,
-                order_index=o.order_index,
-                label=o.label,
-            )
-            for o in sorted(q.options, key=lambda o: o.order_index)
-        ],
+        options=[_option_response(o) for o in sorted(q.options, key=lambda o: o.order_index)],
         subject=q.subject,
         chapter=q.chapter,
         topic=q.topic,
@@ -772,6 +777,11 @@ def update_question(
         question.extra = extra
 
     if body.options is not None:
+        # Preserve each option's cropped image_url across this
+        # delete-and-recreate by matching on order_index — OptionUpdate
+        # has no image_url field at all (see its docstring) precisely so
+        # a normal content edit can never silently clear a crop.
+        image_url_by_order_index = {o.order_index: o.image_url for o in question.options if o.image_url}
         for opt in list(question.options):
             db.delete(opt)
         db.flush()
@@ -781,6 +791,7 @@ def update_question(
                     question_id=question.id,
                     option_type=opt.option_type,
                     content=opt.content,
+                    image_url=image_url_by_order_index.get(opt.order_index),
                     is_correct=opt.is_correct,
                     order_index=opt.order_index,
                     label=opt.label,
@@ -790,6 +801,59 @@ def update_question(
     db.commit()
     db.refresh(question)
     return _question_detail_response(question)
+
+
+@router.post("/questions/{question_id}/options/{option_id}/crop-image", response_model=OptionResponse)
+def crop_option_image(
+    question_id: uuid.UUID,
+    option_id: uuid.UUID,
+    body: CropOptionImageRequest,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> OptionResponse:
+    """The fix for the image-option asset-preservation gap: extraction only
+    ever wrote an AI text description for option_type="image" (see
+    app/ai_pipeline/prompts.py), never the actual structural formula/graphic.
+    Nothing is auto-cropped or auto-detected here — an admin draws the exact
+    rectangle in the UI over the question's already-stored source page image
+    (source_page_image_url, which contains the real graphic; nothing was
+    ever lost) and this endpoint only crops and stores exactly that rect.
+    """
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such question."})
+
+    option = db.get(Option, option_id)
+    if option is None or option.question_id != question.id:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such option on this question."}
+        )
+
+    source_bytes = storage.get_bytes(question.source_page_image_url)
+    source_image = PILImage.open(io.BytesIO(source_bytes))
+    img_w, img_h = source_image.size
+
+    x2, y2 = body.x + body.width, body.y + body.height
+    if x2 > img_w or y2 > img_h:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "crop_out_of_bounds",
+                "message": f"Crop rect ({body.x},{body.y},{x2},{y2}) exceeds the source image ({img_w}x{img_h}).",
+            },
+        )
+
+    cropped = source_image.convert("RGB").crop((body.x, body.y, x2, y2))
+    buffer = io.BytesIO()
+    cropped.save(buffer, format="PNG")
+
+    key = storage.option_image_key(str(question.id), str(option.id))
+    storage.put_bytes(key, buffer.getvalue(), "image/png")
+
+    option.image_url = key
+    db.commit()
+    db.refresh(option)
+    return _option_response(option)
 
 
 @router.post(

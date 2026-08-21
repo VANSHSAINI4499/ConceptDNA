@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # Must match app.questions.ingestion_models.JOB_STATUSES exactly — every job
 # table shares that one status column definition, so a response schema that
@@ -161,17 +161,36 @@ class OptionResponse(BaseModel):
     id: str
     option_type: OptionTypeLiteral
     content: str
+    # A real, admin-cropped asset — see POST .../crop-image. Never set by
+    # extraction; only ever null until an admin explicitly crops it.
+    image_url: str | None
     is_correct: bool
     order_index: int
     label: str | None
 
 
 class OptionUpdate(BaseModel):
+    # Deliberately no image_url field here — OptionResponse.image_url is a
+    # presigned display URL, never safe to accept back from a client and
+    # store as if it were the raw storage key. update_question preserves
+    # each option's existing image_url itself (matched by order_index)
+    # rather than trusting anything client-submitted for it; the crop-image
+    # endpoint below is the only way this field is ever set.
     option_type: OptionTypeLiteral
     content: str
     is_correct: bool = False
     order_index: int
     label: str | None = None
+
+
+class CropOptionImageRequest(BaseModel):
+    # Pixel rect in the ORIGINAL, full-resolution source_page_image_url's
+    # coordinate space — the frontend crop tool is responsible for
+    # scaling from whatever size it displays the image at.
+    x: int = Field(ge=0)
+    y: int = Field(ge=0)
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
 
 
 class ValidationNotes(BaseModel):

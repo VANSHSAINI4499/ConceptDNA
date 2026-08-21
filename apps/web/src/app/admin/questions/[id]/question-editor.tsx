@@ -10,6 +10,7 @@ import type {
 import {
   ApiError,
   approveQuestion,
+  cropOptionImage,
   rejectQuestion,
   resolveIntegrityReview,
   updateQuestion,
@@ -19,6 +20,7 @@ import Button from "@/components/Button";
 import QuestionContent from "@/components/content/QuestionContent";
 import OptionContent from "@/components/content/OptionContent";
 import SolutionContent from "@/components/content/SolutionContent";
+import OptionImageCropper from "@/components/admin/OptionImageCropper";
 
 const SUBJECTS = ["Physics", "Chemistry", "Botany", "Zoology"];
 const DIFFICULTIES = ["easy", "medium", "hard"];
@@ -62,9 +64,35 @@ export default function QuestionEditor({
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [escalateNotes, setEscalateNotes] = useState("");
+  const [croppingIndex, setCroppingIndex] = useState<number | null>(null);
+  const [cropSaving, setCropSaving] = useState(false);
+  const [cropError, setCropError] = useState<string | null>(null);
 
   function updateOption(index: number, patch: Partial<OptionUpdate>) {
     setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, ...patch } : o)));
+  }
+
+  // question.options carries id/image_url — options (OptionUpdate[]) never
+  // does, since it round-trips through the delete-and-recreate save path
+  // where ids don't survive (see admin/router.py's update_question). Always
+  // reads the live id off `question`, not a value captured at mount.
+  async function handleCropConfirm(index: number, rect: { x: number; y: number; width: number; height: number }) {
+    const optionId = question.options[index]?.id;
+    if (!optionId) return;
+    setCropSaving(true);
+    setCropError(null);
+    try {
+      const updatedOption = await cropOptionImage(accessToken, question.id, optionId, rect);
+      setQuestion((prev) => ({
+        ...prev,
+        options: prev.options.map((o) => (o.id === updatedOption.id ? updatedOption : o)),
+      }));
+      setCroppingIndex(null);
+    } catch (err) {
+      setCropError(err instanceof ApiError ? err.message : "Could not save this crop.");
+    } finally {
+      setCropSaving(false);
+    }
   }
 
   function markCorrect(index: number) {
@@ -435,7 +463,47 @@ export default function QuestionEditor({
                 />
                 <div className="flex-1">
                   {opt.option_type === "image" && (
-                    <div className="text-xs text-ink-60">image — description only, see crop above</div>
+                    <div className="mb-2 rounded border border-ink-60/15 bg-paper-card p-2">
+                      <div className="text-[11px] text-ink-60 mb-1.5">
+                        {question.options[i]?.image_url
+                          ? "Cropped asset — content below is the AI description, kept as a fallback/alt text."
+                          : "Not cropped yet — content below is only an AI-written description, not the real graphic."}
+                      </div>
+                      {question.options[i]?.image_url && (
+                        <div className="relative mb-2 h-32 w-full overflow-hidden rounded border border-ink-60/20 bg-paper">
+                          <Image
+                            src={question.options[i].image_url as string}
+                            alt={`Option ${i + 1} cropped asset`}
+                            fill
+                            className="object-contain"
+                            unoptimized
+                          />
+                        </div>
+                      )}
+                      {croppingIndex === i ? (
+                        <>
+                          <OptionImageCropper
+                            sourceImageUrl={question.image_url}
+                            confirming={cropSaving}
+                            onConfirm={(rect) => void handleCropConfirm(i, rect)}
+                            onCancel={() => setCroppingIndex(null)}
+                          />
+                          {cropError && <p className="mt-1.5 text-xs text-signal">{cropError}</p>}
+                        </>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="xs"
+                          onClick={() => {
+                            setCropError(null);
+                            setCroppingIndex(i);
+                          }}
+                        >
+                          {question.options[i]?.image_url ? "Re-crop" : "Crop from source →"}
+                        </Button>
+                      )}
+                    </div>
                   )}
                   <textarea
                     value={opt.content}

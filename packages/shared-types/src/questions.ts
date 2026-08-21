@@ -24,6 +24,9 @@ export interface QuestionOption {
   question_id: string;
   option_type: OptionType;
   content: string;
+  // A real, admin-cropped asset — see POST .../crop-image. Null until an
+  // admin explicitly crops one; never set by extraction.
+  image_url: string | null;
   is_correct: boolean;
   order_index: number;
   label: string | null;
@@ -185,6 +188,13 @@ export interface QuestionDetailResponse {
   metadata: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface CropOptionImageRequest {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface OptionUpdate {

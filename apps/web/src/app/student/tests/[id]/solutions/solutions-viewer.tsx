@@ -215,6 +215,7 @@ export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps)
 
                         <OptionContent
                           text={opt.content}
+                          imageUrl={opt.image_url}
                           className="flex-1 text-sm text-ink leading-normal pt-0.5 break-words"
                         />
 

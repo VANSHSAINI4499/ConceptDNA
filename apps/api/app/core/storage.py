@@ -94,3 +94,11 @@ def page_image_key(upload_id: str, page_number: int) -> str:
 
 def question_crop_key(upload_id: str, page_number: int, question_number: int) -> str:
     return f"uploads/{upload_id}/crops/p{page_number:04d}-q{question_number:04d}.png"
+
+
+def option_image_key(question_id: str, option_id: str) -> str:
+    """Admin-cropped option image (app/admin/router.py's crop-image
+    endpoint) — keyed by question/option id rather than upload/page like
+    the other crop keys above, since it's cropped from an already-stored
+    question crop, not freshly extracted from a PDF page."""
+    return f"questions/{question_id}/options/{option_id}.png"

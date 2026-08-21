@@ -59,6 +59,10 @@ class StudentOptionResponse(BaseModel):
     id: str
     option_type: OptionTypeLiteral
     content: str
+    # A real, admin-cropped asset (see admin/router.py's crop-image
+    # endpoint) — None until an admin has cropped it, in which case the
+    # frontend falls back to `content` (the AI-written description).
+    image_url: str | None
     order_index: int
     label: str | None
     # Always None while a test is still in_progress — a Student must never

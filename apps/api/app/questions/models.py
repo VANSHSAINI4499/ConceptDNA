@@ -89,6 +89,14 @@ class Option(Base):
     )
     option_type: Mapped[str] = mapped_column(Enum(*OPTION_TYPES, name="option_type"), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    # Storage key for a real, admin-cropped image asset — set via the
+    # crop-image endpoint (app/admin/router.py), never auto-generated.
+    # `content` stays whatever the extraction pipeline wrote (an AI
+    # description for option_type="image") even after this is set — it
+    # remains useful as alt text / a fallback while a question is still
+    # awaiting a crop. Only nullable option column: text/latex options
+    # never populate it.
+    image_url: Mapped[str | None] = mapped_column(String, nullable=True)
     is_correct: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     order_index: Mapped[int] = mapped_column(Integer, nullable=False)
     label: Mapped[str | None] = mapped_column(String, nullable=True)

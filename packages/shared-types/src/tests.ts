@@ -58,6 +58,9 @@ export interface StudentOptionResponse {
   id: string;
   option_type: "text" | "image" | "latex";
   content: string;
+  // A real, admin-cropped asset. Null until an admin crops one, in which
+  // case the frontend falls back to `content` (the AI-written description).
+  image_url: string | null;
   order_index: number;
   label: string | null;
   is_correct: boolean | null;

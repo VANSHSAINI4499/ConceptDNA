@@ -5,6 +5,7 @@ import type {
   AttemptResultResponse,
   BulkApproveResponse,
   ClassificationJob,
+  CropOptionImageRequest,
   ExtractionJob,
   AirPredictionResponse,
   IntegrityReviewResolveRequest,
@@ -12,6 +13,7 @@ import type {
   PaginatedQuestions,
   RecoveryMissionsResponse,
   QuestionDetailResponse,
+  QuestionOption,
   QuestionListFilters,
   QuestionRejectRequest,
   QuestionUpdate,
@@ -519,6 +521,24 @@ export async function updateQuestion(
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function cropOptionImage(
+  accessToken: string,
+  questionId: string,
+  optionId: string,
+  rect: CropOptionImageRequest,
+): Promise<QuestionOption> {
+  const res = await fetch(`${API_BASE_URL}/admin/questions/${questionId}/options/${optionId}/crop-image`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(rect),
   });
   if (!res.ok) return parseError(res);
   return res.json();

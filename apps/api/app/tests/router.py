@@ -93,6 +93,7 @@ def _test_detail_response(db: Session, test: Test) -> TestDetailResponse:
                         id=str(o.id),
                         option_type=o.option_type,
                         content=o.content,
+                        image_url=storage.presigned_url(o.image_url) if o.image_url else None,
                         order_index=o.order_index,
                         label=o.label,
                         is_correct=o.is_correct if reveal_answers else None,
