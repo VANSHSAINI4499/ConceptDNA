@@ -3,10 +3,11 @@
 # (Root Directory = apps/web in the Vercel dashboard — Vercel has no
 # blueprint-file equivalent for this).
 #
-# This is a starting point, not a verified-working deploy: validate field
-# names against Render's current Blueprint schema
-# (https://render.com/docs/blueprint-spec) before applying it — Render's
-# spec evolves, and this was written without live access to deploy it.
+# Key Value (Redis) is defined as a service (type: keyvalue) in the same
+# top-level `services` list as the web/worker services — Render's current
+# Blueprint spec has no separate top-level `keyvalues:` section; an
+# earlier version of this file used one and Render rejected it ("A
+# Blueprint file was found, but there was an issue").
 #
 # Neither the existing infra/docker/api.Dockerfile nor
 # infra/docker/docker-compose.yml (local dev) are modified by this file —
@@ -39,6 +40,10 @@ services:
         sync: false
       - key: GEMINI_API_KEYS
         sync: false # optional JSON array for key-rotation (app/ai_pipeline/gemini_router.py) — leave unset to use GEMINI_API_KEY alone
+      - key: GEMINI_MODEL_COOLDOWN_UNAVAILABLE_SECONDS
+        sync: false # optional override — code default is 3600 (app/core/config.py)
+      - key: GEMINI_MODEL_COOLDOWN_QUOTA_SECONDS
+        sync: false # optional override — code default is 60 (app/core/config.py)
       - key: SUPABASE_STORAGE_BUCKET
         sync: false
       - key: CELERY_BROKER_URL
@@ -73,6 +78,10 @@ services:
         sync: false
       - key: GEMINI_API_KEYS
         sync: false # optional JSON array for key-rotation (app/ai_pipeline/gemini_router.py) — leave unset to use GEMINI_API_KEY alone
+      - key: GEMINI_MODEL_COOLDOWN_UNAVAILABLE_SECONDS
+        sync: false # optional override — code default is 3600 (app/core/config.py)
+      - key: GEMINI_MODEL_COOLDOWN_QUOTA_SECONDS
+        sync: false # optional override — code default is 60 (app/core/config.py)
       - key: SUPABASE_STORAGE_BUCKET
         sync: false
       - key: CELERY_BROKER_URL
@@ -86,6 +95,13 @@ services:
           name: conceptdna-redis
           property: connectionString
 
-keyvalues:
-  - name: conceptdna-redis
+  - type: keyvalue
+    name: conceptdna-redis
     plan: free
+    # Only the api/worker services above (same Render account, private
+    # networking via fromService) ever need to reach this — nothing
+    # external does, so the allow list is deliberately empty rather than
+    # opened to the public internet. ipAllowList is REQUIRED for Key Value
+    # instances (unlike web services/Postgres, where it's optional and
+    # defaults to allowing all).
+    ipAllowList: []
