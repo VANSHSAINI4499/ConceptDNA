@@ -80,6 +80,23 @@ class Settings(BaseSettings):
         "gemini-2.0-flash-lite",
     ]
 
+    # Cross-call cooldown for a (key, model) pair just observed unavailable
+    # — an efficiency layer on top of generate_with_fallback's per-call
+    # fallback: without this, every single call independently re-discovers
+    # the same dead/exhausted models from scratch (real, measured: 1,326 of
+    # the AI HTTP attempts in a 100-question audit run were spent retrying
+    # a handful of models that never once succeeded that run — see
+    # Memory.md). Two separate durations since the two causes recover on
+    # very different timescales: a 404 "model unavailable for this key"
+    # (per-project entitlement) doesn't self-heal within a run and needs a
+    # long cooldown; a 429 quota-exhausted model was observed to still
+    # occasionally succeed (bursty small quota window), so it needs a short
+    # cooldown to get a fair chance again soon rather than being written
+    # off. Does not remove any model from the chains above or change which
+    # errors trigger fallback — see gemini_router.py's ModelCooldownTracker.
+    gemini_model_cooldown_unavailable_seconds: float = 3600.0
+    gemini_model_cooldown_quota_seconds: float = 60.0
+
     # Page render resolution for vision extraction. 200 DPI verified legible
     # on the sample NEET paper incl. superscripts like "m s^-2"; 150 is not
     # reliably so.
@@ -132,6 +149,48 @@ class Settings(BaseSettings):
     # self-critique in the same call that generated the answer lacks the
     # "fresh eyes" of an independent pass. Configurable per user direction.
     unified_second_validation_threshold: float = 0.90
+
+    # --- Phone verification (MSG91 OTP Widget) ---
+    # Server-only account authkey, used exclusively to re-verify a widget
+    # access-token against MSG91 (app/services/msg91.py) — never sent to
+    # the browser. The widget itself (widgetId + tokenAuth) is frontend
+    # config (NEXT_PUBLIC_*, apps/web/.env.local) and lives outside this
+    # backend Settings object entirely.
+    msg91_auth_key: str = ""
+    # Rate-limit window for POST /auth/phone/verify, enforced from the
+    # phone_verification_attempts ledger — MSG91's widget already owns
+    # OTP-level resend/expiry/attempt limits (configured in their
+    # dashboard), so this only guards our own endpoint against being
+    # hammered with garbage access-tokens.
+    phone_verification_max_attempts: int = 5
+    phone_verification_window_minutes: int = 10
+
+    # Independent answer-key verification (Memory.md's verification-
+    # architecture entry): off by default, same convention as every other
+    # AUTO_CHAIN_* flag — an admin opts in per-upload/system-wide via
+    # POST /admin/verification-jobs either way, exactly like the legacy
+    # per-stage jobs.
+    auto_chain_verification: bool = False
+    # Cost-layering (see app/ai_pipeline/verification_service.py): the
+    # independent AI verifier call is skipped — settled by independent-solve
+    # + symbolic proof alone — only when the deterministic check
+    # unambiguously matches the solver's own pick AND the solver's own
+    # confidence is at or above this threshold. Same pattern/precedent as
+    # unified_second_validation_threshold above, just gating the verifier
+    # call by SKIPPING it when confidence is high enough, rather than only
+    # adding a call when confidence is low.
+    verification_verifier_skip_threshold: float = 0.90
+    # Reproducibility knobs for the solver/verifier calls specifically (not
+    # applied to extraction/classification/answer-key/validation — those
+    # are unchanged). temperature=0 is the lowest Gemini exposes (removes
+    # most sampling randomness at generation time); seed is Gemini's own
+    # "best-effort" reproducibility parameter — the provider does NOT
+    # guarantee bit-identical output even with both set (large-model
+    # inference has real sources of non-determinism beyond sampling, e.g.
+    # batching/routing effects), so this minimizes unnecessary variation,
+    # it does not claim determinism. See app/ai_pipeline/solver.py.
+    verification_temperature: float = 0.0
+    verification_seed: int = 42
 
     # A "running" job whose last_progress_at is older than this is presumed
     # dead (worker crashed/killed/redeployed) rather than genuinely still

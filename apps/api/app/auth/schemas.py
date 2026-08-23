@@ -25,6 +25,9 @@ class ProfileResponse(BaseModel):
     target_exam_year: int | None = None
     theme_preference: Literal["standard", "high-contrast"] | None = None
     font_size_preference: Literal["standard", "large"] | None = None
+    phone: str | None = None
+    phone_verified: bool = False
+    phone_verified_at: datetime | None = None
 
 
 class SubmitParentEmailRequest(BaseModel):
@@ -49,3 +52,15 @@ class UpdatePreferencesRequest(BaseModel):
     target_exam_year: int | None = Field(default=None, ge=2024, le=2035)
     theme_preference: Literal["standard", "high-contrast"] | None = None
     font_size_preference: Literal["standard", "large"] | None = None
+
+
+class VerifyPhoneRequest(BaseModel):
+    phone: str = Field(min_length=10, max_length=20)
+    # The MSG91 widget's access-token from its success callback — never an
+    # OTP digit itself. Verified server-side against MSG91 before anything
+    # is trusted (see app/services/msg91.py).
+    access_token: str = Field(min_length=1)
+
+
+class ChangePhoneRequest(BaseModel):
+    phone: str = Field(min_length=10, max_length=20)

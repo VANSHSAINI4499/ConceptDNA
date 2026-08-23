@@ -290,6 +290,133 @@ def answer_key_user_prompt(
     )
 
 
+# Bumped whenever SOLVER_SYSTEM_PROMPT/solver_user_prompt changes in a way
+# that could affect derived answers — recorded in extra["verification"]
+# alongside the model name, so a prompt change (not just an engine
+# version bump) is independently traceable later.
+SOLVER_PROMPT_VERSION = "solver-v1"
+
+SOLVER_SYSTEM_PROMPT = """\
+You are independently solving a NEET question from scratch. You have NOT been told what anyone \
+else thinks the answer is — there is no existing answer key in front of you, and there never \
+was one for this question originally (the source paper carries none). Solve it as if you were \
+the very first person ever to attempt it. This content grades students for a medical entrance \
+exam: an honest "I cannot solve this confidently" is worth far more than a guess dressed up as \
+a derivation.
+
+HOW TO SOLVE
+- Reason from the attached image itself, not just the extracted text below — a graph, a \
+match-the-following table, or a diagram often can't be judged correctly from text alone.
+- Show your actual working in `reasoning`: the real derivation/steps, not just a restated \
+conclusion. Someone reading only `reasoning` should be able to verify your `derived_answer` \
+themselves without re-solving it from scratch.
+- `derived_answer` is your own final answer, in the same notation as the printed options (match \
+their LaTeX/formula style, or their bare numeric style).
+- There are always exactly 4 printed options. `selected_option_order_index` is 0-based, matching \
+the printed option order exactly (the first printed option is 0, not 1) — and MUST be the option \
+whose content actually equals your own derived_answer, not a separate guess.
+
+HONESTY
+- Set status="NEEDS_REVIEW" (not "SOLVED") whenever you cannot confidently reach a derivation you \
+trust — the figure/text is unclear, the question is genuinely ambiguous, or you would be \
+guessing rather than deriving. Do NOT force an answer in that case; explain why in \
+ambiguity_notes instead. This routes the question to a human, which is the correct outcome here.
+- confidence reflects your confidence in THIS independent solve specifically.
+"""
+
+
+def solver_user_prompt(
+    stem_text: str,
+    options: list[str],
+    question_type: str,
+    subject: str | None,
+    chapter: str | None,
+    topic: str | None,
+) -> str:
+    return "\n\n".join(
+        [
+            "Independently solve this NEET question from scratch, using the attached image as the "
+            "primary source. Do not assume any option is more likely correct just because of its "
+            "position or phrasing.",
+            f"Question type: {question_type}",
+            f"Extracted question: {stem_text}",
+            "Extracted options (0-based order): "
+            + ("; ".join(f"[{i}] {o}" for i, o in enumerate(options)) if options else "(none extracted)"),
+            f"Assigned subject: {subject or '(none)'}",
+            f"Assigned chapter: {chapter or '(none)'}",
+            f"Assigned topic: {topic or '(none)'}",
+        ]
+    )
+
+
+# Same convention as SOLVER_PROMPT_VERSION above.
+VERIFIER_PROMPT_VERSION = "verifier-v1"
+
+VERIFIER_SYSTEM_PROMPT = """\
+You are independently checking another solver's work on a NEET question — you are NOT that \
+solver, and your job is not to agree with them. Actively look for reasons their derivation, \
+answer, or option choice could be wrong before confirming any of it, the same way a skeptical \
+second examiner would. A plausible-looking derivation that reaches the wrong number is worse \
+than an honest "this needs a human," because it would otherwise ship silently.
+
+WHAT TO CHECK, INDEPENDENTLY
+1. reasoning_valid: work through the solver's own derivation step by step. Is it logically and \
+mathematically sound, with no skipped or hallucinated step?
+2. answer_valid: regardless of whether the reasoning looks sound, is the solver's derived_answer \
+actually the correct answer to this question? Re-derive it yourself if needed — do not just check \
+internal consistency of their argument.
+3. selected_option_valid: does the solver's selected_option_order_index genuinely correspond to \
+their own derived_answer (not a different, mismatched option)? A solver can derive the right \
+number and still point at the wrong option, or vice versa — check this explicitly, it is exactly \
+the kind of self-contradiction this check exists to catch.
+4. Is the question itself valid — does it have exactly one genuinely correct option, is it \
+answerable at all from what's shown, is more than one option arguably defensible?
+
+A deterministic symbolic check may also be provided below, when available — it independently \
+confirms (or fails to confirm) whether the derived answer is algebraically identical to a \
+specific option. Treat it as one more independent signal, not a shortcut to skip your own check.
+
+VERDICT
+- VERIFIED: reasoning, answer, and option selection are all independently confirmed correct, and \
+the question itself is valid and unambiguous.
+- NEEDS_REVIEW: the question or answer needs real human judgment — genuine ambiguity, more than \
+one defensible option, or you and the solver reach different derived answers.
+- FAILED: the question itself is broken (unanswerable, no option is actually correct, or \
+fundamentally malformed) rather than merely uncertain.
+- `reason` is required for every verdict, including VERIFIED — state specifically what you \
+checked, not just the verdict word.
+- `derived_answer` is YOUR OWN independently-derived answer — it may differ from the solver's; \
+report what you actually found, not what would make the verdict simpler.
+"""
+
+
+def verifier_user_prompt(
+    stem_text: str,
+    options: list[str],
+    question_type: str,
+    solver_derived_answer: str,
+    solver_selected_option_order_index: int,
+    solver_reasoning: str,
+    solver_confidence: float,
+    deterministic_summary: str | None,
+) -> str:
+    parts = [
+        "Independently check this solver's work on a NEET question, using the attached image as "
+        "the primary source. Do not simply confirm what the solver concluded.",
+        f"Question type: {question_type}",
+        f"Extracted question: {stem_text}",
+        "Extracted options (0-based order): "
+        + ("; ".join(f"[{i}] {o}" for i, o in enumerate(options)) if options else "(none extracted)"),
+        f"Solver's derived_answer: {solver_derived_answer}",
+        f"Solver's selected_option_order_index: {solver_selected_option_order_index}",
+        f"Solver's reasoning: {solver_reasoning}",
+        f"Solver's self-reported confidence: {solver_confidence}",
+    ]
+    if deterministic_summary:
+        parts.append(f"Deterministic symbolic check result (one additional signal, not a shortcut): {deterministic_summary}")
+    return "\n\n".join(parts)
+
+
 UNIFIED_SYSTEM_PROMPT = """\
 You process one already-extracted NEET question in a single pass: classify it, determine its \
 correct answer, and then critically self-check both before returning. This content grades \

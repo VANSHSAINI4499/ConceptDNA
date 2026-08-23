@@ -9,7 +9,21 @@ from unittest.mock import MagicMock, patch
 import pytest
 from google.genai.errors import ClientError
 
+from app.ai_pipeline import gemini_router
 from app.ai_pipeline.gemini_router import GeminiKeyPool, generate_with_fallback
+
+
+@pytest.fixture(autouse=True)
+def _fresh_default_cooldown_tracker():
+    # These tests reuse generic model/key names ("model-a", "k1", "k2", ...)
+    # across many test functions and don't pass their own cooldown_tracker,
+    # so they implicitly share the process-wide singleton — reset it before
+    # every test so a 404/429 marked in one test can never leak into
+    # another test's expectations (the cooldown feature is new; these tests
+    # predate it and were written with no cooldown state in mind).
+    gemini_router.get_default_cooldown_tracker().reset()
+    yield
+    gemini_router.get_default_cooldown_tracker().reset()
 
 
 def _quota_exhausted_error() -> ClientError:

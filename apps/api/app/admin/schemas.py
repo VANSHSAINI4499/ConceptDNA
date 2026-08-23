@@ -115,6 +115,35 @@ class AnswerKeyJobResponse(BaseModel):
     finished_at: datetime | None
 
 
+class VerificationJobCreate(BaseModel):
+    # Omit or null to independently verify every currently-unverified,
+    # already-answer-keyed question system-wide; set to scope to one
+    # upload's questions.
+    upload_id: str | None = None
+    # Explicit re-verification of ALREADY-verified questions — never
+    # implicit. force_reverify=True requires question_ids to be non-empty
+    # (enforced server-side in verification_service.select_unverified, not
+    # just here) so a normal job can never accidentally mass-reverify.
+    force_reverify: bool = False
+    question_ids: list[str] | None = None
+
+
+class VerificationJobResponse(BaseModel):
+    id: str
+    status: JobStatusLiteral
+    upload_id: str | None
+    questions_total: int | None
+    questions_done: int
+    questions_remaining: int
+    questions_failed: int
+    questions_retried: int
+    failed_questions: list[FailedQuestion]
+    error_message: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
 class UnifiedAIJobCreate(BaseModel):
     # Omit or null to process every currently-unclassified question
     # system-wide; set to scope the job to one upload's questions.
@@ -273,6 +302,8 @@ class QuestionListItem(BaseModel):
     crop_source: CropSourceLiteral | None
     integrity_review_status: IntegrityReviewStatusLiteral | None
     integrity_review_severity: str | None
+    verification_status: str
+    verification_confidence: float | None
     created_at: datetime
 
 
@@ -310,6 +341,10 @@ class QuestionDetailResponse(BaseModel):
     answer_key_model: str | None
     answer_key_notes: AnswerKeyNotes | None
     integrity_review: IntegrityReviewInfo | None
+    verification_status: str
+    verification_confidence: float | None
+    verification_version: str | None
+    verified_at: datetime | None
     metadata: dict[str, Any] | None
     created_at: datetime
     updated_at: datetime
@@ -356,6 +391,7 @@ class BulkApproveResponse(BaseModel):
     # since a real threshold match can be in the hundreds.
     sample_question_ids: list[str]
     skipped_no_correct_option: int
+    skipped_not_verified: int
 
 
 class JobReconcileResponse(BaseModel):
@@ -366,6 +402,7 @@ class JobReconcileResponse(BaseModel):
     validation_jobs: int
     answer_key_jobs: int
     unified_ai_jobs: int
+    verification_jobs: int
 
 
 class ConsentPendingItem(BaseModel):

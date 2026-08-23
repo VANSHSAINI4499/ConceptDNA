@@ -35,6 +35,8 @@ from app.admin.schemas import (
     ValidationJobCreate,
     ValidationJobResponse,
     ValidationNotes,
+    VerificationJobCreate,
+    VerificationJobResponse,
 )
 from app.auth.consent import build_verification_link, generate_token, log_verification_link
 from app.auth.models import ConsentRecord, Profile
@@ -49,6 +51,7 @@ from app.questions.ingestion_models import ExtractionJob, Upload
 from app.questions.models import Option, Question
 from app.questions.unified_ai_models import UnifiedAIJob
 from app.questions.validation_models import ValidationJob
+from app.questions.verification_models import VerificationJob
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -127,6 +130,24 @@ def _answer_key_job_response(job: AnswerKeyJob) -> AnswerKeyJobResponse:
     )
 
 
+def _verification_job_response(job: VerificationJob) -> VerificationJobResponse:
+    return VerificationJobResponse(
+        id=str(job.id),
+        status=job.status,
+        upload_id=str(job.upload_id) if job.upload_id else None,
+        questions_total=job.questions_total,
+        questions_done=job.questions_done,
+        questions_remaining=job.questions_remaining,
+        questions_failed=job.questions_failed,
+        questions_retried=job.questions_retried,
+        failed_questions=job.failed_questions,
+        error_message=job.error_message,
+        created_at=job.created_at,
+        started_at=job.started_at,
+        finished_at=job.finished_at,
+    )
+
+
 def _unified_job_response(job: UnifiedAIJob) -> UnifiedAIJobResponse:
     return UnifiedAIJobResponse(
         id=str(job.id),
@@ -171,6 +192,8 @@ def _question_list_item(q: Question) -> QuestionListItem:
         crop_source=extra.get("crop_source"),
         integrity_review_status=integrity_review.get("status"),
         integrity_review_severity=integrity_review.get("severity"),
+        verification_status=q.verification_status,
+        verification_confidence=q.verification_confidence,
         created_at=q.created_at,
     )
 
@@ -227,6 +250,10 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
         answer_key_model=answer_key.get("model"),
         answer_key_notes=AnswerKeyNotes(**answer_key) if answer_key else None,
         integrity_review=IntegrityReviewInfo(**integrity_review) if integrity_review else None,
+        verification_status=q.verification_status,
+        verification_confidence=q.verification_confidence,
+        verification_version=q.verification_version,
+        verified_at=q.verified_at,
         metadata=q.extra,
         created_at=q.created_at,
         updated_at=q.updated_at,
@@ -372,6 +399,7 @@ def reconcile_stale_jobs_endpoint(
         validation_jobs=reconcile_stale_jobs(db, ValidationJob),
         answer_key_jobs=reconcile_stale_jobs(db, AnswerKeyJob),
         unified_ai_jobs=reconcile_stale_jobs(db, UnifiedAIJob),
+        verification_jobs=reconcile_stale_jobs(db, VerificationJob),
     )
 
 
@@ -622,6 +650,88 @@ def get_unified_job(
             status_code=404, detail={"code": "not_found", "message": "No such unified AI job."}
         )
     return _unified_job_response(job)
+
+
+@router.post("/verification-jobs", response_model=VerificationJobResponse, status_code=201)
+def create_verification_job(
+    body: VerificationJobCreate,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> VerificationJobResponse:
+    """Queues independent verification (solver + deterministic + AI
+    verifier, see app/ai_pipeline/verification_service.py) for every
+    currently-unverified, already-answer-keyed question, optionally scoped
+    to one upload. The existing answer key is treated as untrusted
+    reference data — see that module's docstring.
+
+    force_reverify=True re-verifies ALREADY-verified questions — requires
+    a non-empty question_ids (never an implicit whole-bank reverify);
+    validated here AND in select_unverified (defense in depth)."""
+    reconcile_stale_jobs(db, VerificationJob)
+    upload_id = None
+    if body.upload_id is not None:
+        upload_id = uuid.UUID(body.upload_id)
+        if db.get(Upload, upload_id) is None:
+            raise HTTPException(
+                status_code=404, detail={"code": "not_found", "message": "No such upload."}
+            )
+
+    if body.force_reverify and not body.question_ids:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "question_ids_required",
+                "message": "force_reverify requires a non-empty question_ids list — an explicit "
+                           "re-verification always names exactly which questions.",
+                "field": "question_ids",
+            },
+        )
+
+    job = VerificationJob(
+        upload_id=upload_id, status="queued",
+        force_reverify=body.force_reverify, question_ids=body.question_ids,
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    # Imported here so the API can boot and serve auth routes without a
+    # broker configured — same reason as create_upload's deferred import.
+    from workers.tasks import run_verification
+
+    async_result = run_verification.delay(str(job.id))
+    job.celery_task_id = async_result.id
+    db.commit()
+    db.refresh(job)
+
+    return _verification_job_response(job)
+
+
+@router.get("/verification-jobs", response_model=list[VerificationJobResponse])
+def list_verification_jobs(
+    upload_id: uuid.UUID | None = Query(default=None),
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> list[VerificationJobResponse]:
+    query = db.query(VerificationJob)
+    if upload_id is not None:
+        query = query.filter(VerificationJob.upload_id == upload_id)
+    jobs = query.order_by(VerificationJob.created_at.desc()).all()
+    return [_verification_job_response(j) for j in jobs]
+
+
+@router.get("/verification-jobs/{job_id}", response_model=VerificationJobResponse)
+def get_verification_job(
+    job_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> VerificationJobResponse:
+    job = db.get(VerificationJob, job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such verification job."}
+        )
+    return _verification_job_response(job)
 
 
 # --- Question review (Phase 3, brought forward) ---
@@ -913,7 +1023,15 @@ def approve_question(
     """Publishing an approved question with no correct option marked would
     silently break scoring in Phase 4 (Memory.md) — refuse it here, at the
     one place that flips status to "approved", rather than trusting every
-    future caller to remember."""
+    future caller to remember.
+
+    Also refuses to approve a question that hasn't independently verified
+    as `verification_status == "verified"` (see
+    app/ai_pipeline/verification_service.py) — this is the gate that
+    prevents a question from becoming student-eligible "simply because
+    extraction succeeded" (Memory.md's verification-architecture entry).
+    Only affects still-pending_review questions; every already-approved
+    question is untouched, since this endpoint never runs on them again."""
     question = db.get(Question, question_id)
     if question is None:
         raise HTTPException(
@@ -926,6 +1044,19 @@ def approve_question(
                 "code": "no_correct_option",
                 "message": "Mark which option is correct before approving this question.",
                 "field": "options",
+            },
+        )
+    if question.verification_status != "verified":
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "not_verified",
+                "message": (
+                    f"This question's answer has not been independently verified "
+                    f"(status: {question.verification_status}). Run a verification job "
+                    f"(POST /admin/verification-jobs) before approving."
+                ),
+                "field": "verification_status",
             },
         )
     question.status = "approved"
@@ -970,9 +1101,10 @@ def bulk_approve_questions(
     approves anything — this endpoint itself is the only thing that ever
     flips status to "approved" in bulk, and only when told to.
 
-    Re-checks the same invariant approve_question already enforces (a
-    correct option must be marked) — anything that somehow doesn't satisfy
-    it is skipped and reported, never silently approved.
+    Re-checks the same invariants approve_question already enforces (a
+    correct option must be marked, AND the question must be independently
+    verified) — anything that somehow doesn't satisfy either is skipped and
+    reported, never silently approved.
     """
     upload_id = uuid.UUID(body.upload_id) if body.upload_id else None
 
@@ -985,13 +1117,17 @@ def bulk_approve_questions(
         query = query.filter(Question.upload_id == upload_id)
     candidates = query.all()
 
-    approvable = [q for q in candidates if any(o.is_correct for o in q.options)]
-    skipped = len(candidates) - len(approvable)
+    has_correct_option = [q for q in candidates if any(o.is_correct for o in q.options)]
+    skipped_no_correct_option = len(candidates) - len(has_correct_option)
+
+    approvable = [q for q in has_correct_option if q.verification_status == "verified"]
+    skipped_not_verified = len(has_correct_option) - len(approvable)
 
     if body.dry_run:
         sample_ids = [str(q.id) for q in approvable[:20]]
         return BulkApproveResponse(
-            dry_run=True, count=len(approvable), sample_question_ids=sample_ids, skipped_no_correct_option=skipped
+            dry_run=True, count=len(approvable), sample_question_ids=sample_ids,
+            skipped_no_correct_option=skipped_no_correct_option, skipped_not_verified=skipped_not_verified,
         )
 
     for q in approvable:
@@ -999,7 +1135,8 @@ def bulk_approve_questions(
     db.commit()
 
     return BulkApproveResponse(
-        dry_run=False, count=len(approvable), sample_question_ids=[], skipped_no_correct_option=skipped
+        dry_run=False, count=len(approvable), sample_question_ids=[],
+        skipped_no_correct_option=skipped_no_correct_option, skipped_not_verified=skipped_not_verified,
     )
 
 

@@ -1,0 +1,87 @@
+# Render Blueprint for apps/api (FastAPI web service + Celery background
+# worker) and its Redis broker. apps/web deploys separately to Vercel
+# (Root Directory = apps/web in the Vercel dashboard — Vercel has no
+# blueprint-file equivalent for this).
+#
+# This is a starting point, not a verified-working deploy: validate field
+# names against Render's current Blueprint schema
+# (https://render.com/docs/blueprint-spec) before applying it — Render's
+# spec evolves, and this was written without live access to deploy it.
+#
+# Neither the existing infra/docker/api.Dockerfile nor
+# infra/docker/docker-compose.yml (local dev) are modified by this file —
+# the web service's start command below overrides the Dockerfile's
+# hardcoded CMD only for this Render deployment, since Render requires
+# binding to the $PORT it injects.
+
+services:
+  - type: web
+    name: conceptdna-api
+    runtime: docker
+    dockerfilePath: ./infra/docker/api.Dockerfile
+    dockerContext: ./apps/api
+    dockerCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /docs
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false # set to the real Vercel URL, e.g. ["https://conceptdna.vercel.app"]
+      - key: FRONTEND_BASE_URL
+        sync: false # same Vercel URL, no trailing slash
+      - key: MSG91_AUTH_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        sync: false
+      - key: CELERY_BROKER_URL
+        fromService:
+          type: keyvalue
+          name: conceptdna-redis
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          type: keyvalue
+          name: conceptdna-redis
+          property: connectionString
+
+  - type: worker
+    name: conceptdna-worker
+    runtime: docker
+    dockerfilePath: ./infra/docker/api.Dockerfile
+    dockerContext: ./apps/api
+    # Unchanged from infra/docker/docker-compose.yml's worker command.
+    dockerCommand: >
+      celery -A workers.celery_app.celery_app worker
+      --loglevel=info --concurrency=2
+      --without-gossip --without-mingle --without-heartbeat
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        sync: false
+      - key: CELERY_BROKER_URL
+        fromService:
+          type: keyvalue
+          name: conceptdna-redis
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          type: keyvalue
+          name: conceptdna-redis
+          property: connectionString
+
+keyvalues:
+  - name: conceptdna-redis
+    plan: free

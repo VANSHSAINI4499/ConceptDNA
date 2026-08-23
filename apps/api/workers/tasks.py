@@ -29,12 +29,14 @@ from app.core.jobs import reconcile_completed_extraction_job
 from app.core.parallel import run_concurrent
 from app.ai_pipeline.unified_service import run_unified_job
 from app.ai_pipeline.validation_service import run_validation_job
+from app.ai_pipeline.verification_service import run_verification_job
 from app.questions.answer_key_models import AnswerKeyJob
 from app.questions.classification_models import ClassificationJob
 from app.questions.ingestion_models import ExtractionJob, Upload
 from app.questions.models import Option, Question
 from app.questions.unified_ai_models import UnifiedAIJob
 from app.questions.validation_models import ValidationJob
+from app.questions.verification_models import VerificationJob
 from workers.celery_app import celery_app
 
 logger = logging.getLogger("conceptdna.worker")
@@ -555,6 +557,20 @@ def generate_answer_keys(self, job_id: str) -> dict:
             validation_job.celery_task_id = async_result.id
             commit_with_retry(db)
 
+        # Configurable orchestration (settings.auto_chain_verification,
+        # default off — see config.py): queues independent verification
+        # (solver + deterministic + AI verifier, see
+        # app/ai_pipeline/verification_service.py) for exactly the same
+        # scope, alongside validation above — the two are independent
+        # post-answer-key checks, not sequentially dependent on each other.
+        if settings.auto_chain_verification and result["questions_done"] > 0:
+            verification_job = VerificationJob(upload_id=job.upload_id, status="queued")
+            db.add(verification_job)
+            commit_with_retry(db)
+            async_result = run_verification.delay(str(verification_job.id))
+            verification_job.celery_task_id = async_result.id
+            commit_with_retry(db)
+
         return result
     except Exception as exc:
         db.rollback()
@@ -630,6 +646,40 @@ def process_unified(self, job_id: str) -> dict:
         job.finished_at = _now()
         commit_with_retry(db)
         logger.exception("Unified AI processing failed for job %s", job_id)
+        raise
+    finally:
+        db.close()
+
+
+@celery_app.task(bind=True, name="workers.tasks.run_verification")
+def run_verification(self, job_id: str) -> dict:
+    """Independently re-solves, deterministically checks, and (when needed)
+    AI-verifies every not-yet-verified, already-answer-keyed question in
+    scope for this job — see app/ai_pipeline/verification_service.py's
+    module docstring for why the existing answer key is treated as
+    untrusted reference data throughout, not a starting assumption.
+
+    Thin Celery entrypoint — the actual logic lives in
+    verification_service.py, same split as every other stage. Last stage
+    in the chain: nothing auto-chains after verification.
+    """
+    db = SessionLocal()
+    job = db.get(VerificationJob, job_id)
+    if job is None:
+        raise RuntimeError(f"Missing verification job {job_id}.")
+
+    job.celery_task_id = self.request.id
+    commit_with_retry(db)
+
+    try:
+        return run_verification_job(db, job)
+    except Exception as exc:
+        db.rollback()
+        job.status = "failed"
+        job.error_message = f"{type(exc).__name__}: {exc}"
+        job.finished_at = _now()
+        commit_with_retry(db)
+        logger.exception("Verification failed for job %s", job_id)
         raise
     finally:
         db.close()

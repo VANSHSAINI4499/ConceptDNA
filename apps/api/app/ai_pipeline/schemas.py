@@ -189,6 +189,60 @@ class AnswerKeyResult(BaseModel):
     )
 
 
+class SolverResult(BaseModel):
+    """Structured output for the independent-solver pass — see Memory.md's
+    verification-architecture entry for why this exists as a SEPARATE call
+    from answer-key generation: the model here is never shown the existing
+    answer_key/reasoning/explanation at all (the calling function's own
+    signature has no parameter for them), so there is nothing to rubber-
+    stamp. This is a genuine from-scratch re-derivation, not a check of
+    someone else's work — same solving posture as AnswerKeyResult, but used
+    for independent cross-verification rather than as the trusted key
+    itself.
+    """
+
+    derived_answer: str = Field(
+        description="The final answer this solve arrives at, in the same notation style as the printed options "
+        "(e.g. matching LaTeX for a formula, or the bare value for a numeric answer)."
+    )
+    selected_option_order_index: int = Field(
+        ge=0, description="0-based order_index of the option that matches derived_answer, matching printed order."
+    )
+    reasoning: str = Field(description="The derivation/working that leads to derived_answer.")
+    confidence: float = Field(ge=0.0, le=1.0, description="Self-reported confidence in this independent solve.")
+    status: Literal["SOLVED", "NEEDS_REVIEW"] = Field(
+        description="NEEDS_REVIEW when the question cannot be confidently solved from what's visible — "
+        "never force an answer in that case."
+    )
+    ambiguity_notes: str = Field(
+        default="", description="Why this couldn't be confidently solved, when status is NEEDS_REVIEW."
+    )
+
+
+class VerifierResult(BaseModel):
+    """Structured output for the independent AI-verifier pass — the second,
+    separate model call that checks the solver's own work (and, when
+    available, the deterministic symbolic-check result) rather than taking
+    either on faith. Explicitly instructed not to rubber-stamp the solver —
+    see VERIFIER_SYSTEM_PROMPT."""
+
+    verdict: Literal["VERIFIED", "NEEDS_REVIEW", "FAILED"] = Field(
+        description="FAILED means the question itself is broken/unanswerable (e.g. no option is actually "
+        "correct, or the question is fundamentally malformed) — distinct from NEEDS_REVIEW, which means real "
+        "human judgment is needed but the question itself is fine."
+    )
+    reasoning_valid: bool = Field(description="The solver's derivation is logically/mathematically sound.")
+    answer_valid: bool = Field(description="The solver's derived_answer is actually correct for this question.")
+    selected_option_valid: bool = Field(
+        description="The solver's selected_option_order_index genuinely corresponds to derived_answer."
+    )
+    confidence: float = Field(ge=0.0, le=1.0, description="Self-reported confidence in THIS verification pass.")
+    reason: str = Field(description="Specific reason for the verdict — required even when verdict is VERIFIED.")
+    derived_answer: str = Field(
+        description="This verifier's own independently-derived answer — may differ from the solver's."
+    )
+
+
 class IndexedClassification(BaseModel):
     """One question's classification within a batch request, tagged with
     its position in the batch — see classify_questions_batch

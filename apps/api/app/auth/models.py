@@ -56,6 +56,14 @@ class Profile(Base):
         Enum("standard", "large", name="font_size_preference"), nullable=True
     )
 
+    # MSG91 OTP verification. phone is nullable/unrestricted until verified;
+    # a partial unique index (see migration 0018) only enforces uniqueness
+    # once phone_verified is true, so a student can retry a typo'd number
+    # freely without colliding with another account's in-progress attempt.
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    phone_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     consent_record: Mapped["ConsentRecord | None"] = relationship(
         back_populates="student", uselist=False, cascade="all, delete-orphan"
     )
@@ -91,3 +99,23 @@ class ConsentRecord(Base):
     )
 
     student: Mapped["Profile"] = relationship(back_populates="consent_record")
+
+
+class PhoneVerificationAttempt(Base):
+    """Append-only ledger of every phone-verification attempt (success or
+    failure) against MSG91's widget. Insert-only, queried by profile_id +
+    created_at to enforce a resend/attempt rate-limit window in
+    app/auth/router.py — rows are never edited or deleted, matching this
+    project's other audit-ledger tables. Never stores an OTP or the raw
+    MSG91 access-token, only the outcome.
+    """
+
+    __tablename__ = "phone_verification_attempts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    profile_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    phone: Mapped[str] = mapped_column(String(20), nullable=False)
+    success: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

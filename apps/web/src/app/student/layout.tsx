@@ -9,6 +9,13 @@ export default async function StudentLayout({
 }) {
   const { profile } = await requireStudent();
 
+  // Phone verification (MSG91 OTP) is the required hard gate for every
+  // student route — independent of, and not a replacement for, the
+  // parental-consent gate below.
+  if (!profile.phone_verified) {
+    redirect("/verify-phone");
+  }
+
   // Rules.md: verifiable parental consent is required before collecting
   // anything beyond the signup form from a declared under-18 user. Blocks
   // every /student/* route until consent_status is "verified" — see

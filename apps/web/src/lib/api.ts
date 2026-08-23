@@ -58,6 +58,9 @@ export interface ProfileResponse {
   target_exam_year: number | null;
   theme_preference: "standard" | "high-contrast" | null;
   font_size_preference: "standard" | "large" | null;
+  phone: string | null;
+  phone_verified: boolean;
+  phone_verified_at: string | null;
 }
 
 // Idempotent: safe to call again on an existing profile (e.g. a returning
@@ -114,6 +117,43 @@ export async function updatePreferences(
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(payload),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Phone verification (MSG91 OTP Widget) ---
+
+// access-token comes from the MSG91 widget's success callback — never an
+// OTP digit itself. The server independently re-verifies it against MSG91
+// before phone_verified is ever set; a client can't fake this.
+export async function verifyPhone(
+  accessToken: string,
+  phone: string,
+  widgetAccessToken: string,
+): Promise<ProfileResponse> {
+  const res = await fetch(`${API_BASE_URL}/auth/phone/verify`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ phone, access_token: widgetAccessToken }),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// Entering a new number clears verification server-side immediately — the
+// student must go through verifyPhone() again for it.
+export async function changePhone(accessToken: string, phone: string): Promise<ProfileResponse> {
+  const res = await fetch(`${API_BASE_URL}/auth/phone`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ phone }),
   });
   if (!res.ok) return parseError(res);
   return res.json();

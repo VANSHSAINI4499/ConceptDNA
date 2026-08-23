@@ -1,0 +1,73 @@
+{
+  "summary": {
+    "generated_at": "2026-08-23T10:56:47.216550+00:00",
+    "verification_engine_version": "integrity-v1",
+    "total_audited": 3,
+    "status_counts": {
+      "MATCH": 3
+    }
+  },
+  "records": [
+    {
+      "question_id": "003c02d9-a9e8-4eb3-a2ad-e390f27c24d8",
+      "subject": "Chemistry",
+      "chapter": "Biomolecules",
+      "topic": "Carbohydrates",
+      "difficulty": "easy",
+      "audit_status": "MATCH",
+      "mismatch_type": null,
+      "existing_correct_option_text": "They are also called non-sugars",
+      "independently_derived_answer": "They are also called non-sugars",
+      "canonical_option_text": "They are also called non-sugars",
+      "solver_status": "SOLVED",
+      "solver_confidence": 1.0,
+      "deterministic_checked": true,
+      "deterministic_matched_option_order_index": 1,
+      "verifier_verdict": null,
+      "verifier_ran": false,
+      "reason": "Independently verified answer matches the stored answer.",
+      "verification_engine_version": "integrity-v1"
+    },
+    {
+      "question_id": "0072d130-b4f4-4ec7-af23-b2f1a4a22b76",
+      "subject": "Chemistry",
+      "chapter": "Electrochemistry",
+      "topic": "Nernst Equation",
+      "difficulty": "medium",
+      "audit_status": "MATCH",
+      "mismatch_type": null,
+      "existing_correct_option_text": "0.413 V",
+      "independently_derived_answer": "0.413 V",
+      "canonical_option_text": "0.413 V",
+      "solver_status": "SOLVED",
+      "solver_confidence": 1.0,
+      "deterministic_checked": true,
+      "deterministic_matched_option_order_index": 0,
+      "verifier_verdict": null,
+      "verifier_ran": false,
+      "reason": "Independently verified answer matches the stored answer.",
+      "verification_engine_version": "integrity-v1"
+    },
+    {
+      "question_id": "0050d896-3139-4055-be2d-28e87fd4af40",
+      "subject": "Physics",
+      "chapter": "Electrostatic Potential and Capacitance",
+      "topic": "Capacitors and Dielectrics",
+      "difficulty": "medium",
+      "audit_status": "MATCH",
+      "mismatch_type": null,
+      "existing_correct_option_text": "4:1",
+      "independently_derived_answer": "4:1",
+      "canonical_option_text": "4:1",
+      "solver_status": "SOLVED",
+      "solver_confidence": 1.0,
+      "deterministic_checked": false,
+      "deterministic_matched_option_order_index": null,
+      "verifier_verdict": "VERIFIED",
+      "verifier_ran": true,
+      "reason": "Independently verified answer matches the stored answer.",
+      "verification_engine_version": "integrity-v1"
+    }
+  ],
+  "mismatches": []
+}

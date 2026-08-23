@@ -20,6 +20,12 @@ QUESTION_TYPES = (
 OPTION_TYPES = ("text", "image", "latex")
 # Never auto-published — see Rules.md. Students may only ever be served "approved".
 QUESTION_STATUSES = ("pending_review", "approved", "rejected")
+# "Not flagged" must never mean "verified" (see the integrity-architecture
+# audit in Memory.md) — every question starts unverified and stays that way
+# until an independent solver + deterministic/AI verifier positively confirm
+# it. needs_review/failed are terminal states requiring a human, not silent
+# fall-through states.
+VERIFICATION_STATUSES = ("unverified", "verifying", "verified", "needs_review", "failed")
 
 
 class Question(Base):
@@ -50,6 +56,21 @@ class Question(Base):
     status: Mapped[str] = mapped_column(
         Enum(*QUESTION_STATUSES, name="question_status"), nullable=False, default="pending_review"
     )
+    # Independent answer-key verification (solver + deterministic + AI
+    # verifier — app/ai_pipeline/verification_service.py). Deliberately
+    # separate from `status`: approval is an Admin content-quality signoff,
+    # verification is an automated correctness signoff — a question needs
+    # BOTH, and this column is what makes "not yet checked" visibly distinct
+    # from "checked and fine" instead of collapsing into one implicit PASS.
+    verification_status: Mapped[str] = mapped_column(
+        Enum(*VERIFICATION_STATUSES, name="verification_status"), nullable=False, default="unverified"
+    )
+    verification_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # e.g. "integrity-v1" — lets a future engine change ("integrity-v2")
+    # selectively reprocess only questions verified by an older version,
+    # without touching this JSON-buried in `extra`.
+    verification_version: Mapped[str | None] = mapped_column(String, nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Reserved for future use (see Architecture.md) — nullable now, populated
     # by a later phase's classification pass.
     bloom_taxonomy: Mapped[str | None] = mapped_column(String, nullable=True)

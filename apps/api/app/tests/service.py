@@ -59,14 +59,8 @@ def _bucket_counts(total: int, mix: dict[str, float]) -> dict[str, int]:
     return counts
 
 
-def _select_questions(
-    db: Session,
-    *,
-    subject: str,
-    chapter: str | None,
-    topic: str | None,
-    difficulty: str | None,
-    count: int,
+def _candidates(
+    db: Session, *, subject: str, chapter: str | None, topic: str | None, difficulty: str | None
 ) -> list[Question]:
     """A Student may only ever be served `approved` questions (Rules.md) —
     the one hard filter every branch of generate_test goes through."""
@@ -77,13 +71,106 @@ def _select_questions(
         query = query.filter(Question.topic == topic)
     if difficulty:
         query = query.filter(Question.difficulty == difficulty)
-    candidates = query.all()
+    return query.all()
+
+
+def _select_questions(
+    db: Session,
+    *,
+    subject: str,
+    chapter: str | None,
+    topic: str | None,
+    difficulty: str | None,
+    count: int,
+) -> list[Question]:
+    """Exact-count selection — used by practice/mock, where a difficulty
+    shortfall is a real, user-facing failure (the student explicitly
+    configured that mix, or the whole-subject mock pool is just short).
+    Diagnostic uses _allocate_with_fallback below instead, precisely
+    because it's a fixed system default the student never chose."""
+    candidates = _candidates(db, subject=subject, chapter=chapter, topic=topic, difficulty=difficulty)
     if len(candidates) < count:
         raise InsufficientQuestionsError(
             f"Need {count} approved question(s) for subject={subject!r} chapter={chapter!r} "
             f"topic={topic!r} difficulty={difficulty!r}, only {len(candidates)} available."
         )
     return random.sample(candidates, count)
+
+
+def _normalize_weights(weights: dict[str, float]) -> dict[str, float]:
+    total_weight = sum(weights.values())
+    if total_weight <= 0:
+        return {}
+    return {d: w / total_weight for d, w in weights.items()}
+
+
+def _allocate_counts_with_fallback(total: int, mix: dict[str, float], available: dict[str, int]) -> dict[str, int]:
+    """Pure allocation math (no DB, no Question objects — fully unit
+    testable on its own): splits `total` across `mix`'s difficulty buckets
+    as close to the configured proportions as possible, but a bucket short
+    on `available` supply never fails the whole allocation — its shortfall
+    is redistributed, round by round, to the other buckets that still have
+    spare capacity, weighted by their own share of `mix` (re-normalized
+    each round as buckets get exhausted). Reuses _bucket_counts's
+    largest-remainder rounding each round, which is also what makes a
+    single-unit shortfall land on the highest-weighted remaining bucket
+    rather than splitting fractionally.
+
+    Returns counts that sum to `total` whenever
+    sum(available.values()) >= total; otherwise sums to whatever the
+    subject's total real supply is, and the caller decides whether that's
+    a real failure.
+    """
+    allocated = {d: 0 for d in mix}
+    remaining_weights = dict(mix)
+    remaining_total = total
+
+    while remaining_total > 0 and remaining_weights:
+        proposed = _bucket_counts(remaining_total, _normalize_weights(remaining_weights))
+        progress = False
+        for difficulty in list(remaining_weights):
+            want = proposed.get(difficulty, 0)
+            if want == 0:
+                continue
+            capacity = available.get(difficulty, 0) - allocated[difficulty]
+            take = min(want, capacity)
+            if take > 0:
+                allocated[difficulty] += take
+                remaining_total -= take
+                progress = True
+            if capacity - take <= 0:
+                remaining_weights.pop(difficulty, None)
+        if not progress:
+            break  # every remaining bucket is fully exhausted — can't fill more
+
+    return allocated
+
+
+def _allocate_with_fallback(db: Session, *, subject: str, mix: dict[str, float], total: int) -> list[Question]:
+    """Diagnostic-only entry point: fills `total` approved questions for
+    `subject`, preferring `mix`'s difficulty proportions but gracefully
+    falling back (see _allocate_counts_with_fallback) instead of raising
+    just because one difficulty bucket is thin. Only raises when the
+    subject's approved supply across ALL difficulties combined is still
+    short of `total` — that's a real, unrecoverable shortage."""
+    available_questions = {
+        difficulty: _candidates(db, subject=subject, chapter=None, topic=None, difficulty=difficulty)
+        for difficulty in mix
+    }
+    counts = _allocate_counts_with_fallback(total, mix, {d: len(qs) for d, qs in available_questions.items()})
+
+    total_allocated = sum(counts.values())
+    if total_allocated < total:
+        raise InsufficientQuestionsError(
+            f"Need {total} approved question(s) for subject={subject!r}, only {total_allocated} "
+            f"available across all difficulty levels."
+        )
+
+    selected: list[Question] = []
+    for difficulty, n in counts.items():
+        if n:
+            selected += random.sample(available_questions[difficulty], n)
+    return selected
 
 
 def generate_test(
@@ -113,13 +200,9 @@ def generate_test(
     elif test_type == "diagnostic":
         selected = []
         for subject in SUBJECTS:
-            counts = _bucket_counts(DIAGNOSTIC_QUESTIONS_PER_SUBJECT, DIAGNOSTIC_DIFFICULTY_MIX)
-            for difficulty, n in counts.items():
-                if n == 0:
-                    continue
-                selected += _select_questions(
-                    db, subject=subject, chapter=None, topic=None, difficulty=difficulty, count=n
-                )
+            selected += _allocate_with_fallback(
+                db, subject=subject, mix=DIAGNOSTIC_DIFFICULTY_MIX, total=DIAGNOSTIC_QUESTIONS_PER_SUBJECT
+            )
         test_config = {
             "questions_per_subject": DIAGNOSTIC_QUESTIONS_PER_SUBJECT,
             "difficulty_mix": DIAGNOSTIC_DIFFICULTY_MIX,

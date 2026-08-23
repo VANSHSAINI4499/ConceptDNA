@@ -37,5 +37,12 @@ export default async function DashboardPage() {
     });
   }
 
+  // Phone verification is the required gate for students (Rules.md-level
+  // decision, not parental consent) — a brand-new student is routed
+  // straight into it before ever reaching /student.
+  if (profile.role === "student" && !profile.phone_verified) {
+    redirect("/verify-phone");
+  }
+
   redirect(profile.role === "admin" ? "/admin" : "/student");
 }

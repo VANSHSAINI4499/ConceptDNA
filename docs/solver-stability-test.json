@@ -1,0 +1,1066 @@
+{
+  "summary": {
+    "generated_at": "2026-08-23T12:11:06.417603+00:00",
+    "runs_per_question": 2,
+    "temperature": 0.0,
+    "seed": 42,
+    "questions_with_complete_runs": 42,
+    "questions_total": 42,
+    "option_selection_agreement_rate": 1.0,
+    "derived_answer_agreement_rate": 1.0,
+    "model_agreement_rate": 1.0,
+    "avg_confidence_spread": 0.0
+  },
+  "records": [
+    {
+      "question_id": "0072d130-b4f4-4ec7-af23-b2f1a4a22b76",
+      "subject": "Chemistry",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "0.413 V",
+          "confidence": 0.99,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "0.413 V",
+          "confidence": 0.99,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "14eef50a-9c2c-429e-b898-fb8720661645",
+      "subject": "Physics",
+      "difficulty": "hard",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "\\pi r^2 I B",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "\\pi r^2 I B",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "18fb08c6-cd87-4d2e-8573-3793f985e2fd",
+      "subject": "Physics",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "3 : 1",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "3 : 1",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "1b22b04d-9d63-4891-91ba-5d5efa02a12e",
+      "subject": "Physics",
+      "difficulty": "hard",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "Graph of p vs x showing a curve increasing with decreasing slope.",
+          "confidence": 0.9,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "Graph of p vs x showing a curve increasing with decreasing slope.",
+          "confidence": 0.9,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "2a34a3e6-a068-496e-bedd-8efdd403af1c",
+      "subject": "Chemistry",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "",
+          "confidence": 0.0,
+          "status": "NEEDS_REVIEW",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "",
+          "confidence": 0.0,
+          "status": "NEEDS_REVIEW",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "2edd8ff2-02cd-4a7e-81b8-b5367fdca1e1",
+      "subject": "Zoology",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "84%",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "84%",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "326aa6fd-3b3f-4945-a947-0ad996649223",
+      "subject": "Zoology",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "Both Statement I and Statement II are correct.",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "Both Statement I and Statement II are correct.",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "3e63a3d8-61ab-4292-9816-0208bc5f7e67",
+      "subject": "Chemistry",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "0.1 \\times a\\text{ kJ}",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "0.1 \\times a\\text{ kJ}",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "41114f7e-3bf9-497b-bc5b-6dc5935c98be",
+      "subject": "Chemistry",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "(1) F^-, Cl^-",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "(1) F^-, Cl^-",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "4131991e-7485-498e-82b3-9a27c7f7f6e5",
+      "subject": "Botany",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "A-I, B-III, C-II, D-IV",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "A-I, B-III, C-II, D-IV",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "44a686ad-6f4c-4a4b-bdbf-6e83cc998d5c",
+      "subject": "Physics",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "2.25\\text{ J}",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "2.25\\text{ J}",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "48ece3f7-7d52-4536-b7db-61e99cd2a109",
+      "subject": "Chemistry",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "S",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "S",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "501e5e58-d669-4696-9741-0300c7a54871",
+      "subject": "Zoology",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "It is impermeable to negatively charged proteins present in the axoplasm.",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "It is impermeable to negatively charged proteins present in the axoplasm.",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "59c95e83-2dd1-414e-a4b6-22aaff436ecb",
+      "subject": "Botany",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "straight line.",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "straight line.",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "5f3cf81c-7d89-4e06-91d6-b8b622878ce6",
+      "subject": "Chemistry",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "8",
+          "confidence": 0.4,
+          "status": "NEEDS_REVIEW",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "8",
+          "confidence": 0.4,
+          "status": "NEEDS_REVIEW",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "6896dd01-2234-4107-84b5-f50255798820",
+      "subject": "Zoology",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "A-I, B-IV, C-II, D-III",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "A-I, B-IV, C-II, D-III",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "69e964cb-9544-47ce-801b-4fa80899ff15",
+      "subject": "Botany",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "(2) ethanol and CO$_2$.",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "(2) ethanol and CO$_2$.",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "6a6eaf42-04b4-4228-8319-bb4f80028696",
+      "subject": "Chemistry",
+      "difficulty": "hard",
+      "runs": [
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "A, C & D only",
+          "confidence": 0.9,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "A, C & D only",
+          "confidence": 0.9,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "6fe7a3dc-c56f-49a0-967c-40183c6c4073",
+      "subject": "Chemistry",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "Acetaldehyde",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "Acetaldehyde",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "75ee1b9d-611f-462d-8bda-588b81cf5759",
+      "subject": "Physics",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "no force",
+          "confidence": 0.4,
+          "status": "NEEDS_REVIEW",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "no force",
+          "confidence": 0.4,
+          "status": "NEEDS_REVIEW",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "7b196d1c-ea3f-45b2-8502-ade7edfe1a05",
+      "subject": "Botany",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "\\text{Mg}^{2+}",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "\\text{Mg}^{2+}",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "7e2e517e-a291-47fe-a2cf-0fd2ba0e0e10",
+      "subject": "Chemistry",
+      "difficulty": "hard",
+      "runs": [
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "Nitrobenzene \\xrightarrow{\\text{CH}_3\\text{Cl}/\\text{AlCl}_3} A \\xrightarrow{\\text{Sn/HCl}} B \\xrightarrow{\\text{HNO}_2/0^\\circ\\text{C}} C \\xrightarrow{\\text{CuCl/HCl}}",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "Nitrobenzene \\xrightarrow{\\text{CH}_3\\text{Cl}/\\text{AlCl}_3} A \\xrightarrow{\\text{Sn/HCl}} B \\xrightarrow{\\text{HNO}_2/0^\\circ\\text{C}} C \\xrightarrow{\\text{CuCl/HCl}}",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "95bfb426-bf4b-43fd-b51f-31a91e45a464",
+      "subject": "Botany",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "A-II, B-III, C-IV, D-I",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "A-II, B-III, C-IV, D-I",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "96252234-4e2f-41a3-baea-befc2e2ec81d",
+      "subject": "Physics",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "2a + \\frac{2b}{\\sqrt{3}}",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "2a + \\frac{2b}{\\sqrt{3}}",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "9cbe518e-6c91-4864-9527-15820e312277",
+      "subject": "Botany",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "Alfred Sturtevant",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "Alfred Sturtevant",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "9dac75ce-42e6-4f1f-b916-6399e9de7a74",
+      "subject": "Botany",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "(1) Antrum",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "(1) Antrum",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "b6c2939e-6034-43f0-a74d-4f390149fb80",
+      "subject": "Physics",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "\\frac{2\\pi}{\\sqrt{5}}\\text{ s}",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "\\frac{2\\pi}{\\sqrt{5}}\\text{ s}",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "c121cb53-a3d7-4cbf-a246-4004f4eb45db",
+      "subject": "Zoology",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "Widal test",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "Widal test",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "c26f592e-b4f9-4d25-989a-5d9697ad3dfe",
+      "subject": "Physics",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "Both f and L increase",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "Both f and L increase",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "c27d5051-6738-4ade-bb43-a61e47c761ea",
+      "subject": "Chemistry",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "\\text{H}_2\\text{O} < \\text{H}_2\\text{S} < \\text{H}_2\\text{Se} < \\text{H}_2\\text{Te}",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "\\text{H}_2\\text{O} < \\text{H}_2\\text{S} < \\text{H}_2\\text{Se} < \\text{H}_2\\text{Te}",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "c57f3da2-700e-4adf-9291-6169c4c0076a",
+      "subject": "Chemistry",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "\\alpha-D-Glucopyranose and \\beta-D-fructofuranose",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "\\alpha-D-Glucopyranose and \\beta-D-fructofuranose",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "c671c184-2b72-4b0e-a075-0f24a25ff1d2",
+      "subject": "Physics",
+      "difficulty": "hard",
+      "runs": [
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "U",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "U",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "dccb8260-0943-459e-a761-509605d458bf",
+      "subject": "Zoology",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "Fascia $\rightarrow$ Fascicle $\rightarrow$ Muscle fibre $\rightarrow$ Sarcolemma",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "Fascia $\rightarrow$ Fascicle $\rightarrow$ Muscle fibre $\rightarrow$ Sarcolemma",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "e21b793b-b199-4218-a75d-c6c5b6ad64eb",
+      "subject": "Physics",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "900 K",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "900 K",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "e6122e0a-8e7f-4333-bc8b-2a698446aa0e",
+      "subject": "Chemistry",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "4-Ethyl-3-methylhex-1-en-5-yne",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "4-Ethyl-3-methylhex-1-en-5-yne",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "e7642bc3-8952-4bb1-82a0-239cd68947c3",
+      "subject": "Botany",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "(2) NADH + H^+ is transferred to chloroplast where oxidative phosphorylation occurs.",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 1,
+          "derived_answer": "(2) NADH + H^+ is transferred to chloroplast where oxidative phosphorylation occurs.",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "e8c88807-cae3-471b-8ec4-609d967bcf19",
+      "subject": "Zoology",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "The C peptide",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "The C peptide",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "ea34eb73-c16f-4010-9f58-74decd4ce1c0",
+      "subject": "Botany",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "(3) Formation of glucose",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "(3) Formation of glucose",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "ee22b2d0-1444-498f-8c2a-6e5a3a4bbb3d",
+      "subject": "Physics",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "\\frac{D}{f}",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "\\frac{D}{f}",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "f2157cfa-acfa-4691-8bcf-d98605cb9884",
+      "subject": "Physics",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "9 N",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 2,
+          "derived_answer": "9 N",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "fb8815dc-150c-4511-9619-53792b4488f0",
+      "subject": "Botany",
+      "difficulty": "easy",
+      "runs": [
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "(1) CH,H, N H andwatervaporat 800C with electric discharge.",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 0,
+          "derived_answer": "(1) CH,H, N H andwatervaporat 800C with electric discharge.",
+          "confidence": 0.95,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    },
+    {
+      "question_id": "fd844dd1-3e90-41fa-a663-98379b1e7ef8",
+      "subject": "Chemistry",
+      "difficulty": "medium",
+      "runs": [
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "I_3^-",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        },
+        {
+          "selected_option_order_index": 3,
+          "derived_answer": "I_3^-",
+          "confidence": 1.0,
+          "status": "SOLVED",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "option_selection_agreement": true,
+      "derived_answer_agreement": true,
+      "model_agreement": true,
+      "confidence_spread": 0.0
+    }
+  ]
+}

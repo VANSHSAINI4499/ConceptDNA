@@ -1,11 +1,12 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.auth.consent import hash_token
-from app.auth.models import ConsentRecord, Profile
+from app.auth.models import ConsentRecord, PhoneVerificationAttempt, Profile
 from app.auth.schemas import (
+    ChangePhoneRequest,
     CompleteSignupRequest,
     ConsentInfoResponse,
     ProfileResponse,
@@ -13,10 +14,14 @@ from app.auth.schemas import (
     UpdatePreferencesRequest,
     VerifyConsentRequest,
     VerifyConsentResponse,
+    VerifyPhoneRequest,
 )
 from app.auth.service import get_or_create_profile, is_minor
+from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.security import get_current_profile, get_current_user_claims
+from app.services.msg91 import Msg91Error, verify_widget_access_token
+from app.services.phone import normalize_phone
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -36,6 +41,9 @@ def _to_response(db: Session, profile: Profile) -> ProfileResponse:
         target_exam_year=profile.target_exam_year,
         theme_preference=profile.theme_preference,
         font_size_preference=profile.font_size_preference,
+        phone=profile.phone,
+        phone_verified=profile.phone_verified,
+        phone_verified_at=profile.phone_verified_at,
     )
 
 
@@ -162,6 +170,115 @@ def update_preferences(
         profile.theme_preference = payload.theme_preference
     if payload.font_size_preference is not None:
         profile.font_size_preference = payload.font_size_preference
+    db.commit()
+    db.refresh(profile)
+    return _to_response(db, profile)
+
+
+def _log_phone_attempt(db: Session, profile_id, phone: str, success: bool) -> None:
+    db.add(PhoneVerificationAttempt(profile_id=profile_id, phone=phone, success=success))
+    db.commit()
+
+
+@router.post("/phone/verify", response_model=ProfileResponse)
+def verify_phone(
+    payload: VerifyPhoneRequest,
+    profile: Profile = Depends(get_current_profile),
+    db: Session = Depends(get_db),
+) -> ProfileResponse:
+    """Server-side source of truth for phone verification — the MSG91
+    widget's client-side `success` callback is never trusted on its own.
+    Re-verifies the widget's access-token against MSG91 here, and only
+    then flips phone_verified. Rate-limited via the append-only
+    phone_verification_attempts ledger (MSG91's widget already owns
+    OTP-level resend/expiry/attempt limits on its own side)."""
+    settings = get_settings()
+    window_start = datetime.now(timezone.utc) - timedelta(minutes=settings.phone_verification_window_minutes)
+    recent_attempts = (
+        db.query(PhoneVerificationAttempt)
+        .filter(
+            PhoneVerificationAttempt.profile_id == profile.id,
+            PhoneVerificationAttempt.created_at >= window_start,
+        )
+        .count()
+    )
+    if recent_attempts >= settings.phone_verification_max_attempts:
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "too_many_attempts",
+                "message": "Too many attempts. Please wait a few minutes and try again.",
+            },
+        )
+
+    try:
+        phone = normalize_phone(payload.phone)
+    except ValueError:
+        raise HTTPException(
+            status_code=400, detail={"code": "invalid_phone", "message": "Enter a valid 10-digit mobile number."}
+        )
+
+    try:
+        verified_identifier = verify_widget_access_token(payload.access_token)
+    except Msg91Error as exc:
+        _log_phone_attempt(db, profile.id, phone, success=False)
+        raise HTTPException(status_code=400, detail={"code": exc.code, "message": str(exc)})
+
+    try:
+        verified_phone = normalize_phone(verified_identifier)
+    except ValueError:
+        verified_phone = None
+
+    if verified_phone != phone:
+        _log_phone_attempt(db, profile.id, phone, success=False)
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "phone_mismatch", "message": "The verified number does not match what you entered."},
+        )
+
+    conflict = (
+        db.query(Profile)
+        .filter(Profile.phone == phone, Profile.phone_verified.is_(True), Profile.id != profile.id)
+        .one_or_none()
+    )
+    if conflict is not None:
+        _log_phone_attempt(db, profile.id, phone, success=False)
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "phone_already_registered",
+                "message": "This phone number is already verified on another account.",
+            },
+        )
+
+    profile.phone = phone
+    profile.phone_verified = True
+    profile.phone_verified_at = datetime.now(timezone.utc)
+    db.add(PhoneVerificationAttempt(profile_id=profile.id, phone=phone, success=True))
+    db.commit()
+    db.refresh(profile)
+    return _to_response(db, profile)
+
+
+@router.patch("/phone", response_model=ProfileResponse)
+def change_phone(
+    payload: ChangePhoneRequest,
+    profile: Profile = Depends(get_current_profile),
+    db: Session = Depends(get_db),
+) -> ProfileResponse:
+    """Entering a new number always clears verification server-side first —
+    the client can never carry phone_verified=true across a number change.
+    The student must go through /auth/phone/verify again for the new
+    number."""
+    try:
+        phone = normalize_phone(payload.phone)
+    except ValueError:
+        raise HTTPException(
+            status_code=400, detail={"code": "invalid_phone", "message": "Enter a valid 10-digit mobile number."}
+        )
+    profile.phone = phone
+    profile.phone_verified = False
+    profile.phone_verified_at = None
     db.commit()
     db.refresh(profile)
     return _to_response(db, profile)

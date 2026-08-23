@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ProfileResponse } from "@/lib/api";
-import { updatePreferences, ApiError } from "@/lib/api";
+import { updatePreferences, changePhone, ApiError } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/Card";
 import Button from "@/components/Button";
@@ -39,6 +39,10 @@ export default function ProfileClient({ profile, accessToken }: ProfileClientPro
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [editingPhone, setEditingPhone] = useState(false);
+  const [newPhone, setNewPhone] = useState("");
+  const [phoneSaving, setPhoneSaving] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
 
   async function handleSignOut() {
     setLoggingOut(true);
@@ -67,6 +71,25 @@ export default function ProfileClient({ profile, accessToken }: ProfileClientPro
       setSaveError(err instanceof ApiError ? err.message : "Could not save preferences. Please try again.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleChangePhone() {
+    setPhoneError(null);
+    const digits = newPhone.replace(/\D/g, "");
+    if (digits.length !== 10) {
+      setPhoneError("Enter a valid 10-digit mobile number.");
+      return;
+    }
+    setPhoneSaving(true);
+    try {
+      // Server clears phone_verified immediately on this call — the student
+      // is then routed to re-verify the new number before anything trusts it.
+      await changePhone(accessToken, digits);
+      router.push("/verify-phone");
+    } catch (err) {
+      setPhoneError(err instanceof ApiError ? err.message : "Could not update phone number. Please try again.");
+      setPhoneSaving(false);
     }
   }
 
@@ -106,6 +129,72 @@ export default function ProfileClient({ profile, accessToken }: ProfileClientPro
             <span className="text-ink-60">Member Since</span>
             <span className="font-mono text-xs text-ink">{formatDate(profile.created_at)}</span>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* 1b. Phone Verification (MSG91 OTP) */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>Phone Verification</CardTitle>
+              <CardDescription>Used to secure your account and send important updates.</CardDescription>
+            </div>
+            <Badge tone={profile.phone_verified ? "helix" : "signal"}>
+              {profile.phone_verified ? "Verified" : "Not Verified"}
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4 text-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-ink-60">Mobile Number</span>
+            <span className="font-mono text-ink">{profile.phone || "—"}</span>
+          </div>
+
+          {editingPhone ? (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-ink-60/10">
+              <div className="flex items-center rounded-md border border-ink-60/20 bg-paper-card px-3 py-2 flex-1">
+                <span className="text-xs text-ink-60 mr-1">+91</span>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value.replace(/\D/g, ""))}
+                  placeholder="98765 43210"
+                  className="bg-transparent text-sm text-ink outline-none w-full"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" onClick={handleChangePhone} disabled={phoneSaving}>
+                  {phoneSaving ? "Saving…" : "Save & Verify"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setEditingPhone(false);
+                    setPhoneError(null);
+                  }}
+                  disabled={phoneSaving}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button size="sm" variant="secondary" onClick={() => setEditingPhone(true)}>
+              {profile.phone ? "Change Phone Number" : "Add Phone Number"}
+            </Button>
+          )}
+
+          {phoneError && <p className="text-xs text-signal">{phoneError}</p>}
+          {editingPhone && (
+            <p className="text-xs text-ink-60">
+              Changing your number clears verification immediately — you&apos;ll need to verify the new number
+              before continuing.
+            </p>
+          )}
         </CardContent>
       </Card>
 
