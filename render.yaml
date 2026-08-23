@@ -21,7 +21,7 @@ services:
     dockerfilePath: ./infra/docker/api.Dockerfile
     dockerContext: ./apps/api
     dockerCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /docs
+    healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
         sync: false
@@ -37,6 +37,8 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_API_KEYS
+        sync: false # optional JSON array for key-rotation (app/ai_pipeline/gemini_router.py) — leave unset to use GEMINI_API_KEY alone
       - key: SUPABASE_STORAGE_BUCKET
         sync: false
       - key: CELERY_BROKER_URL
@@ -69,6 +71,8 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_API_KEYS
+        sync: false # optional JSON array for key-rotation (app/ai_pipeline/gemini_router.py) — leave unset to use GEMINI_API_KEY alone
       - key: SUPABASE_STORAGE_BUCKET
         sync: false
       - key: CELERY_BROKER_URL
