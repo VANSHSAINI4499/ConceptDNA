@@ -2,8 +2,8 @@
   "name": "conceptdna",
   "private": true,
   "workspaces": [
-    "apps/web",
-    "packages/*"
+    "packages/*",
+    "apps/web"
   ],
   "allowScripts": {
     "sharp": true,
