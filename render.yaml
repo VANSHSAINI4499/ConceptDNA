@@ -27,6 +27,7 @@ services:
   - type: web
     name: conceptdna-api
     runtime: docker
+    plan: free
     dockerfilePath: ./infra/docker/api.Dockerfile
     dockerContext: ./apps/api
     dockerCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
