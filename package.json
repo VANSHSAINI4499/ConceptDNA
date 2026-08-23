@@ -4,5 +4,9 @@
   "workspaces": [
     "apps/web",
     "packages/*"
-  ]
+  ],
+  "allowScripts": {
+    "sharp": true,
+    "unrs-resolver": true
+  }
 }
