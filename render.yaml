@@ -1,19 +1,27 @@
-# Render Blueprint for apps/api (FastAPI web service + Celery background
-# worker) and its Redis broker. apps/web deploys separately to Vercel
-# (Root Directory = apps/web in the Vercel dashboard — Vercel has no
-# blueprint-file equivalent for this).
+# Render Blueprint for apps/api (FastAPI web service only).
 #
-# Key Value (Redis) is defined as a service (type: keyvalue) in the same
-# top-level `services` list as the web/worker services — Render's current
-# Blueprint spec has no separate top-level `keyvalues:` section; an
-# earlier version of this file used one and Render rejected it ("A
-# Blueprint file was found, but there was an issue").
+# Celery/Redis are intentionally NOT deployed here: the only consumer of
+# the background-job pipeline (PDF upload -> extraction -> classification
+# -> answer-key generation -> validation -> integrity/verification ->
+# question-bank update) is the admin/content-ingestion workflow, run
+# locally whenever new PDFs are processed. Students never trigger Celery
+# tasks in the normal production workflow (see app/tests/service.py,
+# app/recovery_engine/service.py — both read already-approved questions
+# straight from the database). Celery/Redis remain fully intact in the
+# repo and in local dev (infra/docker/docker-compose.yml, workers/) for
+# that ingestion workflow — this file just doesn't provision them as
+# always-on paid Render services for an initial deploy that doesn't need
+# them running 24/7. Add a `type: worker` service (and a `type: keyvalue`
+# Redis service, referenced via fromService) back here if/when ingestion
+# needs to run against production instead of locally.
 #
-# Neither the existing infra/docker/api.Dockerfile nor
-# infra/docker/docker-compose.yml (local dev) are modified by this file —
-# the web service's start command below overrides the Dockerfile's
-# hardcoded CMD only for this Render deployment, since Render requires
-# binding to the $PORT it injects.
+# apps/web deploys separately to Vercel (Root Directory = apps/web in the
+# Vercel dashboard — Vercel has no blueprint-file equivalent for this).
+#
+# infra/docker/api.Dockerfile is not modified by this file — the start
+# command below overrides the Dockerfile's hardcoded CMD only for this
+# Render deployment, since Render requires binding to the $PORT it
+# injects.
 
 services:
   - type: web
@@ -46,62 +54,3 @@ services:
         sync: false # optional override — code default is 60 (app/core/config.py)
       - key: SUPABASE_STORAGE_BUCKET
         sync: false
-      - key: CELERY_BROKER_URL
-        fromService:
-          type: keyvalue
-          name: conceptdna-redis
-          property: connectionString
-      - key: CELERY_RESULT_BACKEND
-        fromService:
-          type: keyvalue
-          name: conceptdna-redis
-          property: connectionString
-
-  - type: worker
-    name: conceptdna-worker
-    runtime: docker
-    dockerfilePath: ./infra/docker/api.Dockerfile
-    dockerContext: ./apps/api
-    # Unchanged from infra/docker/docker-compose.yml's worker command.
-    dockerCommand: >
-      celery -A workers.celery_app.celery_app worker
-      --loglevel=info --concurrency=2
-      --without-gossip --without-mingle --without-heartbeat
-    envVars:
-      - key: DATABASE_URL
-        sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: GEMINI_API_KEYS
-        sync: false # optional JSON array for key-rotation (app/ai_pipeline/gemini_router.py) — leave unset to use GEMINI_API_KEY alone
-      - key: GEMINI_MODEL_COOLDOWN_UNAVAILABLE_SECONDS
-        sync: false # optional override — code default is 3600 (app/core/config.py)
-      - key: GEMINI_MODEL_COOLDOWN_QUOTA_SECONDS
-        sync: false # optional override — code default is 60 (app/core/config.py)
-      - key: SUPABASE_STORAGE_BUCKET
-        sync: false
-      - key: CELERY_BROKER_URL
-        fromService:
-          type: keyvalue
-          name: conceptdna-redis
-          property: connectionString
-      - key: CELERY_RESULT_BACKEND
-        fromService:
-          type: keyvalue
-          name: conceptdna-redis
-          property: connectionString
-
-  - type: keyvalue
-    name: conceptdna-redis
-    plan: free
-    # Only the api/worker services above (same Render account, private
-    # networking via fromService) ever need to reach this — nothing
-    # external does, so the allow list is deliberately empty rather than
-    # opened to the public internet. ipAllowList is REQUIRED for Key Value
-    # instances (unlike web services/Postgres, where it's optional and
-    # defaults to allowing all).
-    ipAllowList: []
