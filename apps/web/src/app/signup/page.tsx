@@ -50,10 +50,17 @@ export default function SignupPage() {
     const { data, error: signUpError } = await supabase.auth.signUp({
       email,
       password,
-      // Stored in Supabase's user_metadata even before email confirmation —
-      // the dashboard reads it back to provision the profile on first login
-      // when confirmation happens out-of-band (see dashboard/page.tsx).
-      options: { data: { full_name: fullName, date_of_birth: dateOfBirth, parent_email: parentEmail || undefined } },
+      options: {
+        // Stored in Supabase's user_metadata even before email confirmation —
+        // the dashboard reads it back to provision the profile on first login
+        // when confirmation happens out-of-band (see dashboard/page.tsx).
+        data: { full_name: fullName, date_of_birth: dateOfBirth, parent_email: parentEmail || undefined },
+        // Without this, Supabase falls back to the dashboard-configured Site
+        // URL for the confirmation-email link. window.location.origin makes
+        // it environment-aware — same pattern as the Google OAuth redirect
+        // in login/page.tsx — so no hardcoded host and no new env var.
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+      },
     });
 
     if (signUpError) {
