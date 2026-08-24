@@ -27,12 +27,25 @@ export default async function DashboardPage() {
     } = await supabase.auth.getUser();
     const metadata = (user?.user_metadata ?? {}) as {
       full_name?: string;
+      name?: string;
       date_of_birth?: string;
       parent_email?: string;
     };
+
+    // Google (and any future OAuth provider) never supplies a date of
+    // birth — the parental-consent gate genuinely needs it, so route to a
+    // short one-field completion step instead of calling completeSignup
+    // with an empty date, which the backend correctly rejects. The
+    // existing email/password signup always sets date_of_birth in
+    // user_metadata at signup time (see signup/page.tsx), so that path
+    // never reaches this branch.
+    if (!metadata.date_of_birth) {
+      redirect("/onboarding/complete-profile");
+    }
+
     profile = await completeSignup(session.access_token, {
-      full_name: metadata.full_name ?? "",
-      date_of_birth: metadata.date_of_birth ?? "",
+      full_name: metadata.full_name ?? metadata.name ?? "",
+      date_of_birth: metadata.date_of_birth,
       parent_email: metadata.parent_email,
     });
   }
