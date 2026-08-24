@@ -13,3 +13,5 @@ apps/api/.env
 .DS_Store
 Thumbs.db
 apps/api/.dryrun_store/
+
+.vercel
