@@ -1,11 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import type {
-  TestResponse,
-  StudentAnalyticsResponse,
-  LearningDnaResponse,
-  AirPredictionResponse,
-} from "@conceptdna/shared-types";
+import type { TestResponse, StudentAnalyticsResponse, AirPredictionResponse } from "@conceptdna/shared-types";
 import type { ProfileResponse } from "@/shared/services";
 import StudentHeader from "@/components/student/StudentHeader";
 import PageContainer from "@/components/student/PageContainer";
@@ -15,9 +10,7 @@ import Badge from "@/components/Badge";
 import EmptyState from "@/components/EmptyState";
 import StatCard from "@/components/StatCard";
 import ChecklistCard from "@/components/ChecklistCard";
-import MetricChart from "@/components/MetricChart";
-import HelixProgress from "@/components/HelixProgress";
-import { SparklesIcon, TrendingUpIcon, DnaIcon } from "@/components/Icons";
+import { SparklesIcon, TrendingUpIcon } from "@/components/Icons";
 
 const SUBJECT_TONE: Record<string, string> = {
   Physics: "#3b82f6",
@@ -52,29 +45,12 @@ export interface DashboardViewProps {
   profile: ProfileResponse;
   tests: TestResponse[];
   analytics: StudentAnalyticsResponse | null;
-  learningDna: LearningDnaResponse | null;
   airPrediction: AirPredictionResponse | null;
 }
 
-export const DashboardView: React.FC<DashboardViewProps> = ({
-  profile,
-  tests,
-  analytics,
-  learningDna,
-  airPrediction,
-}) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, analytics, airPrediction }) => {
   const overall = analytics?.overall ?? null;
   const subjects = analytics?.subjects.filter((s) => s.questions_attempted > 0) ?? [];
-  const progression = analytics?.progression ?? [];
-  const topics = analytics?.topics.filter((t) => t.questions_attempted >= 3) ?? [];
-
-  // Top 3 topics by attempt count, across all subjects, for the dashboard's
-  // compact preview — the full per-subject breakdown lives on
-  // /student/learning-analysis.
-  const topMasteryTopics = (learningDna?.subjects ?? [])
-    .flatMap((s) => s.topics.map((t) => ({ ...t, subject: s.subject })))
-    .sort((a, b) => b.questions_attempted - a.questions_attempted)
-    .slice(0, 3);
 
   const completedTests = tests.filter((t) => t.status === "submitted");
   const completedTestsCount = completedTests.length;
@@ -83,13 +59,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const accuracyPercentage = overall?.accuracy_percentage ?? null;
   const avgTimePerQuestion = overall?.average_time_per_question_seconds ?? null;
 
-  // Weakest real subject/topic, used for the insight banner and Next Best
-  // Step — derived from actually-attempted questions, not fabricated.
+  // Weakest real subject, used for the insight banner — derived from
+  // actually-attempted questions, not fabricated.
   const weakestSubject = subjects.length
     ? [...subjects].sort((a, b) => (a.accuracy_percentage ?? 100) - (b.accuracy_percentage ?? 100))[0]
-    : null;
-  const weakestTopic = topics.length
-    ? [...topics].sort((a, b) => (a.accuracy_percentage ?? 100) - (b.accuracy_percentage ?? 100))[0]
     : null;
 
   return (
@@ -124,86 +97,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </p>
       </div>
 
-      {/* Stat strip (6 cards) + Next Best Step */}
-      <section className="mb-10 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-5">
-          <StatCard
-            label="NEET Predicted Score"
-            value={
-              airPrediction?.has_data
-                ? `${airPrediction.predicted_marks_low}–${airPrediction.predicted_marks_high}`
-                : "—"
-            }
-            unit={airPrediction?.has_data ? "/ 720 (est.)" : undefined}
-            tone="rank"
-            preview={!airPrediction?.has_data}
-          />
-          <StatCard
-            label="Predicted AIR"
-            value={
-              airPrediction?.has_data && airPrediction.predicted_rank_low && airPrediction.predicted_rank_high
-                ? `${formatRank(airPrediction.predicted_rank_low)}–${formatRank(airPrediction.predicted_rank_high)}`
-                : "—"
-            }
-            unit={airPrediction?.has_data ? "est. range" : undefined}
-            tone="rank"
-            preview={!airPrediction?.has_data}
-          />
-          <StatCard
-            label="Overall Accuracy"
-            value={accuracyPercentage !== null ? `${Math.round(accuracyPercentage)}%` : "—"}
-            tone="helix"
-          />
-          <StatCard
-            label="Avg Time / Question"
-            value={avgTimePerQuestion !== null ? Math.round(avgTimePerQuestion) : "—"}
-            unit={avgTimePerQuestion !== null ? "sec" : undefined}
-            tone="helix"
-          />
-          <StatCard label="Tests Completed" value={completedTestsCount} tone="helix" />
-          <StatCard label="Questions Attempted" value={questionsSolvedCount} tone="helix" />
-        </div>
-
-        <Card className="flex flex-col">
-          <h4 className="font-serif text-sm font-semibold text-ink">Your Next Best Step</h4>
-          {weakestTopic ? (
-            <>
-              <div className="mt-3 flex-1">
-                <p className="text-sm font-medium text-ink">
-                  {weakestTopic.subject}
-                  {weakestTopic.topic ? ` — ${weakestTopic.topic}` : weakestTopic.chapter ? ` — ${weakestTopic.chapter}` : ""}
-                </p>
-                <p className="text-xs text-ink-60 mt-0.5">Recommended Practice</p>
-                <p className="text-xs text-ink-60 mt-3 leading-relaxed">
-                  {Math.round(weakestTopic.accuracy_percentage ?? 0)}% accuracy across {weakestTopic.questions_attempted}{" "}
-                  attempted questions here — your lowest-scoring topic with enough attempts to be meaningful.
-                </p>
-              </div>
-              <Link href="/student/recovery" className="mt-4">
-                <Button size="sm" fullWidth>Practice Now →</Button>
-              </Link>
-            </>
-          ) : (
-            <div className="mt-3 flex-1">
-              <p className="text-xs text-ink-60 leading-relaxed">
-                Complete a few tests and this fills in with your actual lowest-scoring topic — not a guess.
-              </p>
-            </div>
-          )}
-        </Card>
+      {/* Stat strip */}
+      <section className="mb-10 grid grid-cols-2 md:grid-cols-3 gap-5">
+        <StatCard
+          label="NEET Predicted Score"
+          value={
+            airPrediction?.has_data
+              ? `${airPrediction.predicted_marks_low}–${airPrediction.predicted_marks_high}`
+              : "—"
+          }
+          unit={airPrediction?.has_data ? "/ 720 (est.)" : undefined}
+          tone="rank"
+          preview={!airPrediction?.has_data}
+        />
+        <StatCard
+          label="Predicted AIR"
+          value={
+            airPrediction?.has_data && airPrediction.predicted_rank_low && airPrediction.predicted_rank_high
+              ? `${formatRank(airPrediction.predicted_rank_low)}–${formatRank(airPrediction.predicted_rank_high)}`
+              : "—"
+          }
+          unit={airPrediction?.has_data ? "est. range" : undefined}
+          tone="rank"
+          preview={!airPrediction?.has_data}
+        />
+        <StatCard
+          label="Overall Accuracy"
+          value={accuracyPercentage !== null ? `${Math.round(accuracyPercentage)}%` : "—"}
+          tone="helix"
+        />
+        <StatCard
+          label="Avg Time / Question"
+          value={avgTimePerQuestion !== null ? Math.round(avgTimePerQuestion) : "—"}
+          unit={avgTimePerQuestion !== null ? "sec" : undefined}
+          tone="helix"
+        />
+        <StatCard label="Tests Completed" value={completedTestsCount} tone="helix" />
+        <StatCard label="Questions Attempted" value={questionsSolvedCount} tone="helix" />
       </section>
 
-      {/* Trend / Subject Performance / Learning DNA */}
-      <section className="mb-10 grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <MetricChart
-          title="Your Preparation Trend"
-          type="sparkline"
-          data={progression
-            .slice()
-            .reverse()
-            .slice(0, 6)
-            .map((p, i) => ({ label: `T${i + 1}`, value: p.score }))}
-        />
+      {/* Subject Performance */}
+      <section className="mb-10 grid grid-cols-1 md:grid-cols-2 gap-6">
         <Card>
           <div className="flex items-center justify-between mb-4">
             <h4 className="font-serif text-sm font-semibold text-ink">Subject Performance</h4>
@@ -234,42 +168,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <p className="text-xs text-ink-60 leading-relaxed">
               No subject breakdown yet — this fills in once you&apos;ve attempted questions in at least one subject.
             </p>
-          )}
-        </Card>
-        <Card className={learningDna?.has_data ? "" : "flex flex-col items-center justify-center text-center"}>
-          <div className="flex items-center justify-between mb-3">
-            <h4 className="font-serif text-sm font-semibold text-ink">Your Learning DNA</h4>
-            {learningDna?.has_data && (
-              <Link href="/student/learning-analysis" className="text-xs text-helix font-medium">
-                View All
-              </Link>
-            )}
-          </div>
-          {learningDna?.has_data ? (
-            <div className="space-y-4">
-              {topMasteryTopics.map((t) => (
-                <HelixProgress
-                  key={`${t.subject}-${t.topic}`}
-                  label={t.topic}
-                  accuracyMastery={t.accuracy_mastery}
-                  speedMastery={t.speed_mastery}
-                  confidence={t.confidence}
-                  questionsAttempted={t.questions_attempted}
-                />
-              ))}
-            </div>
-          ) : (
-            <>
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-helix/10 text-helix my-3 mx-auto">
-                <DnaIcon size={22} />
-              </div>
-              <p className="text-xs text-ink-60 leading-relaxed">
-                Not enough attempts yet to chart your mastery per topic — this fills in as you complete tests.
-              </p>
-              <Link href="/student/learning-analysis" className="text-xs text-helix font-medium mt-3">
-                See what&apos;s available today →
-              </Link>
-            </>
           )}
         </Card>
       </section>

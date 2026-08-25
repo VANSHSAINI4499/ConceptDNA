@@ -1,11 +1,18 @@
 import type {
   AnswerKeyJob,
   AttemptDetailResponse,
+  AttemptReportResponse,
   AttemptResponse,
   AttemptResultResponse,
   BulkApproveResponse,
+  BillingStatusResponse,
   ClassificationJob,
+  CreateOrderResponse,
   CropOptionImageRequest,
+  DemoAttemptResponse,
+  PaymentResponse,
+  PlanResponse,
+  SubmitDemoAttemptRequest,
   ExtractionJob,
   AirPredictionResponse,
   IntegrityReviewResolveRequest,
@@ -61,6 +68,8 @@ export interface ProfileResponse {
   phone: string | null;
   phone_verified: boolean;
   phone_verified_at: string | null;
+  plan_status: "none" | "pending" | "active" | "expired";
+  plan_expires_at: string | null;
 }
 
 // Idempotent: safe to call again on an existing profile (e.g. a returning
@@ -723,6 +732,37 @@ export async function getAttempt(accessToken: string, attemptId: string): Promis
   return res.json();
 }
 
+// Phase 8: the persisted per-attempt performance report — never
+// recomputed client-side, just read back exactly as finalize_attempt
+// generated it at submit time.
+export async function getAttemptReport(accessToken: string, attemptId: string): Promise<AttemptReportResponse> {
+  const res = await fetch(`${API_BASE_URL}/attempts/${attemptId}/report`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// Phase 9: same persisted report, rendered server-side to PDF. A plain
+// <a href> can't carry the Authorization header this needs, so callers
+// fetch the blob here and trigger the browser download themselves.
+export interface DownloadedFile {
+  blob: Blob;
+  filename: string;
+}
+
+export async function downloadAttemptReportPdf(accessToken: string, attemptId: string): Promise<DownloadedFile> {
+  const res = await fetch(`${API_BASE_URL}/attempts/${attemptId}/report/pdf`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  const blob = await res.blob();
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const match = /filename="([^"]+)"/.exec(disposition);
+  return { blob, filename: match?.[1] ?? `conceptdna-report-${attemptId}.pdf` };
+}
+
 export async function listTests(
   accessToken: string,
   params?: { test_type?: string; status?: string },
@@ -767,6 +807,80 @@ export async function getAirPrediction(accessToken: string): Promise<AirPredicti
 
 export async function getRecoveryMissions(accessToken: string): Promise<RecoveryMissionsResponse> {
   const res = await fetch(`${API_BASE_URL}/recovery/missions`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Public demo test (Phase 2) — no auth, matches /demo being reachable
+// with no session (see apps/web/src/app/demo/page.tsx).
+
+export async function createDemoAttempt(name: string): Promise<DemoAttemptResponse> {
+  const res = await fetch(`${API_BASE_URL}/demo/attempts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getDemoAttempt(attemptId: string): Promise<DemoAttemptResponse> {
+  const res = await fetch(`${API_BASE_URL}/demo/attempts/${attemptId}`, { cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function submitDemoAttempt(
+  attemptId: string,
+  body: SubmitDemoAttemptRequest,
+): Promise<DemoAttemptResponse> {
+  const res = await fetch(`${API_BASE_URL}/demo/attempts/${attemptId}/submit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Billing (Phase 3) ---
+
+// Public — pricing is marketing content shown before signup/login.
+export async function listPlans(): Promise<PlanResponse[]> {
+  const res = await fetch(`${API_BASE_URL}/billing/plans`, { cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function createOrder(accessToken: string, planCode: string): Promise<CreateOrderResponse> {
+  const res = await fetch(`${API_BASE_URL}/billing/orders`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ plan_code: planCode }),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// The single source of truth for "is this student currently active" —
+// never inferred from a payment-gateway browser callback.
+export async function getBillingStatus(accessToken: string): Promise<BillingStatusResponse> {
+  const res = await fetch(`${API_BASE_URL}/billing/status`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listPayments(accessToken: string): Promise<PaymentResponse[]> {
+  const res = await fetch(`${API_BASE_URL}/billing/payments`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });

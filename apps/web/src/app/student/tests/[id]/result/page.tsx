@@ -1,27 +1,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireStudent } from "@/lib/require-student";
-import { getAttempt, getTest } from "@/lib/api";
+import { ApiError, getAttemptReport, getTest } from "@/lib/api";
 import StudentHeader from "@/components/student/StudentHeader";
 import PageContainer from "@/components/student/PageContainer";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/Card";
 import Button from "@/components/Button";
 import Badge from "@/components/Badge";
 import Progress from "@/components/Progress";
-
-function formatDuration(startedAt?: string | null, submittedAt?: string | null, sumSeconds?: number): string {
-  let seconds = sumSeconds ?? 0;
-  if (startedAt && submittedAt) {
-    const diff = Math.floor((new Date(submittedAt).getTime() - new Date(startedAt).getTime()) / 1000);
-    if (diff > 0) seconds = diff;
-  }
-  const hrs = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  const secs = seconds % 60;
-  if (hrs > 0) return `${hrs}h ${mins}m ${secs}s`;
-  if (mins > 0) return `${mins}m ${secs}s`;
-  return `${secs}s`;
-}
+import DownloadReportButton from "@/components/student/DownloadReportButton";
+import { formatDuration } from "@/lib/formatDuration";
+import type { AttemptReportResponse } from "@conceptdna/shared-types";
 
 export default async function StudentTestResultPage({
   params,
@@ -37,24 +26,23 @@ export default async function StudentTestResultPage({
     redirect(`/student/tests/${id}`);
   }
 
-  const attempt = await getAttempt(accessToken, test.latest_attempt_id);
-
-  const correctCount = attempt.answers.filter((a) => a.is_correct === true).length;
-  const wrongCount = attempt.answers.filter((a) => a.is_correct === false).length;
-  const unattemptedCount = Math.max(0, test.question_count - correctCount - wrongCount);
-  const attemptedCount = correctCount + wrongCount;
-
-  const accuracy = attemptedCount > 0 ? Math.round((correctCount / attemptedCount) * 1000) / 10 : 0;
-
-  const totalTimeSpentSeconds = attempt.answers.reduce(
-    (acc, a) => acc + (a.time_spent_seconds ?? 0),
-    0
-  );
-  const formattedTime = formatDuration(attempt.started_at, attempt.submitted_at, totalTimeSpentSeconds);
+  // Phase 8: the persisted per-attempt report is the single source of
+  // truth here — every number on this page comes from what
+  // finalize_attempt generated and stored at submit time, never
+  // recomputed in the browser. A missing report (404) only happens for an
+  // attempt submitted before Phase 8 existed — send those back rather
+  // than rendering a half-populated page.
+  let report: AttemptReportResponse;
+  try {
+    report = await getAttemptReport(accessToken, test.latest_attempt_id);
+  } catch (err) {
+    if (err instanceof ApiError && err.code === "report_not_available") {
+      redirect(`/student/tests/${id}`);
+    }
+    throw err;
+  }
 
   const markingScheme = (test.config.marking_scheme as { correct?: number; wrong?: number } | undefined) ?? {};
-  const maxPossibleScore = test.question_count * (markingScheme.correct ?? 4);
-
   const testSubject = (test.config.subject as string | undefined) ?? null;
 
   return (
@@ -71,6 +59,7 @@ export default async function StudentTestResultPage({
             <Link href="/student/practice">
               <Button variant="secondary" size="sm">Practice Again</Button>
             </Link>
+            <DownloadReportButton accessToken={accessToken} attemptId={test.latest_attempt_id} />
             <Link href={`/student/tests/${id}/solutions`}>
               <Button size="sm">Inspect Solutions →</Button>
             </Link>
@@ -86,15 +75,15 @@ export default async function StudentTestResultPage({
               Raw Score
             </span>
             <div className="mt-3 font-mono text-5xl font-bold tabular-nums text-ink">
-              {attempt.score ?? 0}
-              <span className="text-lg text-ink-60 font-normal"> / {maxPossibleScore}</span>
+              {report.score}
+              <span className="text-lg text-ink-60 font-normal"> / {report.max_possible_score}</span>
             </div>
             <p className="mt-1 text-xs text-ink-60 font-mono">
               NEET Scheme (+{markingScheme.correct ?? 4} / {markingScheme.wrong ?? -1})
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-ink-60/10">
-            <Badge tone={attempt.score && attempt.score > 0 ? "helix" : "neutral"}>
+            <Badge tone={report.score > 0 ? "helix" : "neutral"}>
               Status: Submitted & Evaluated
             </Badge>
           </div>
@@ -106,19 +95,19 @@ export default async function StudentTestResultPage({
             <CardHeader className="mb-2">
               <CardDescription>Accuracy & Time</CardDescription>
               <CardTitle className="font-mono text-3xl tabular-nums text-helix">
-                {accuracy}%
+                {report.accuracy_percentage}%
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <Progress value={accuracy} tone="helix" />
+              <Progress value={report.accuracy_percentage} tone="helix" />
               <div className="flex justify-between text-xs text-ink-60 font-mono pt-1">
-                <span>Duration</span>
-                <span className="text-ink font-semibold">{formattedTime}</span>
+                <span>Time Taken</span>
+                <span className="text-ink font-semibold">{formatDuration(report.time_taken_seconds)}</span>
               </div>
             </CardContent>
           </div>
           <div className="text-[11px] text-ink-60 pt-2 border-t border-ink-60/10">
-            {attemptedCount} of {test.question_count} questions attempted
+            {report.correct_count + report.wrong_count} of {report.total_questions} questions attempted
           </div>
         </Card>
 
@@ -132,18 +121,55 @@ export default async function StudentTestResultPage({
           </CardHeader>
           <CardContent className="space-y-2 text-sm font-mono">
             <div className="flex items-center justify-between p-2 rounded bg-helix/10 border border-helix/20">
-              <span className="text-xs text-helix font-semibold">Correct (+4)</span>
-              <span className="font-bold text-helix">{correctCount}</span>
+              <span className="text-xs text-helix font-semibold">Correct (+{markingScheme.correct ?? 4})</span>
+              <span className="font-bold text-helix">{report.correct_count}</span>
             </div>
             <div className="flex items-center justify-between p-2 rounded bg-signal/10 border border-signal/20">
-              <span className="text-xs text-signal font-semibold">Incorrect (-1)</span>
-              <span className="font-bold text-signal">{wrongCount}</span>
+              <span className="text-xs text-signal font-semibold">Incorrect ({markingScheme.wrong ?? -1})</span>
+              <span className="font-bold text-signal">{report.wrong_count}</span>
             </div>
             <div className="flex items-center justify-between p-2 rounded bg-paper border border-ink-60/20">
               <span className="text-xs text-ink-60">Unattempted (0)</span>
-              <span className="font-semibold text-ink-60">{unattemptedCount}</span>
+              <span className="font-semibold text-ink-60">{report.unattempted_count}</span>
             </div>
           </CardContent>
+        </Card>
+      </div>
+
+      {/* Subject-wise / Difficulty-wise Performance */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+        <Card className="p-6">
+          <h3 className="font-serif text-sm font-semibold text-ink mb-4">Subject-wise Performance</h3>
+          <div className="space-y-3">
+            {report.subject_breakdown.map((s) => (
+              <div key={s.subject}>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="text-ink font-medium">{s.subject}</span>
+                  <span className="text-ink-60 font-mono">
+                    {s.correct}/{s.total} · {s.accuracy_percentage !== null ? `${s.accuracy_percentage}%` : "—"}
+                  </span>
+                </div>
+                <Progress value={s.accuracy_percentage ?? 0} tone="helix" size="sm" showValue={false} />
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <h3 className="font-serif text-sm font-semibold text-ink mb-4">Difficulty-wise Performance</h3>
+          <div className="space-y-3">
+            {report.difficulty_breakdown.map((d) => (
+              <div key={d.difficulty}>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="text-ink font-medium capitalize">{d.difficulty}</span>
+                  <span className="text-ink-60 font-mono">
+                    {d.correct}/{d.total} · {d.accuracy_percentage !== null ? `${d.accuracy_percentage}%` : "—"}
+                  </span>
+                </div>
+                <Progress value={d.accuracy_percentage ?? 0} tone="rank" size="sm" showValue={false} />
+              </div>
+            ))}
+          </div>
         </Card>
       </div>
 

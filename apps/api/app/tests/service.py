@@ -10,7 +10,7 @@ synchronous rather than a queued job.
 import logging
 import random
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import update
 from sqlalchemy.orm import Session
@@ -33,6 +33,17 @@ DIAGNOSTIC_QUESTIONS_PER_SUBJECT = 10  # 40 total, broad coverage across all fou
 DIAGNOSTIC_DIFFICULTY_MIX = {"easy": 0.4, "medium": 0.4, "hard": 0.2}
 # 45 per subject / 180 total, matches PRD.md's explicit NEET mock format.
 MOCK_QUESTIONS_PER_SUBJECT = 45
+
+# Phase 7 (Phase-Prompts.md): real NEET pacing is 200 minutes for 180
+# questions. Applied uniformly to every test type (diagnostic/practice/mock)
+# rather than inventing a separate arbitrary duration per type — this is
+# the same ratio DashboardView.tsx's copy already quotes for Mock ("180
+# Questions • 200 Minutes"), just generalized to any question count.
+NEET_SECONDS_PER_QUESTION = 200 * 60 / 180  # ≈ 66.67s/question
+
+
+def _duration_seconds(question_count: int) -> int:
+    return round(question_count * NEET_SECONDS_PER_QUESTION)
 
 
 class InsufficientQuestionsError(Exception):
@@ -195,6 +206,7 @@ def generate_test(
             "count": config.count,
             "difficulty_mix": config.difficulty_mix,
             "marking_scheme": DEFAULT_MARKING_SCHEME,
+            "duration_seconds": _duration_seconds(len(selected)),
         }
 
     elif test_type == "diagnostic":
@@ -207,6 +219,7 @@ def generate_test(
             "questions_per_subject": DIAGNOSTIC_QUESTIONS_PER_SUBJECT,
             "difficulty_mix": DIAGNOSTIC_DIFFICULTY_MIX,
             "marking_scheme": DEFAULT_MARKING_SCHEME,
+            "duration_seconds": _duration_seconds(len(selected)),
         }
 
     elif test_type == "mock":
@@ -221,6 +234,7 @@ def generate_test(
         test_config = {
             "questions_per_subject": MOCK_QUESTIONS_PER_SUBJECT,
             "marking_scheme": DEFAULT_MARKING_SCHEME,
+            "duration_seconds": _duration_seconds(len(selected)),
         }
 
     else:
@@ -254,6 +268,36 @@ def start_attempt(db: Session, test: Test) -> Attempt:
     return attempt
 
 
+def attempt_expires_at(attempt: Attempt) -> datetime | None:
+    """None for a test generated before Phase 7 (no duration_seconds in its
+    config) — those stay untimed rather than being retroactively cut off;
+    every test generated from here on always has one (see generate_test)."""
+    duration = (attempt.test.config or {}).get("duration_seconds")
+    if duration is None:
+        return None
+    return attempt.started_at + timedelta(seconds=duration)
+
+
+def attempt_remaining_seconds(attempt: Attempt) -> int | None:
+    """Always computed fresh from the server's own clock — never cached,
+    never trusts anything the client sent. This is the one number the
+    frontend timer is allowed to treat as truth (Phase-Prompts.md's Phase 7:
+    "do not rely on setInterval() ... the backend must be the authority")."""
+    expires_at = attempt_expires_at(attempt)
+    if expires_at is None:
+        return None
+    return max(0, int((expires_at - _now()).total_seconds()))
+
+
+class AttemptExpiredError(Exception):
+    """Raised by submit_answer once attempt_remaining_seconds hits 0 — the
+    one enforcement point that actually matters: a client can display
+    whatever countdown it wants, but no new answer can be recorded past the
+    real, server-computed deadline. Submitting the attempt itself
+    (finalize_attempt) is deliberately NOT gated this way — see that
+    function's own docstring for why."""
+
+
 def submit_answer(
     db: Session,
     attempt: Attempt,
@@ -264,6 +308,10 @@ def submit_answer(
     """Upserts one question's answer. `is_correct` is always computed here,
     server-side, from the option actually selected — never accepted from the
     client (Rules.md: server is the source of truth for scoring)."""
+    remaining = attempt_remaining_seconds(attempt)
+    if remaining is not None and remaining <= 0:
+        raise AttemptExpiredError("Time is up for this test.")
+
     is_correct = None
     if selected_option_id is not None:
         option = db.get(Option, selected_option_id)
@@ -285,12 +333,122 @@ def submit_answer(
     return answer
 
 
+def _build_attempt_report(
+    db: Session,
+    attempt: Attempt,
+    test: Test,
+    answers_by_question: dict[uuid.UUID, AttemptAnswer],
+    marking_scheme: dict,
+    correct: int,
+    wrong: int,
+    unattempted: int,
+    score: float,
+    submitted_at: datetime,
+) -> dict:
+    """Phase 8 (Phase-Prompts.md): the full per-attempt performance report —
+    question-wise, subject-wise, and difficulty-wise breakdown, plus the
+    same total/correct/wrong/unattempted/score/accuracy/time-taken fields
+    already on the attempt. Called once, from inside finalize_attempt's own
+    race-safe conditional UPDATE, so this is generated and persisted
+    exactly once per attempt, same guarantee as the score itself.
+    """
+    tqs = sorted(test.questions, key=lambda tq: tq.order_index)
+    questions_by_id = {
+        q.id: q for q in db.query(Question).filter(Question.id.in_([tq.question_id for tq in tqs])).all()
+    }
+
+    subject_stats: dict[str, dict] = {}
+    difficulty_stats: dict[str, dict] = {}
+    question_breakdown = []
+
+    for tq in tqs:
+        q = questions_by_id.get(tq.question_id)
+        subject = q.subject if q else "Unknown"
+        difficulty = q.difficulty if q else "unknown"
+        answer = answers_by_question.get(tq.question_id)
+        is_correct = answer.is_correct if answer and answer.selected_option_id is not None else None
+
+        for stats, bucket_key in ((subject_stats, subject), (difficulty_stats, difficulty)):
+            bucket = stats.setdefault(bucket_key, {"total": 0, "correct": 0, "wrong": 0, "unattempted": 0})
+            bucket["total"] += 1
+            if is_correct is None:
+                bucket["unattempted"] += 1
+            elif is_correct:
+                bucket["correct"] += 1
+            else:
+                bucket["wrong"] += 1
+
+        question_breakdown.append(
+            {
+                "question_id": str(tq.question_id),
+                "order_index": tq.order_index,
+                "subject": subject,
+                "difficulty": difficulty,
+                "is_correct": is_correct,
+                "time_spent_seconds": answer.time_spent_seconds if answer else None,
+            }
+        )
+
+    def _finalize_buckets(stats: dict[str, dict], key_name: str) -> list[dict]:
+        result = []
+        for key, s in stats.items():
+            attempted = s["correct"] + s["wrong"]
+            accuracy = round(s["correct"] / attempted * 100, 1) if attempted else None
+            result.append({key_name: key, **s, "accuracy_percentage": accuracy})
+        return result
+
+    total_questions = len(tqs)
+    attempted_count = correct + wrong
+    accuracy_percentage = round(correct / attempted_count * 100, 1) if attempted_count else 0.0
+    # Wall-clock duration, not summed per-question time_spent_seconds — the
+    # latter has gaps whenever a question was left idle without ever being
+    # answered, which would understate how long the attempt actually took.
+    # Capped at the test's own duration_seconds (when timed — Phase 7):
+    # finalize_attempt deliberately never rejects a late submit (a flaky
+    # network can retry it minutes after the real deadline — see that
+    # function's docstring), so raw wall-clock time here could otherwise
+    # read as "took 46 minutes" for a 20-minute test purely from submit-call
+    # lag, not from any extra time actually spent answering.
+    raw_time_taken = max(0, int((submitted_at - attempt.started_at).total_seconds()))
+    duration_seconds = (test.config or {}).get("duration_seconds")
+    time_taken_seconds = min(raw_time_taken, duration_seconds) if duration_seconds is not None else raw_time_taken
+
+    return {
+        "total_questions": total_questions,
+        "correct_count": correct,
+        "wrong_count": wrong,
+        "unattempted_count": unattempted,
+        "score": score,
+        "max_possible_score": total_questions * marking_scheme.get("correct", 4),
+        "accuracy_percentage": accuracy_percentage,
+        "time_taken_seconds": time_taken_seconds,
+        "subject_breakdown": _finalize_buckets(subject_stats, "subject"),
+        "difficulty_breakdown": _finalize_buckets(difficulty_stats, "difficulty"),
+        "question_breakdown": question_breakdown,
+        "generated_at": submitted_at.isoformat(),
+    }
+
+
 def finalize_attempt(db: Session, attempt: Attempt) -> dict:
-    """Marks the attempt (and its test) submitted and computes the raw
-    score from the test's own marking-scheme snapshot (never the current
-    default — a later scheme change must never retroactively change an
-    already-taken test's meaning). Stops at raw score + counts —
-    topic/time/difficulty breakdown is Phase 5's job, not this one's.
+    """Marks the attempt (and its test) submitted, computes the raw score
+    from the test's own marking-scheme snapshot (never the current default
+    — a later scheme change must never retroactively change an
+    already-taken test's meaning), and persists the full performance
+    report (_build_attempt_report) in the same atomic write.
+
+    Deliberately NOT gated on attempt_remaining_seconds, unlike
+    submit_answer — this is exactly the call the frontend's own
+    auto-submit-at-zero makes, so rejecting it for arriving "late" would
+    reject the very mechanism meant to fire once time is up. It's also
+    the call a flaky network retries, possibly minutes after expiry;
+    rejecting it would strand a real submission. Scoring only ever
+    reflects answers submit_answer actually accepted before the deadline
+    (submit_answer's own gate), so a submit arriving late can't include any
+    work done after time was up — there's nothing to protect against here.
+
+    Phase 7 (Phase-Prompts.md): "a submission request arriving after
+    expiration is rejected/handled correctly server-side" is satisfied by
+    submit_answer's gate, not this one — see its docstring.
 
     The actual state transition is a single conditional UPDATE (`WHERE
     status = 'in_progress'`), not a read-then-write — the caller (router)
@@ -323,10 +481,13 @@ def finalize_attempt(db: Session, attempt: Attempt) -> dict:
             score += marking_scheme.get("wrong", -1)
 
     submitted_at = _now()
+    report = _build_attempt_report(
+        db, attempt, test, answers_by_question, marking_scheme, correct, wrong, unattempted, score, submitted_at
+    )
     outcome = db.execute(
         update(Attempt)
         .where(Attempt.id == attempt.id, Attempt.status == "in_progress")
-        .values(status="submitted", submitted_at=submitted_at, score=score)
+        .values(status="submitted", submitted_at=submitted_at, score=score, report=report)
     )
     if outcome.rowcount == 1:
         test.status = "submitted"

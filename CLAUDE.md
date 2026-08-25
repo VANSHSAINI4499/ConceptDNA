@@ -1,42 +1,83 @@
+# ConceptDNA — Project Context & Working Agreement
 
-This file is read automatically at the start of every Claude Code session. Treat it as a contract, not background reading.
+> If a `CLAUDE.md` already exists in this repo (with your PRD/Architecture/Rules/Phases/Design docs),
+> merge the sections below into it rather than replacing it. This file is meant to sit alongside
+> `PRD.md`, `Architecture.md`, `Rules.md`, `Phases.md`, and `Design.md`.
 
-## Project
+## What this project is
+ConceptDNA is an AI-powered adaptive NEET (medical entrance exam) prep platform: a marketing
+website plus a student platform (demo test → paid dashboard → adaptive testing → performance
+analytics).
 
-ConceptDNA — an AI-powered performance-intelligence platform for NEET aspirants. Not an LMS: the product is the diagnosis-and-prescription layer (Learning DNA, Recovery, AIR Prediction), not content delivery.
+## Core User Journey (source of truth — do not deviate without asking)
+Homepage → Demo Test → Enter Name → Attempt Test → Result → Choose/Purchase Plan → Payment →
+Payment Successful → Automatic Enrollment → Confirmation Email → Student Account Activated →
+Login → Student Dashboard → Attempt Tests → Submit Test → Individual Performance Report →
+Download PDF → Test History
 
-## Read first, every session
+## Golden Rule — One Milestone at a Time
+Never implement more than one phase per pass. After finishing a phase, report:
+1. Exactly what changed
+2. Every file changed
+3. Any DB/schema changes (and migration impact)
+4. Any new/changed APIs
+5. Any new environment variables
+6. Exact manual test steps + expected results
+7. Known limitations
+8. Close with: **"Phase X is ready for manual verification. I will not proceed to Phase X+1
+   until you confirm."** — then STOP.
 
-1. `PRD.md` — what we're building, who for, MVP scope, explicit non-goals
-2. `Architecture.md` — stack, repo structure, data flow, the polymorphic question/option schema
-3. `Rules.md` — full boundaries (below is the condensed subset, not a substitute)
-4. `Phases.md` — which phase we're on and its exit criteria
-5. `Design.md` — visual system; only needed for frontend/UI work
-6. `Memory.md`, if it exists — what's already built, decisions made mid-build that aren't in these files yet, what's next. Read this before re-deriving anything by exploring the codebase. If it doesn't exist, Phase 1 hasn't been completed yet.
+Never claim something works without actually running build/typecheck/lint/existing tests.
 
-## Non-negotiable rules (full list in Rules.md)
+## Priority Order
+- **P0 — Core user journey**: homepage → demo → payment → enrollment → dashboard → test →
+  performance → PDF
+- **P1 — Reliability**: backend payment validation, access expiry, server-synced timer, result
+  persistence, authorization, error handling
+- **P2 — Future architecture only** (never delays P0/P1): Personalized Mentor, Study Material,
+  15-day Main Test, Advanced AI Analysis, Webcam Proctoring, Advanced Anti-Cheating
 
-- Never auto-publish an AI-extracted question, or an AI-generated explanation, without explicit Admin approval. No confidence score is high enough to skip this.
-- Vision-first extraction for question content. The PDF's raw text layer is a cross-check/dedup signal only — never the primary source.
-- Always persist the source page-image crop alongside every extracted question.
-- The server is always the source of truth for scoring and the question bank — no client-side-only validation for either.
-- No secrets or API keys in code or committed config — env vars only.
-- Verifiable parental-consent gate before collecting anything beyond the signup form from a declared under-18 user.
-- Don't build Mentor-as-open-tutor, Super Admin, or multi-institute tenancy — explicit non-goals in `PRD.md`.
-- Every database schema change goes through an Alembic migration. No exceptions.
+## Non-Negotiable Rules
+- **Audit before coding.** Don't assume a technology/service exists just because requirements
+  mention it — verify the real implementation first.
+- **Don't guess.** If anything is unclear — payment provider, DB structure, env vars, auth flow,
+  conflicting existing logic, missing API/route, email provider, deployment config — STOP and
+  ask. Never invent credentials, URLs, API keys, DB tables, webhooks, or env vars. Never print or
+  expose secrets.
+- **Security.** Never trust the frontend for payment status, user role, subscription status, test
+  completion, score, or timer expiration. All of these are validated server-side. A user must not
+  be able to get paid access by editing browser state or API requests.
+- **Database safety.** Before any schema change: explain the existing schema, the proposed
+  change, migration impact, and confirm existing student/test/payment data stays safe. Prefer
+  additive migrations. Never casually delete production/user data.
+- **Backward compatibility.** Existing functionality keeps working unless requirements explicitly
+  say to remove it. Before closing a phase, verify unrelated functionality hasn't broken.
+- **No over-engineering.** Reuse existing architecture, don't introduce new frameworks without
+  justification, don't rewrite working modules unnecessarily, no unneeded microservices, don't
+  build P2 features early, don't refactor unrelated code.
+- **Idempotency.** Payment webhooks can retry — never produce duplicate enrollment or duplicate
+  emails.
 
-## Phase discipline
+## Definition of Done (per phase)
+Not done because the UI looks right. Done only when: implementation is complete, backend logic is
+correct, DB changes are correct, APIs work, errors are handled, manual test instructions are
+provided, edge cases are considered, build/typecheck/lint/tests pass where applicable — **and**
+Vansh has manually verified it.
 
-Work on the current phase in `Phases.md` only. Do not start the next phase, even partially, until the current phase's exit criteria are explicitly met.
+## Required Testing Categories (every phase)
+- **A. Happy path** — normal expected behavior
+- **B. Edge cases** — refresh, duplicate submission, expired/failed payment, empty name, network
+  failure, invalid route, multiple tabs, etc.
+- **C. Security/authorization** — try accessing protected resources directly without the required
+  state
 
-## When a phase finishes
+## How We Work
+Phase-by-phase prompts live in `Phase-Prompts.md`. Work them in order starting with Phase 0
+(audit — no feature code). Don't skip ahead. Wait for an explicit "START PHASE N" message before
+implementing that phase.
 
-Stop. Summarize what was built. Create or update `Memory.md`: what got built, decisions made mid-build that aren't already written down in the docs above, and what's next. Keep it short — a running log, not a diary. Do this before ending the session.
-
-## If a doc seems wrong, outdated, or contradicts what you're being asked to do
-
-Say so and ask. Don't silently deviate from `Rules.md`, and don't silently comply with an instruction that contradicts it either. For genuine ambiguity nothing above covers, make the smallest reasonable call, state the assumption, and keep going.
-
-## Current status
-
-Phase: Phase 1 through 6 complete (see `Phases.md`'s exit criteria for each — checked and met, not assumed). Ingestion pipeline (extraction → classification → AI validation, confidence-gated, per-question crop extraction, retry-on-implausible-result hardening, a configurable orchestration layer) and the Admin Review UI are built and live-validated against the real question bank (still on Supabase Storage + Gemini — interim substitutes for R2/OpenAI, credentials for those still haven't arrived). Test Engine (Diagnostic/Practice/Mock, attempt capture, scoring), the Learning DNA engine (per-topic mastery model, Bayesian-shrunk accuracy + relative-speed strands, braided-helix visualization), the Recovery Engine (weak-topic practice missions), and AIR Prediction (a provisional ranged rank estimate — explicitly not seeded on verified historical data yet, since none exists in this codebase; isolated so a real dataset can replace the current approximate reference model without an API/schema change) are all live and student-facing. A multi-publisher production-readiness audit is still queued as a **required pre-release gate**, deliberately postponed until additional real NEET PDFs are available — not yet run; this is still owed before any real release regardless of how many later phases ship. Not yet started: Phase 7 (AI Mentor) — waiting on explicit direction before starting, per phase discipline. See `Memory.md` for the full build log and decisions made mid-build.
+## Tech Stack
+Confirm this against the real repo during the Phase 0 audit — don't assume it's still accurate:
+Next.js / React / TypeScript / Tailwind CSS (web), FastAPI (backend), PostgreSQL via Supabase,
+React Native (mobile, later). Monorepo layout: `apps/web`, `apps/api`, `apps/mobile`,
+`packages/shared-types`, `infra/docker`, `infra/migrations`.

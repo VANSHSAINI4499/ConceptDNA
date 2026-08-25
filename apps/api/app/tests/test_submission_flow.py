@@ -25,9 +25,12 @@ from app.tests.router import submit_test_attempt
 from app.tests.service import finalize_attempt
 
 
-def _make_answer(question_id, selected_option_id, is_correct):
+def _make_answer(question_id, selected_option_id, is_correct, time_spent_seconds=None):
     return SimpleNamespace(
-        question_id=question_id, selected_option_id=selected_option_id, is_correct=is_correct
+        question_id=question_id,
+        selected_option_id=selected_option_id,
+        is_correct=is_correct,
+        time_spent_seconds=time_spent_seconds,
     )
 
 
@@ -40,8 +43,22 @@ def _make_attempt_and_test(*, answers, question_ids, marking_scheme=None):
         status="in_progress",
         submitted_at=None,
     )
-    attempt = SimpleNamespace(id=uuid.uuid4(), test=test, answers=answers, status="in_progress")
+    attempt = SimpleNamespace(
+        id=uuid.uuid4(), test=test, answers=answers, status="in_progress",
+        started_at=datetime(2026, 8, 13, 11, 0, 0, tzinfo=timezone.utc),
+    )
     return attempt, test
+
+
+def _db_with_no_question_rows() -> MagicMock:
+    """finalize_attempt now also builds a performance report (Phase 8),
+    which batch-fetches Question rows for subject/difficulty. These tests
+    only assert on finalize_attempt's own score/status return value, not
+    report content, so an empty question set is enough — see
+    app/tests/test_performance_report.py for report-content coverage."""
+    db = MagicMock()
+    db.query.return_value.filter.return_value.all.return_value = []
+    return db
 
 
 def test_finalize_attempt_computes_score_and_marks_submitted():
@@ -53,7 +70,7 @@ def test_finalize_attempt_computes_score_and_marks_submitted():
     ]
     attempt, test = _make_attempt_and_test(answers=answers, question_ids=[q1, q2, q3])
 
-    db = MagicMock()
+    db = _db_with_no_question_rows()
     db.execute.return_value = MagicMock(rowcount=1)  # this request wins the atomic UPDATE
 
     result = finalize_attempt(db, attempt)
@@ -85,7 +102,7 @@ def test_finalize_attempt_lost_race_returns_identical_result_without_double_writ
     test.status = "submitted"  # the winning request already flipped this
     test.submitted_at = winner_submitted_at
 
-    db = MagicMock()
+    db = _db_with_no_question_rows()
     db.execute.return_value = MagicMock(rowcount=0)  # this request lost the race
 
     result = finalize_attempt(db, attempt)

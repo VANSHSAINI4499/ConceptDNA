@@ -29,7 +29,7 @@ export default async function TestsOverviewPage() {
         }
       />
 
-      <HistoryClient initialTests={tests} />
+      <HistoryClient initialTests={tests} accessToken={accessToken} />
     </PageContainer>
   );
 }

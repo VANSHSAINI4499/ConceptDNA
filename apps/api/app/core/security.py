@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timezone
 from functools import lru_cache
 
 import jwt
@@ -56,6 +57,20 @@ def get_current_user_id(claims: dict = Depends(get_current_user_claims)) -> str:
     return claims["sub"]
 
 
+def _sync_plan_status(db: Session, profile: Profile) -> Profile:
+    """Lazily flips a stale "active" plan to "expired" the moment anything
+    reads this profile past its expiry — no cron/scheduler needed (this
+    stack has none running for students; see render.yaml). Single choke
+    point (every authenticated request passes through get_current_profile)
+    so /auth/me, the dashboard gate, and require_active_plan all see the
+    same, always-current status without duplicating this check."""
+    if profile.plan_status == "active" and profile.plan_expires_at and profile.plan_expires_at < datetime.now(timezone.utc):
+        profile.plan_status = "expired"
+        db.commit()
+        db.refresh(profile)
+    return profile
+
+
 def get_current_profile(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
@@ -66,7 +81,7 @@ def get_current_profile(
             status_code=404,
             detail={"code": "profile_not_found", "message": "No profile exists for this account yet."},
         )
-    return profile
+    return _sync_plan_status(db, profile)
 
 
 def require_role(*roles: str):
@@ -79,3 +94,21 @@ def require_role(*roles: str):
         return profile
 
     return _dependency
+
+
+def require_active_plan(profile: Profile = Depends(require_role("student"))) -> Profile:
+    """Backend gate for paid content (Phase 3) — layered on top of
+    require_role("student"), never a replacement for it. Hiding a button on
+    the frontend is not this: every paid route/API this is applied to
+    rejects a non-active student even if the frontend is bypassed entirely
+    (curl, devtools, a stale cached page)."""
+    if profile.plan_status != "active":
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "plan_inactive",
+                "message": "An active plan is required to access this.",
+                "plan_status": profile.plan_status,
+            },
+        )
+    return profile

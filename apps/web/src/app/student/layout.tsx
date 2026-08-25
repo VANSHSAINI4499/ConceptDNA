@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { requireStudent } from "@/lib/require-student";
 import Sidebar from "@/components/student/Sidebar";
 
@@ -22,6 +23,30 @@ export default async function StudentLayout({
   // /consent-pending (outside this layout, so it isn't gated by itself).
   if (profile.is_minor && profile.consent_status !== "verified") {
     redirect("/consent-pending");
+  }
+
+  // Phase 3: the backend authorization gate (require_active_plan) already
+  // blocks every paid API call for a non-active student — this is the
+  // frontend mirror of that, not a substitute for it. plan_status is
+  // already lazily synced (expired flip) by the backend before this read
+  // (see app/core/security.py's get_current_profile), so this check is
+  // never stale by more than one request. /access-restricted (outside this
+  // layout, so it isn't gated by itself) shows the required expiry message
+  // when reason=expired, and links to /onboarding/plans either way.
+  //
+  // /student/my-plan is exempt: it's the one page a non-active student
+  // legitimately needs to reach (to see billing history, a pending
+  // payment's status, or the Renew/View Plans CTA) — its own page.tsx
+  // already renders a correct "no active plan"/"expired" branch for
+  // exactly this case (see that file). A blanket redirect made that
+  // branch permanently unreachable through normal navigation, not just a
+  // rare race window. Middleware forwards the current pathname via the
+  // x-pathname header (see lib/supabase/middleware.ts) since a Server
+  // Component layout has no other way to read it.
+  const pathname = (await headers()).get("x-pathname") ?? "";
+  const isMyPlanPage = pathname === "/student/my-plan";
+  if (profile.plan_status !== "active" && !isMyPlanPage) {
+    redirect(`/access-restricted${profile.plan_status === "expired" ? "?reason=expired" : ""}`);
   }
 
   return (

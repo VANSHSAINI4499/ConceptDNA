@@ -560,55 +560,28 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ profile, analy
         )}
       </section>
 
-      {/* 7. Integration Points for Future Backend Intelligence Engines (Phase 5 & Phase 6) */}
+      {/* AIR Prediction. Learning DNA / Recovery Engine cards that used to
+          sit alongside this were removed here too (Phase 6 per
+          Phase-Prompts.md) — leaving them promoted on this page while
+          pulling them off the dashboard would just relocate the same
+          "remove" ask rather than complete it. Their backend
+          (app/analytics, app/recovery_engine) and standalone pages are
+          untouched, just no longer linked from anywhere in the current UI. */}
       <section className="border-t border-ink-60/20 pt-8 mt-12">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h2 className="font-serif text-lg font-semibold text-ink">Intelligence Engine Integration Points</h2>
+            <h2 className="font-serif text-lg font-semibold text-ink">AIR Prediction</h2>
             <p className="text-xs text-ink-60">
-              Learning DNA, Recovery, and AIR Prediction are all live — AIR Prediction is a provisional estimate
-              until real historical data replaces the current reference model.
+              A provisional estimate until real historical data replaces the current reference model.
             </p>
           </div>
-          <Badge tone="helix">Live</Badge>
+          <Badge tone="rank">{airPrediction?.has_data ? "Estimated" : "Live"}</Badge>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Learning DNA — real, built (Phase 5). Links out to the
-              dedicated view rather than duplicating it here. */}
-          <Card className="border-helix/30 bg-helix/5 relative overflow-hidden flex flex-col justify-between">
-            <CardHeader>
-              <div className="flex items-center justify-between mb-2">
-                <CardTitle className="text-base text-ink flex items-center gap-2">
-                  🧬 Learning DNA Profile
-                </CardTitle>
-                <Badge tone="helix">Live</Badge>
-              </div>
-              <CardDescription className="text-xs text-ink-60">
-                Per-topic mastery, accuracy and speed strands, braided.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="py-6 flex flex-col items-center justify-center text-center">
-              <div className="h-12 w-12 rounded-full bg-helix/10 flex items-center justify-center text-helix text-xl mb-3">
-                🧬
-              </div>
-              <p className="text-sm font-medium text-ink mb-1">
-                Your Learning DNA updates after every submitted test.
-              </p>
-              <p className="text-xs text-ink-60 max-w-xs">
-                See the full per-subject, per-topic breakdown on the Learning Analysis page.
-              </p>
-            </CardContent>
-            <CardFooter className="bg-ink-60/5 border-t border-ink-60/10 text-center py-2.5">
-              <Link href="/student/learning-analysis" className="text-[11px] font-medium text-helix">
-                View Learning DNA →
-              </Link>
-            </CardFooter>
-          </Card>
-
-          {/* AIR Prediction — real, built (Phase 6), but permanently
-              provisional by nature (cold-start reference data, not a
-              verified historical dataset — see app/air_prediction). */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* AIR Prediction — real, built, but permanently provisional by
+              nature (cold-start reference data, not a verified historical
+              dataset — see app/air_prediction). */}
           <Card className="border-rank/30 bg-rank/5 relative overflow-hidden flex flex-col justify-between">
             <CardHeader>
               <div className="flex items-center justify-between mb-2">
@@ -651,38 +624,6 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ profile, analy
               <span className="text-[10px] font-mono text-ink-60">
                 {airPrediction?.has_data ? "Provisional estimate, not an official AIR" : "Awaiting first attempt"}
               </span>
-            </CardFooter>
-          </Card>
-
-          {/* Recovery Engine — real, built (Phase 6). Links out to the
-              dedicated view rather than duplicating it here. */}
-          <Card className="border-signal/30 bg-signal/5 relative overflow-hidden flex flex-col justify-between">
-            <CardHeader>
-              <div className="flex items-center justify-between mb-2">
-                <CardTitle className="text-base text-ink flex items-center gap-2">
-                  ⚡ Recovery Engine
-                </CardTitle>
-                <Badge tone="signal">Live</Badge>
-              </div>
-              <CardDescription className="text-xs text-ink-60">
-                Targeted practice recommendations for weak topics.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="py-6 flex flex-col items-center justify-center text-center">
-              <div className="h-12 w-12 rounded-full bg-signal/10 flex items-center justify-center text-signal text-xl mb-3">
-                ⚡
-              </div>
-              <p className="text-sm font-medium text-ink mb-1">
-                Recovery missions update as your Learning DNA does.
-              </p>
-              <p className="text-xs text-ink-60 max-w-xs">
-                Practice generated from topics with enough data to confidently call them weak — not just untested.
-              </p>
-            </CardContent>
-            <CardFooter className="bg-ink-60/5 border-t border-ink-60/10 text-center py-2.5">
-              <Link href="/student/recovery" className="text-[11px] font-medium text-signal">
-                View Recovery Plan →
-              </Link>
             </CardFooter>
           </Card>
         </div>

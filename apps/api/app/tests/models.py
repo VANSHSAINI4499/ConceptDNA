@@ -72,6 +72,16 @@ class Attempt(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     score: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    # Phase 8: the full performance report (subject-wise, difficulty-wise,
+    # question-wise breakdown), generated once by finalize_attempt and
+    # never touched again — see app/tests/service.py's _build_attempt_report.
+    # Null for an attempt submitted before this field existed, and for any
+    # attempt still in_progress. Snapshotting this at submit time (rather
+    # than recomputing subject/difficulty live from `questions` on every
+    # read) also freezes it against a later admin edit to a question's
+    # subject/difficulty — a past report must never silently reinterpret
+    # itself.
+    report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     test: Mapped["Test"] = relationship(back_populates="attempts")
     answers: Mapped[list["AttemptAnswer"]] = relationship(back_populates="attempt", cascade="all, delete-orphan")

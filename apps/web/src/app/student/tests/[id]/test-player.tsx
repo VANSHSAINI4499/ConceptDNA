@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import type { TestDetailResponse } from "@conceptdna/shared-types";
-import { submitAnswer, submitAttempt } from "@/lib/api";
+import { ApiError, getAttempt, submitAnswer, submitAttempt } from "@/lib/api";
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/Card";
 import Button from "@/components/Button";
 import Badge from "@/components/Badge";
@@ -18,8 +18,20 @@ interface TestPlayerProps {
   test: TestDetailResponse;
   attemptId: string;
   initialAnswers?: Record<string, string | null>;
-  startedAt?: string | null;
+  // Server-computed at page load (app/tests/service.py's
+  // attempt_remaining_seconds) — null means this test has no duration
+  // recorded (a test generated before Phase 7), which keeps the old
+  // untimed behavior rather than being retroactively cut off.
+  initialRemainingSeconds: number | null;
 }
+
+// How often the local countdown re-syncs against the server's own clock.
+// The 1Hz visual tick between syncs is cosmetic only — this interval (plus
+// the visibility/focus resync below) is what actually keeps the display
+// honest after a client clock change, a throttled/background tab, or the
+// device sleeping and waking; the real enforcement is server-side
+// regardless (see submit_answer's AttemptExpiredError).
+const SYNC_INTERVAL_MS = 20_000;
 
 function formatTimer(seconds: number): string {
   const hrs = Math.floor(seconds / 3600);
@@ -38,10 +50,11 @@ export default function TestPlayer({
   test,
   attemptId,
   initialAnswers = {},
-  startedAt,
+  initialRemainingSeconds,
 }: TestPlayerProps) {
   const router = useRouter();
   const questions = test.questions;
+  const hasDuration = initialRemainingSeconds !== null;
 
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [selected, setSelected] = useState<Record<string, string | null>>(initialAnswers);
@@ -64,24 +77,72 @@ export default function TestPlayer({
   // so the second call bails out immediately regardless of render timing.
   const submitInFlight = useRef<boolean>(false);
 
-  // Timer tracking - updated via interval callback
-  const computeElapsed = (start: string | null | undefined) =>
-    Math.max(0, Math.floor((Date.now() - (start ? new Date(start).getTime() : Date.now())) / 1000));
+  // --- Server-synced countdown (Phase 7 per Phase-Prompts.md) ---
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(initialRemainingSeconds);
+  const [isExpired, setIsExpired] = useState<boolean>(initialRemainingSeconds === 0);
 
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => computeElapsed(startedAt));
+  const syncRemainingFromServer = useCallback(async () => {
+    try {
+      const attempt = await getAttempt(accessToken, attemptId);
+      if (attempt.remaining_seconds !== null) {
+        setRemainingSeconds(attempt.remaining_seconds);
+      }
+    } catch {
+      // Transient network hiccup — keep the current local countdown
+      // running; the next scheduled sync catches up, and the server
+      // independently rejects any answer-save past its own real deadline
+      // regardless of what this display currently shows.
+    }
+  }, [accessToken, attemptId]);
+
+  // Cosmetic 1Hz tick between syncs — never the source of truth for
+  // whether the attempt has actually expired (that's server-computed
+  // remaining_seconds, re-fetched below and enforced on every answer save).
+  useEffect(() => {
+    if (!hasDuration || isExpired) return;
+    const tick = setInterval(() => {
+      setRemainingSeconds((prev) => (prev === null ? prev : Math.max(0, prev - 1)));
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [hasDuration, isExpired]);
+
+  // Periodic re-sync against the server's own clock.
+  useEffect(() => {
+    if (!hasDuration) return;
+    const interval = setInterval(syncRemainingFromServer, SYNC_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [hasDuration, syncRemainingFromServer]);
+
+  // Immediate re-sync when the tab regains focus/visibility — the case
+  // that matters most (device slept and woke, or the tab was backgrounded
+  // long enough for the browser to throttle/pause the 1Hz tick above).
+  useEffect(() => {
+    if (!hasDuration) return;
+    function handleVisibility() {
+      if (document.visibilityState === "visible") void syncRemainingFromServer();
+    }
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleVisibility);
+    };
+  }, [hasDuration, syncRemainingFromServer]);
+
+  // The single place remainingSeconds hitting 0 becomes "expired" —
+  // decoupled from the tick/sync effects above so neither has to reach
+  // into the other's state.
+  useEffect(() => {
+    if (hasDuration && remainingSeconds === 0 && !isExpired) {
+      setIsExpired(true);
+    }
+  }, [hasDuration, remainingSeconds, isExpired]);
+
   const questionStartedAt = useRef<number>(0);
 
   useEffect(() => {
     questionStartedAt.current = Date.now();
   }, [currentIndex]);
-
-  useEffect(() => {
-    const startTime = startedAt ? new Date(startedAt).getTime() : Date.now();
-    const timer = setInterval(() => {
-      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startTime) / 1000)));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [startedAt]);
 
   const currentQuestion = questions[currentIndex];
   const currentSelectedOptionId = currentQuestion ? selected[currentQuestion.id] ?? null : null;
@@ -113,6 +174,17 @@ export default function TestPlayer({
         });
         setSaveStatus("saved");
       } catch (err) {
+        if (err instanceof ApiError && err.code === "attempt_expired") {
+          // The server's own clock says time is up — this can happen even
+          // if the local countdown hasn't visually reached zero yet (a
+          // manipulated system clock, a throttled background tab, or just
+          // sync lag). Treat it as the real expiry, not a generic autosave
+          // failure: force the countdown to 0, which the effect above
+          // turns into an auto-submit.
+          setRemainingSeconds(0);
+          setSaveStatus("idle");
+          return;
+        }
         setSaveStatus("error");
         setSaveError(err instanceof Error ? err.message : "Failed to autosave answer.");
       }
@@ -191,7 +263,7 @@ export default function TestPlayer({
     questions.length,
   ]);
 
-  async function handleFinalSubmit() {
+  const handleFinalSubmit = useCallback(async () => {
     if (submitInFlight.current) return;
     submitInFlight.current = true;
     setSubmitting(true);
@@ -204,6 +276,8 @@ export default function TestPlayer({
       // are untouched and still selectable; retrying just re-runs this same
       // handler, which the backend accepts safely even if an earlier
       // attempt secretly went through (finalize_attempt is idempotent).
+      // Never time-gated server-side either (see finalize_attempt's
+      // docstring) — a late auto-submit here always succeeds.
       setSubmitError(
         err instanceof Error
           ? err.message
@@ -212,7 +286,17 @@ export default function TestPlayer({
       setSubmitting(false);
       submitInFlight.current = false;
     }
-  }
+  }, [accessToken, attemptId, router, test.id]);
+
+  // Auto-submit exactly when the countdown reaches zero (Phase 7 per
+  // Phase-Prompts.md) — fires once, guarded by submitInFlight inside
+  // handleFinalSubmit itself against overlapping with a manual submit.
+  useEffect(() => {
+    if (isExpired) {
+      setIsSubmitModalOpen(false);
+      void handleFinalSubmit();
+    }
+  }, [isExpired, handleFinalSubmit]);
 
   if (!currentQuestion) {
     return (
@@ -250,13 +334,31 @@ export default function TestPlayer({
               )}
             </div>
 
-            {/* Tabular Timer (Plex Mono) */}
-            <div className="flex items-center gap-2 bg-ink/5 px-3 py-1.5 rounded border border-ink-60/15">
-              <span className="text-xs text-ink-60 uppercase font-mono">Time</span>
-              <span className="font-mono text-base font-semibold tabular-nums text-ink">
-                {formatTimer(elapsedSeconds)}
-              </span>
-            </div>
+            {/* Tabular Timer (Plex Mono) — server-synced countdown when this
+                test has a duration; falls back to "no time limit" for a
+                test generated before Phase 7 (initialRemainingSeconds === null). */}
+            {hasDuration ? (
+              <div
+                className={`flex items-center gap-2 px-3 py-1.5 rounded border ${
+                  remainingSeconds !== null && remainingSeconds <= 60
+                    ? "bg-red-500/10 border-red-500/40 animate-pulse"
+                    : "bg-ink/5 border-ink-60/15"
+                }`}
+              >
+                <span className="text-xs text-ink-60 uppercase font-mono">Time Left</span>
+                <span
+                  className={`font-mono text-base font-semibold tabular-nums ${
+                    remainingSeconds !== null && remainingSeconds <= 60 ? "text-red-600" : "text-ink"
+                  }`}
+                >
+                  {formatTimer(remainingSeconds ?? 0)}
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 bg-ink/5 px-3 py-1.5 rounded border border-ink-60/15">
+                <span className="text-xs text-ink-60 uppercase font-mono">No Time Limit</span>
+              </div>
+            )}
 
             <Button
               variant="primary"

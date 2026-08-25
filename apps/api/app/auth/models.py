@@ -64,6 +64,33 @@ class Profile(Base):
     phone_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # Phase 3: payment/activation state. Deliberately 4 states, not the 3
+    # payments.status has — "pending" here means "an order is in flight,
+    # webhook not received yet" (distinct from "never purchased"), while a
+    # *failed* payment never changes this field at all (see
+    # app/billing/service.py) — the payments ledger already records the
+    # failed attempt, and a student who's currently active shouldn't lose
+    # access just because a later renewal attempt failed partway through.
+    # "expired" is applied lazily (app/core/security.py's
+    # get_current_profile) the first time anything reads a profile whose
+    # plan_expires_at has passed, rather than needing a cron job.
+    plan_status: Mapped[str] = mapped_column(
+        Enum("none", "pending", "active", "expired", name="profile_plan_status"),
+        nullable=False,
+        default="none",
+    )
+    plan_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("plans.id", ondelete="SET NULL"), nullable=True
+    )
+    plan_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    plan_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Points at the payment that granted the *current* active plan — lets
+    # the confirmation email (Phase 4) and admin tooling find the receipt
+    # without guessing which of a student's payments rows is the live one.
+    active_payment_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("payments.id", ondelete="SET NULL"), nullable=True
+    )
+
     consent_record: Mapped["ConsentRecord | None"] = relationship(
         back_populates="student", uselist=False, cascade="all, delete-orphan"
     )

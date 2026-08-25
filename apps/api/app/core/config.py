@@ -192,6 +192,30 @@ class Settings(BaseSettings):
     verification_temperature: float = 0.0
     verification_seed: int = 42
 
+    # --- Phase 3: payment gateway (Razorpay, app/billing/) ---
+    # Test-mode keys until Vansh provides them (see .env.example) — the app
+    # boots fine with these blank; only POST /billing/orders and the
+    # webhook actually need them, and fail loudly via settings.require(...)
+    # if called before they're set, same pattern as the Gemini keys above.
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    # Separate from key_secret — this signs webhook payloads specifically
+    # (configured in the Razorpay dashboard's Webhooks section, not the API
+    # Keys section), so it must never be confused with or reused as the API
+    # secret above.
+    razorpay_webhook_secret: str = ""
+
+    # --- Phase 4: confirmation email (Resend, app/services/email.py) ---
+    # From the Resend dashboard's API Keys page. Blank until Vansh provides
+    # it — POST /billing/webhook fails loudly (not silently) via
+    # settings.require(...) when it tries to send without this set, same
+    # pattern as every other interim credential in this file.
+    resend_api_key: str = ""
+    # Must be a sender address on a domain verified in Resend (e.g.
+    # "ConceptDNA <noreply@yourdomain.com>") — Resend rejects sends from an
+    # unverified domain, so this can't default to a guessed address.
+    email_from_address: str = ""
+
     # A "running" job whose last_progress_at is older than this is presumed
     # dead (worker crashed/killed/redeployed) rather than genuinely still
     # working — app/core/jobs.py's reconcile_stale_jobs flips it to "paused"

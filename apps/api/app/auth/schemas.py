@@ -28,6 +28,10 @@ class ProfileResponse(BaseModel):
     phone: str | None = None
     phone_verified: bool = False
     phone_verified_at: datetime | None = None
+    # Phase 3: already lazily synced (expired flip) by the time this is
+    # built — see app/core/security.py's get_current_profile.
+    plan_status: Literal["none", "pending", "active", "expired"] = "none"
+    plan_expires_at: datetime | None = None
 
 
 class SubmitParentEmailRequest(BaseModel):

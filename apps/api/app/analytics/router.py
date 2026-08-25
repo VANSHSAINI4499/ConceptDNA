@@ -15,14 +15,14 @@ from app.analytics.schemas import (
 from app.analytics.service import compute_student_analytics
 from app.auth.models import Profile
 from app.core.db import get_db
-from app.core.security import require_role
+from app.core.security import require_active_plan
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 
 @router.get("/summary", response_model=StudentAnalyticsResponse)
 def get_student_analytics(
-    student: Profile = Depends(require_role("student")),
+    student: Profile = Depends(require_active_plan),
     db: Session = Depends(get_db),
 ) -> StudentAnalyticsResponse:
     return compute_student_analytics(db, student.id)
@@ -30,7 +30,7 @@ def get_student_analytics(
 
 @router.get("/learning-dna", response_model=LearningDnaResponse)
 def get_learning_dna(
-    student: Profile = Depends(require_role("student")),
+    student: Profile = Depends(require_active_plan),
     db: Session = Depends(get_db),
 ) -> LearningDnaResponse:
     rows = (
@@ -61,7 +61,7 @@ def get_learning_dna(
 
 @router.get("/air-prediction", response_model=AirPredictionResponse)
 def get_air_prediction(
-    student: Profile = Depends(require_role("student")),
+    student: Profile = Depends(require_active_plan),
     db: Session = Depends(get_db),
 ) -> AirPredictionResponse:
     return predict_air(db, student.id)

@@ -1,17 +1,19 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session, selectinload
 
 from app.auth.models import Profile
 from app.core import storage
 from app.core.db import get_db
-from app.core.security import require_role
+from app.core.security import require_active_plan
 from app.questions.models import Question
 from app.tests.models import Attempt, Test
+from app.tests.pdf import generate_attempt_report_pdf
 from app.tests.schemas import (
     AttemptAnswerResponse,
     AttemptDetailResponse,
+    AttemptReportResponse,
     AttemptResponse,
     AttemptResultResponse,
     StudentOptionResponse,
@@ -22,7 +24,10 @@ from app.tests.schemas import (
     TestResponse,
 )
 from app.tests.service import (
+    AttemptExpiredError,
     InsufficientQuestionsError,
+    attempt_expires_at,
+    attempt_remaining_seconds,
     finalize_attempt,
     generate_test,
     start_attempt,
@@ -34,6 +39,7 @@ router = APIRouter(prefix="/tests", tags=["tests"])
 
 def _test_response(test: Test) -> TestResponse:
     latest_attempt = max(test.attempts, key=lambda a: a.started_at) if test.attempts else None
+    latest_report = latest_attempt.report if latest_attempt else None
     return TestResponse(
         id=str(test.id),
         test_type=test.test_type,
@@ -45,6 +51,9 @@ def _test_response(test: Test) -> TestResponse:
         created_at=test.created_at,
         started_at=test.started_at,
         submitted_at=test.submitted_at,
+        duration_seconds=(test.config or {}).get("duration_seconds"),
+        accuracy_percentage=latest_report.get("accuracy_percentage") if latest_report else None,
+        time_taken_seconds=latest_report.get("time_taken_seconds") if latest_report else None,
     )
 
 
@@ -116,6 +125,11 @@ def _attempt_response(attempt: Attempt) -> AttemptResponse:
         started_at=attempt.started_at,
         submitted_at=attempt.submitted_at,
         score=float(attempt.score) if attempt.score is not None else None,
+        # Computed fresh on every response — see attempt_remaining_seconds's
+        # docstring for why this, not a stored/cached value, is what the
+        # frontend timer must treat as the source of truth.
+        expires_at=attempt_expires_at(attempt),
+        remaining_seconds=attempt_remaining_seconds(attempt),
     )
 
 
@@ -155,7 +169,7 @@ def _get_own_attempt(db: Session, attempt_id: uuid.UUID, student: Profile) -> At
 @router.post("", response_model=TestResponse, status_code=201)
 def create_test(
     body: TestCreateRequest,
-    student: Profile = Depends(require_role("student")),
+    student: Profile = Depends(require_active_plan),
     db: Session = Depends(get_db),
 ) -> TestResponse:
     try:
@@ -173,7 +187,7 @@ def create_test(
 def list_student_tests(
     test_type: str | None = None,
     status: str | None = None,
-    student: Profile = Depends(require_role("student")),
+    student: Profile = Depends(require_active_plan),
     db: Session = Depends(get_db),
 ) -> list[TestResponse]:
     query = (
@@ -192,7 +206,7 @@ def list_student_tests(
 @router.get("/{test_id}", response_model=TestDetailResponse)
 def get_test(
     test_id: uuid.UUID,
-    student: Profile = Depends(require_role("student")),
+    student: Profile = Depends(require_active_plan),
     db: Session = Depends(get_db),
 ) -> TestDetailResponse:
     test = _get_own_test(db, test_id, student)
@@ -202,7 +216,7 @@ def get_test(
 @router.post("/{test_id}/start", response_model=AttemptResponse, status_code=201)
 def start_test_attempt(
     test_id: uuid.UUID,
-    student: Profile = Depends(require_role("student")),
+    student: Profile = Depends(require_active_plan),
     db: Session = Depends(get_db),
 ) -> AttemptResponse:
     test = _get_own_test(db, test_id, student)
@@ -216,7 +230,7 @@ attempts_router = APIRouter(prefix="/attempts", tags=["tests"])
 @attempts_router.get("/{attempt_id}", response_model=AttemptDetailResponse)
 def get_attempt(
     attempt_id: uuid.UUID,
-    student: Profile = Depends(require_role("student")),
+    student: Profile = Depends(require_active_plan),
     db: Session = Depends(get_db),
 ) -> AttemptDetailResponse:
     attempt = _get_own_attempt(db, attempt_id, student)
@@ -227,7 +241,7 @@ def get_attempt(
 def patch_attempt_answer(
     attempt_id: uuid.UUID,
     body: SubmitAnswerRequest,
-    student: Profile = Depends(require_role("student")),
+    student: Profile = Depends(require_active_plan),
     db: Session = Depends(get_db),
 ) -> AttemptAnswerResponse:
     attempt = _get_own_attempt(db, attempt_id, student)
@@ -250,6 +264,12 @@ def patch_attempt_answer(
         answer = submit_answer(db, attempt, question_id, selected_option_id, body.time_spent_seconds)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail={"code": "invalid_option", "message": str(exc)}) from exc
+    except AttemptExpiredError as exc:
+        # The one real enforcement point for Phase 7 (Phase-Prompts.md): no
+        # new answer is ever recorded once the server's own clock says time
+        # is up, regardless of what the client's timer displays or what the
+        # client's system clock has been set to.
+        raise HTTPException(status_code=400, detail={"code": "attempt_expired", "message": str(exc)}) from exc
 
     return AttemptAnswerResponse(
         question_id=str(answer.question_id),
@@ -263,7 +283,7 @@ def patch_attempt_answer(
 @attempts_router.post("/{attempt_id}/submit", response_model=AttemptResultResponse)
 def submit_test_attempt(
     attempt_id: uuid.UUID,
-    student: Profile = Depends(require_role("student")),
+    student: Profile = Depends(require_active_plan),
     db: Session = Depends(get_db),
 ) -> AttemptResultResponse:
     attempt = _get_own_attempt(db, attempt_id, student)
@@ -274,3 +294,54 @@ def submit_test_attempt(
         )
     result = finalize_attempt(db, attempt)
     return AttemptResultResponse(**result)
+
+
+def _get_own_reported_attempt(db: Session, attempt_id: uuid.UUID, student: Profile) -> Attempt:
+    """Same ownership check as _get_own_attempt, plus the "does a report
+    actually exist" guard shared by the JSON and PDF endpoints below — an
+    attempt that isn't submitted yet, or one submitted before Phase 8's
+    report field existed, has nothing to return either way."""
+    attempt = _get_own_attempt(db, attempt_id, student)
+    if attempt.status != "submitted" or attempt.report is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "report_not_available",
+                "message": "No performance report is available for this attempt yet.",
+            },
+        )
+    return attempt
+
+
+@attempts_router.get("/{attempt_id}/report", response_model=AttemptReportResponse)
+def get_attempt_report(
+    attempt_id: uuid.UUID,
+    student: Profile = Depends(require_active_plan),
+    db: Session = Depends(get_db),
+) -> AttemptReportResponse:
+    """Phase 8 (Phase-Prompts.md): the persisted per-attempt performance
+    report — never recomputed here, just read back exactly as
+    finalize_attempt generated it at submit time."""
+    attempt = _get_own_reported_attempt(db, attempt_id, student)
+    return AttemptReportResponse(attempt_id=str(attempt.id), test_id=str(attempt.test_id), **attempt.report)
+
+
+@attempts_router.get("/{attempt_id}/report/pdf")
+def get_attempt_report_pdf(
+    attempt_id: uuid.UUID,
+    student: Profile = Depends(require_active_plan),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Phase 9 (Phase-Prompts.md): the same persisted report as
+    GET /report, rendered to PDF. student_name comes from the authenticated
+    Profile row, everything else from the frozen report snapshot — nothing
+    here is ever taken from the request (Rules.md: server is the source of
+    truth, doubly so for a document meant to be a trustworthy record)."""
+    attempt = _get_own_reported_attempt(db, attempt_id, student)
+    pdf_bytes = generate_attempt_report_pdf(student.full_name, attempt.test, attempt.report)
+    filename = f"conceptdna-{attempt.test.test_type}-report-{attempt.id}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

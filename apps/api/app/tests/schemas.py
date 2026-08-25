@@ -53,6 +53,17 @@ class TestResponse(BaseModel):
     created_at: datetime
     started_at: datetime | None
     submitted_at: datetime | None
+    # Phase 7: None only for a test generated before this field existed —
+    # those keep their pre-existing untimed behavior rather than being
+    # retroactively cut off (see app/tests/service.py's generate_test).
+    duration_seconds: int | None = None
+    # Phase 10: denormalized from the latest attempt's persisted report
+    # (Attempt.report, Phase 8) — same reasoning as `score` above being
+    # denormalized here already: Test History lists many tests at once, and
+    # this avoids an N+1 GET /attempts/{id}/report per row. None for a
+    # test with no submitted attempt, or one submitted before Phase 8.
+    accuracy_percentage: float | None = None
+    time_taken_seconds: int | None = None
 
 
 class StudentOptionResponse(BaseModel):
@@ -117,6 +128,13 @@ class AttemptResponse(BaseModel):
     started_at: datetime
     submitted_at: datetime | None
     score: float | None
+    # Phase 7: both None when the parent test has no duration_seconds
+    # recorded (untimed, pre-Phase-7 test). remaining_seconds is always
+    # computed fresh server-side at response time — never trust a
+    # previously-fetched value or the client's own clock (see
+    # app/tests/service.py's attempt_remaining_seconds).
+    expires_at: datetime | None = None
+    remaining_seconds: int | None = None
 
 
 class AttemptDetailResponse(AttemptResponse):
@@ -131,3 +149,53 @@ class AttemptResultResponse(BaseModel):
     correct_count: int
     wrong_count: int
     unattempted_count: int
+
+
+# --- Phase 8: individual test performance report ---
+# Mirrors the dict shape app/tests/service.py's _build_attempt_report
+# persists into attempts.report — generated once at submit time, never
+# recomputed/overwritten afterward.
+
+
+class QuestionPerformanceItem(BaseModel):
+    question_id: str
+    order_index: int
+    subject: str
+    difficulty: str
+    is_correct: bool | None  # None means unattempted
+    time_spent_seconds: int | None
+
+
+class SubjectPerformanceItem(BaseModel):
+    subject: str
+    total: int
+    correct: int
+    wrong: int
+    unattempted: int
+    accuracy_percentage: float | None
+
+
+class DifficultyPerformanceItem(BaseModel):
+    difficulty: str
+    total: int
+    correct: int
+    wrong: int
+    unattempted: int
+    accuracy_percentage: float | None
+
+
+class AttemptReportResponse(BaseModel):
+    attempt_id: str
+    test_id: str
+    total_questions: int
+    correct_count: int
+    wrong_count: int
+    unattempted_count: int
+    score: float
+    max_possible_score: float
+    accuracy_percentage: float
+    time_taken_seconds: int
+    subject_breakdown: list[SubjectPerformanceItem]
+    difficulty_breakdown: list[DifficultyPerformanceItem]
+    question_breakdown: list[QuestionPerformanceItem]
+    generated_at: datetime

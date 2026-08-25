@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Card, CardHeader, CardContent, CardFooter } from "@/components/Card";
 import Button from "@/components/Button";
 import Badge from "@/components/Badge";
-import Progress from "@/components/Progress";
+import Input from "@/components/Input";
 import QuestionContent from "@/components/content/QuestionContent";
 import OptionContent from "@/components/content/OptionContent";
+import { ApiError, createDemoAttempt, submitDemoAttempt } from "@/lib/api";
 import { DEMO_QUESTIONS, DEMO_TIME_LIMIT_SECONDS, type DemoQuestion } from "@/data/demoQuestions";
 
-type Phase = "intro" | "test" | "result";
+type Phase = "intro" | "test";
 
 const SUBJECTS = ["Physics", "Chemistry", "Botany", "Zoology"] as const;
 
@@ -21,29 +23,16 @@ function formatTimer(totalSeconds: number): string {
   return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
 }
 
-// Simple requestAnimationFrame count-up — no animation library needed for
-// one number ticking from 0 to a target over ~1.2s, eased out.
-function useCountUp(target: number, active: boolean, durationMs = 1200): number {
-  const [value, setValue] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    let frame: number;
-    const start = performance.now();
-    function tick(now: number) {
-      const t = Math.min(1, (now - start) / durationMs);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setValue(Math.round(eased * target));
-      if (t < 1) frame = requestAnimationFrame(tick);
-    }
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, target, durationMs]);
-  return value;
-}
-
 export default function DemoTestClient() {
+  const router = useRouter();
   const [phase, setPhase] = useState<Phase>("intro");
+  const [name, setName] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selected, setSelected] = useState<Record<string, string | null>>({});
   const [secondsLeft, setSecondsLeft] = useState(DEMO_TIME_LIMIT_SECONDS);
@@ -53,43 +42,6 @@ export default function DemoTestClient() {
   const currentQuestion: DemoQuestion | undefined = questions[currentIndex];
   const currentSelectedLabel = currentQuestion ? selected[currentQuestion.id] ?? null : null;
   const answeredCount = Object.values(selected).filter((v) => v).length;
-
-  // Countdown — ticks only during the "test" phase, auto-submits at zero.
-  useEffect(() => {
-    if (phase !== "test") return;
-    const timer = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          if (!submittedRef.current) {
-            submittedRef.current = true;
-            setPhase("result");
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [phase]);
-
-  function handleStart() {
-    setPhase("test");
-  }
-
-  function handleSelect(label: string) {
-    if (!currentQuestion) return;
-    setSelected((prev) => ({
-      ...prev,
-      [currentQuestion.id]: prev[currentQuestion.id] === label ? null : label,
-    }));
-  }
-
-  function handleSubmit() {
-    if (submittedRef.current) return;
-    submittedRef.current = true;
-    setPhase("result");
-  }
 
   const scoring = useMemo(() => {
     let correct = 0;
@@ -116,12 +68,107 @@ export default function DemoTestClient() {
     return { correct, wrong, unattempted, score, accuracy, perSubject };
   }, [questions, selected]);
 
-  if (phase === "intro") {
-    return <DemoIntro onStart={handleStart} />;
+  async function handleSubmit() {
+    if (submittedRef.current || !attemptId) return;
+    submittedRef.current = true;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await submitDemoAttempt(attemptId, {
+        total_questions: questions.length,
+        correct_count: scoring.correct,
+        wrong_count: scoring.wrong,
+        unattempted_count: scoring.unattempted,
+        score: scoring.score,
+        accuracy_percentage: scoring.accuracy,
+        subject_breakdown: SUBJECTS.map((s) => ({
+          subject: s,
+          correct: scoring.perSubject[s].correct,
+          total: scoring.perSubject[s].total,
+        })),
+      });
+      router.push(`/demo/result/${attemptId}`);
+    } catch (err) {
+      submittedRef.current = false; // allow retry — nothing was lost
+      setSubmitError(
+        err instanceof ApiError ? err.message : "Couldn't submit your test. Please check your connection and try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  if (phase === "result") {
-    return <DemoResult scoring={scoring} totalQuestions={questions.length} />;
+  // The countdown's setInterval is created once per "test" phase entry and
+  // never re-subscribes as answers change, so calling handleSubmit directly
+  // from inside it would close over a stale (initial, all-unanswered)
+  // `scoring`. This ref is reassigned on every render, so the interval
+  // always invokes whichever handleSubmit closure is current when the timer
+  // actually hits zero.
+  const latestSubmitRef = useRef(handleSubmit);
+  latestSubmitRef.current = handleSubmit;
+
+  // Countdown — ticks only during the "test" phase, auto-submits at zero.
+  useEffect(() => {
+    if (phase !== "test") return;
+    const timer = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          if (!submittedRef.current) {
+            latestSubmitRef.current();
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [phase]);
+
+  async function handleStart() {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setNameError("Enter your name to start the demo test.");
+      return;
+    }
+    setNameError(null);
+    setStarting(true);
+    setStartError(null);
+    try {
+      const attempt = await createDemoAttempt(trimmed);
+      setAttemptId(attempt.id);
+      setPhase("test");
+    } catch (err) {
+      setStartError(
+        err instanceof ApiError ? err.message : "Couldn't start the demo test. Please check your connection and try again."
+      );
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  function handleSelect(label: string) {
+    if (!currentQuestion) return;
+    setSelected((prev) => ({
+      ...prev,
+      [currentQuestion.id]: prev[currentQuestion.id] === label ? null : label,
+    }));
+  }
+
+  if (phase === "intro") {
+    return (
+      <DemoIntro
+        name={name}
+        onNameChange={(v) => {
+          setName(v);
+          if (nameError) setNameError(null);
+        }}
+        nameError={nameError}
+        starting={starting}
+        startError={startError}
+        onStart={handleStart}
+      />
+    );
   }
 
   if (!currentQuestion) return null;
@@ -162,8 +209,8 @@ export default function DemoTestClient() {
               </span>
             </div>
 
-            <Button variant="primary" size="sm" onClick={handleSubmit}>
-              Submit Test
+            <Button variant="primary" size="sm" onClick={handleSubmit} disabled={submitting}>
+              {submitting ? "Submitting…" : "Submit Test"}
             </Button>
           </div>
         </div>
@@ -174,6 +221,9 @@ export default function DemoTestClient() {
             style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
           />
         </div>
+        {submitError && (
+          <p className="mt-2 text-xs text-red-600">{submitError}</p>
+        )}
       </header>
 
       <div className="flex-1 max-w-7xl w-full mx-auto px-8 py-6 grid grid-cols-1 md:grid-cols-4 gap-8 items-start">
@@ -235,8 +285,8 @@ export default function DemoTestClient() {
                   Save & Next →
                 </Button>
               ) : (
-                <Button type="button" variant="primary" size="sm" onClick={handleSubmit}>
-                  Review & Submit →
+                <Button type="button" variant="primary" size="sm" onClick={handleSubmit} disabled={submitting}>
+                  {submitting ? "Submitting…" : "Review & Submit →"}
                 </Button>
               )}
             </CardFooter>
@@ -287,7 +337,21 @@ export default function DemoTestClient() {
   );
 }
 
-function DemoIntro({ onStart }: { onStart: () => void }) {
+function DemoIntro({
+  name,
+  onNameChange,
+  nameError,
+  starting,
+  startError,
+  onStart,
+}: {
+  name: string;
+  onNameChange: (value: string) => void;
+  nameError: string | null;
+  starting: boolean;
+  startError: string | null;
+  onStart: () => void;
+}) {
   return (
     <div className="min-h-screen bg-paper flex items-center justify-center p-6">
       <Card className="max-w-lg w-full p-8 text-center">
@@ -318,132 +382,32 @@ function DemoIntro({ onStart }: { onStart: () => void }) {
           </div>
         </div>
 
-        <Button variant="primary" size="lg" fullWidth className="mt-8" onClick={onStart}>
-          Start Demo Test →
-        </Button>
+        <form
+          className="mt-8 text-left"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onStart();
+          }}
+        >
+          <Input
+            label="Your Name"
+            value={name}
+            onChange={(e) => onNameChange(e.target.value)}
+            placeholder="e.g. Ananya Singh"
+            maxLength={200}
+            autoFocus
+            error={nameError || undefined}
+          />
+          {startError && <p className="mt-1.5 text-xs text-red-600">{startError}</p>}
+
+          <Button type="submit" variant="primary" size="lg" fullWidth className="mt-5" disabled={starting}>
+            {starting ? "Starting…" : "Start Demo Test →"}
+          </Button>
+        </form>
         <Link href="/" className="mt-4 inline-block text-xs text-ink-60 hover:text-ink transition-colors">
           ← Back to home
         </Link>
       </Card>
-    </div>
-  );
-}
-
-interface ScoringResult {
-  correct: number;
-  wrong: number;
-  unattempted: number;
-  score: number;
-  accuracy: number;
-  perSubject: Record<string, { correct: number; total: number }>;
-}
-
-function DemoResult({ scoring, totalQuestions }: { scoring: ScoringResult; totalQuestions: number }) {
-  const [revealed, setRevealed] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setRevealed(true), 150);
-    return () => clearTimeout(t);
-  }, []);
-
-  const maxScore = totalQuestions * 4;
-  const animatedScore = useCountUp(Math.max(0, scoring.score), revealed);
-  const animatedAccuracy = useCountUp(scoring.accuracy, revealed);
-
-  return (
-    <div className="min-h-screen bg-paper flex items-center justify-center p-6">
-      <div className="max-w-2xl w-full">
-        <div className="text-center mb-6">
-          <span
-            className={`inline-flex h-16 w-16 items-center justify-center rounded-full text-white text-2xl font-bold transition-all duration-700 ${
-              revealed ? "scale-100 opacity-100" : "scale-50 opacity-0"
-            }`}
-            style={{ background: "var(--gradient-brand)" }}
-          >
-            ✓
-          </span>
-          <h1 className="font-serif text-2xl font-bold text-ink mt-4">Demo Test Complete</h1>
-          <p className="mt-1 text-sm text-ink-60">Here&apos;s how you did — real students get this instantly, plus a full diagnosis of what to fix next.</p>
-        </div>
-
-        <Card className="p-6 mb-6">
-          <div className="text-center">
-            <span className="text-xs font-mono uppercase tracking-wider text-ink-60">Score</span>
-            <div className="mt-2 font-mono text-6xl font-bold tabular-nums text-ink">
-              {animatedScore}
-              <span className="text-xl text-ink-60 font-normal"> / {maxScore}</span>
-            </div>
-            <p className="mt-1 text-xs text-ink-60 font-mono">NEET Scheme (+4 / -1)</p>
-          </div>
-          <div className="mt-6">
-            <Progress
-              value={revealed ? scoring.accuracy : 0}
-              tone="helix"
-              size="lg"
-              label="Accuracy"
-              showValue={false}
-            />
-            <div className="mt-1 text-right font-mono text-sm font-semibold text-helix tabular-nums">
-              {animatedAccuracy}%
-            </div>
-          </div>
-        </Card>
-
-        <div className="grid grid-cols-3 gap-4 mb-6">
-          <Card className="p-4 text-center">
-            <div className="font-mono text-2xl font-bold text-helix">{scoring.correct}</div>
-            <div className="text-[11px] text-ink-60 mt-1">Correct</div>
-          </Card>
-          <Card className="p-4 text-center">
-            <div className="font-mono text-2xl font-bold text-signal">{scoring.wrong}</div>
-            <div className="text-[11px] text-ink-60 mt-1">Incorrect</div>
-          </Card>
-          <Card className="p-4 text-center">
-            <div className="font-mono text-2xl font-bold text-ink-60">{scoring.unattempted}</div>
-            <div className="text-[11px] text-ink-60 mt-1">Unattempted</div>
-          </Card>
-        </div>
-
-        <Card className="p-6 mb-6">
-          <span className="text-sm font-serif font-semibold text-ink">Subject Breakdown</span>
-          <div className="mt-4 space-y-4">
-            {SUBJECTS.map((subject) => {
-              const s = scoring.perSubject[subject];
-              const pct = s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0;
-              return (
-                <div key={subject}>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-ink font-medium">{subject}</span>
-                    <span className="text-ink-60 font-mono">
-                      {s.correct}/{s.total}
-                    </span>
-                  </div>
-                  <Progress value={revealed ? pct : 0} tone="helix" size="sm" showValue={false} />
-                </div>
-              );
-            })}
-          </div>
-        </Card>
-
-        <Card className="p-6 text-center">
-          <h3 className="font-serif text-lg font-semibold text-ink">This was just a sample.</h3>
-          <p className="mt-1 text-sm text-ink-60">
-            Sign up to get your full Learning DNA profile, AI-diagnosed weak topics, and a real predicted AIR — from
-            your very first diagnostic test.
-          </p>
-          <div className="mt-4 flex items-center justify-center gap-3">
-            <Link href="/signup">
-              <Button variant="primary" size="md">
-                Create Free Account →
-              </Button>
-            </Link>
-            <Link href="/">
-              <Button variant="secondary" size="md">
-                Back to Home
-              </Button>
-            </Link>
-          </div>
-        </Card>
-      </div>
     </div>
   );
 }

@@ -4,7 +4,6 @@ import {
   WhySection,
   DemoPreview,
   HowItWorks,
-  StatsTestimonial,
   CtaBanner,
   MarketingFooter,
 } from "@/components/marketing/MarketingSections";
@@ -18,7 +17,6 @@ export default function Home() {
         <WhySection />
         <DemoPreview />
         <HowItWorks />
-        <StatsTestimonial />
         <CtaBanner />
       </main>
       <MarketingFooter />

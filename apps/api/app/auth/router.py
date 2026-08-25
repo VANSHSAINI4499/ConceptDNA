@@ -44,6 +44,8 @@ def _to_response(db: Session, profile: Profile) -> ProfileResponse:
         phone=profile.phone,
         phone_verified=profile.phone_verified,
         phone_verified_at=profile.phone_verified_at,
+        plan_status=profile.plan_status,
+        plan_expires_at=profile.plan_expires_at,
     )
 
 

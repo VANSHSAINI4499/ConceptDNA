@@ -40,6 +40,14 @@ from app.admin.schemas import (
 )
 from app.auth.consent import build_verification_link, generate_token, log_verification_link
 from app.auth.models import ConsentRecord, Profile
+from app.billing.schemas import AdminPlanResponse, CreatePlanRequest, UpdatePlanRequest
+from app.billing.service import (
+    DuplicatePlanCodeError,
+    PlanNotFoundError,
+    create_plan,
+    list_all_plans,
+    update_plan,
+)
 from app.core import storage
 from app.core.config import get_settings
 from app.core.db import get_db
@@ -1202,3 +1210,60 @@ def resend_consent_link(
     log_verification_link(consent.student.email, consent.parent_email, link)
 
     return ConsentResendResponse(verification_link=link, parent_email=consent.parent_email, expires_at=expires_at)
+
+
+# --- Phase 5: pricing architecture — plan management (no admin UI yet, per
+# Phase-Prompts.md; these endpoints are the "clean, editable structure"
+# itself). Everything student-facing (GET /billing/plans, POST
+# /billing/orders) already reads live from the `plans` table Phase 3 built
+# — these just make editing that table an operational action instead of a
+# script/SQL change.
+
+
+def _admin_plan_response(plan) -> AdminPlanResponse:
+    return AdminPlanResponse(
+        code=plan.code, name=plan.name, price_inr=plan.price_inr, validity_days=plan.validity_days,
+        features=plan.features or [], is_active=plan.is_active,
+    )
+
+
+@router.get("/plans", response_model=list[AdminPlanResponse])
+def admin_list_plans(
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> list[AdminPlanResponse]:
+    """Includes retired plans — GET /billing/plans (student-facing) does not."""
+    return [_admin_plan_response(p) for p in list_all_plans(db)]
+
+
+@router.post("/plans", response_model=AdminPlanResponse, status_code=201)
+def admin_create_plan(
+    body: CreatePlanRequest,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> AdminPlanResponse:
+    try:
+        plan = create_plan(
+            db, code=body.code, name=body.name, price_inr=body.price_inr,
+            validity_days=body.validity_days, features=body.features,
+        )
+    except DuplicatePlanCodeError as exc:
+        raise HTTPException(status_code=409, detail={"code": "duplicate_plan_code", "message": str(exc)}) from exc
+    return _admin_plan_response(plan)
+
+
+@router.patch("/plans/{code}", response_model=AdminPlanResponse)
+def admin_update_plan(
+    code: str,
+    body: UpdatePlanRequest,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> AdminPlanResponse:
+    try:
+        plan = update_plan(
+            db, code, name=body.name, price_inr=body.price_inr, validity_days=body.validity_days,
+            features=body.features, is_active=body.is_active,
+        )
+    except PlanNotFoundError as exc:
+        raise HTTPException(status_code=404, detail={"code": "plan_not_found", "message": str(exc)}) from exc
+    return _admin_plan_response(plan)

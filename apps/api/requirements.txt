@@ -26,3 +26,11 @@ pillow>=10.0
 # parser dependency (antlr4) needed since the converter is hand-written for
 # this bank's actual LaTeX vocabulary.
 sympy>=1.13
+
+# Phase 3 — payment gateway (app/billing/)
+razorpay>=2.0
+
+# Phase 9 — test report PDF export (app/tests/pdf.py). Pure-Python wheels
+# on every platform this runs on (dev Windows, Docker/Linux on Render) —
+# no system-level dependency like weasyprint's Pango/Cairo would need.
+reportlab>=4.0

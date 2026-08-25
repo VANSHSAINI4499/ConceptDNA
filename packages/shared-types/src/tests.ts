@@ -49,6 +49,15 @@ export interface TestResponse {
   created_at: string;
   started_at: string | null;
   submitted_at: string | null;
+  // Phase 7: null only for a test generated before this field existed —
+  // those keep their pre-existing untimed behavior.
+  duration_seconds: number | null;
+  // Phase 10: denormalized from the latest attempt's persisted report
+  // (Phase 8) so Test History can list many tests without an N+1 report
+  // fetch per row. Null for a test with no submitted attempt, or one
+  // submitted before Phase 8.
+  accuracy_percentage: number | null;
+  time_taken_seconds: number | null;
 }
 
 // is_correct/explanation are only ever non-null once the parent Test's own

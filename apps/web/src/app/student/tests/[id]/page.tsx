@@ -20,8 +20,15 @@ export default async function StudentTestTakingPage({
   // Start or resume existing in-progress attempt
   const attempt = await startAttempt(accessToken, id);
 
-  // Load existing answers for resume-after-refresh
+  // Load existing answers for resume-after-refresh, and the current
+  // server-computed remaining time (Phase 7 per Phase-Prompts.md) — this is
+  // why this fetch isn't skippable even though `attempt` already has its
+  // own remaining_seconds from startAttempt(): a resumed/refreshed session
+  // needs the *current* value, not the one from when the attempt first
+  // started, and getAttempt recomputes it fresh on every call
+  // (app/tests/service.py's attempt_remaining_seconds).
   let initialAnswers: Record<string, string | null> = {};
+  let initialRemainingSeconds: number | null = attempt.remaining_seconds;
   try {
     const attemptDetail = await getAttempt(accessToken, attempt.id);
     if (attemptDetail && attemptDetail.answers) {
@@ -30,8 +37,10 @@ export default async function StudentTestTakingPage({
         return acc;
       }, {});
     }
+    initialRemainingSeconds = attemptDetail.remaining_seconds;
   } catch {
-    // If fetching attempt details fails, start with empty answer map
+    // If fetching attempt details fails, start with empty answer map and
+    // fall back to the remaining_seconds already returned by startAttempt above.
     initialAnswers = {};
   }
 
@@ -41,7 +50,7 @@ export default async function StudentTestTakingPage({
       test={test}
       attemptId={attempt.id}
       initialAnswers={initialAnswers}
-      startedAt={attempt.started_at}
+      initialRemainingSeconds={initialRemainingSeconds}
     />
   );
 }

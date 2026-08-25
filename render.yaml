@@ -55,3 +55,13 @@ services:
         sync: false # optional override — code default is 60 (app/core/config.py)
       - key: SUPABASE_STORAGE_BUCKET
         sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false # from Razorpay Dashboard > Webhooks, once POST /billing/webhook is registered there
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM_ADDRESS
+        sync: false # must be on a domain verified in Resend

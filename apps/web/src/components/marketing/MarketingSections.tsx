@@ -19,9 +19,7 @@ import {
   UserIcon,
   RocketIcon,
   InstagramIcon,
-  YoutubeIcon,
-  SendIcon,
-  TwitterIcon,
+  WhatsAppIcon,
   DotGridIcon,
 } from "@/components/Icons";
 
@@ -415,55 +413,6 @@ export const HowItWorks: React.FC = () => (
   </section>
 );
 
-/* ---------- Stats + Testimonial ---------- */
-
-const STATS = [
-  { icon: UserIcon, value: "50,000+", label: "Students" },
-  { icon: LayersIcon, value: "10L+", label: "Tests Attempted" },
-  { icon: TargetIcon, value: "98%", label: "Satisfaction" },
-  { icon: BarChartIcon, value: "4.8/5", label: "Student Rating" },
-];
-
-export const StatsTestimonial: React.FC = () => (
-  <section className="py-14">
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-[1fr_1.2fr] gap-8 items-stretch">
-      <div className="chrome-scope bg-paper rounded-2xl p-8">
-        <h3 className="font-serif text-lg font-semibold text-white mb-1">ConceptDNA in Numbers</h3>
-        <span className="inline-block w-8 h-1 rounded-full bg-helix mb-6" />
-        <div className="grid grid-cols-2 gap-6">
-          {STATS.map((s) => (
-            <div key={s.label} className="flex items-start gap-3">
-              <span className="h-9 w-9 rounded-md bg-white/10 flex items-center justify-center text-helix shrink-0">
-                <s.icon size={16} />
-              </span>
-              <span>
-                <span className="block font-mono text-2xl font-bold text-white tabular-nums">{s.value}</span>
-                <span className="block text-[11px] text-ink-60">{s.label}</span>
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <Card className="flex flex-col sm:flex-row items-center gap-6 overflow-hidden" padding="lg">
-        <div>
-          <span className="text-3xl text-helix/40 font-serif leading-none">&ldquo;</span>
-          <div className="flex gap-1 mb-3 text-signal">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <StarIcon key={i} size={14} />
-            ))}
-          </div>
-          <p className="text-base font-serif text-ink leading-relaxed">
-            ConceptDNA doesn&apos;t just give tests, it understands me and shows me the right path.
-          </p>
-          <p className="mt-4 text-xs text-ink-60">— Ananya Singh, NEET Aspirant</p>
-        </div>
-        <ImagePlaceholder label="Student photo" aspect="portrait" rounded="lg" className="w-full sm:w-40 shrink-0" />
-      </Card>
-    </div>
-  </section>
-);
-
 /* ---------- CTA Banner ---------- */
 
 export const CtaBanner: React.FC = () => (
@@ -499,13 +448,33 @@ export const CtaBanner: React.FC = () => (
 
 /* ---------- Footer ---------- */
 
-const FOOTER_COLUMNS: { title: string; links: string[] }[] = [
-  { title: "Platform", links: ["Demo Test", "Features", "How It Works", "Pricing"] },
-  { title: "Support", links: ["FAQ", "Contact Us", "Privacy Policy", "Terms & Conditions"] },
-  { title: "Company", links: ["About Us", "Careers", "Blog", "Media Kit"] },
+const FOOTER_COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
+  {
+    title: "Platform",
+    links: [
+      { label: "Demo Test", href: "/demo" },
+      { label: "Features", href: "#why" },
+      { label: "How It Works", href: "#how-it-works" },
+      { label: "Pricing", href: "/onboarding/plans" },
+    ],
+  },
+  {
+    title: "Support",
+    links: [
+      { label: "FAQ", href: "#" },
+      { label: "Contact Us", href: "#" },
+      { label: "Privacy Policy", href: "#" },
+      { label: "Terms & Conditions", href: "#" },
+    ],
+  },
+  {
+    title: "Company",
+    links: [
+      { label: "About Us", href: "#" },
+      { label: "Blog", href: "#" },
+    ],
+  },
 ];
-
-const SOCIAL_ICONS = [InstagramIcon, YoutubeIcon, SendIcon, TwitterIcon];
 
 export const MarketingFooter: React.FC = () => (
   <footer className="chrome-scope bg-paper py-14">
@@ -517,14 +486,25 @@ export const MarketingFooter: React.FC = () => (
             AI-Powered Learning Intelligence Platform for NEET Aspirants.
           </p>
           <div className="flex gap-3 mt-5">
-            {SOCIAL_ICONS.map((Icon, i) => (
-              <span
-                key={i}
-                className="h-8 w-8 rounded-full border border-white/15 flex items-center justify-center text-ink-60 hover:text-white hover:border-white/30 transition-colors"
-              >
-                <Icon size={14} />
-              </span>
-            ))}
+            {/* TODO(Phase 1): wire real Instagram/WhatsApp URLs — pending from Vansh */}
+            <a
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-8 w-8 rounded-full border border-white/15 flex items-center justify-center text-ink-60 hover:text-white hover:border-white/30 transition-colors"
+              aria-label="ConceptDNA on Instagram"
+            >
+              <InstagramIcon size={14} />
+            </a>
+            <a
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-8 w-8 rounded-full border border-white/15 flex items-center justify-center text-ink-60 hover:text-white hover:border-white/30 transition-colors"
+              aria-label="Chat with ConceptDNA on WhatsApp"
+            >
+              <WhatsAppIcon size={14} />
+            </a>
           </div>
         </div>
         {FOOTER_COLUMNS.map((col) => (
@@ -532,22 +512,15 @@ export const MarketingFooter: React.FC = () => (
             <h4 className="text-xs font-semibold text-white mb-3">{col.title}</h4>
             <ul className="space-y-2">
               {col.links.map((link) => (
-                <li key={link}>
-                  <a href="#" className="text-xs text-ink-60 hover:text-white transition-colors">
-                    {link}
+                <li key={link.label}>
+                  <a href={link.href} className="text-xs text-ink-60 hover:text-white transition-colors">
+                    {link.label}
                   </a>
                 </li>
               ))}
             </ul>
           </div>
         ))}
-        <div>
-          <h4 className="text-xs font-semibold text-white mb-3">Download App</h4>
-          <div className="flex flex-col gap-2.5">
-            <ImagePlaceholder label="Google Play badge" aspect="wide" rounded="md" className="h-9 w-32 p-0" />
-            <ImagePlaceholder label="App Store badge" aspect="wide" rounded="md" className="h-9 w-32 p-0" />
-          </div>
-        </div>
       </div>
       <div className="mt-12 pt-6 border-t border-white/10 text-center">
         <span className="text-[11px] text-ink-60">© {new Date().getFullYear()} ConceptDNA. All rights reserved.</span>

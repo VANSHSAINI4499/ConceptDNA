@@ -8,9 +8,12 @@ import Button from "@/components/Button";
 import Badge from "@/components/Badge";
 import Tabs from "@/components/Tabs";
 import EmptyState from "@/components/EmptyState";
+import DownloadReportButton from "@/components/student/DownloadReportButton";
+import { formatDuration } from "@/lib/formatDuration";
 
 interface HistoryClientProps {
   initialTests: TestResponse[];
+  accessToken: string;
 }
 
 type FilterType = "all" | "mock" | "practice" | "diagnostic";
@@ -30,7 +33,7 @@ function formatDate(dateStr: string): string {
   }
 }
 
-export default function HistoryClient({ initialTests }: HistoryClientProps) {
+export default function HistoryClient({ initialTests, accessToken }: HistoryClientProps) {
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
 
   const counts = useMemo(() => {
@@ -104,6 +107,8 @@ export default function HistoryClient({ initialTests }: HistoryClientProps) {
                     <th className="py-3 px-4 font-normal">Subject / Scope</th>
                     <th className="py-3 px-4 font-normal">Questions</th>
                     <th className="py-3 px-4 font-normal">Score</th>
+                    <th className="py-3 px-4 font-normal">Accuracy</th>
+                    <th className="py-3 px-4 font-normal">Time Taken</th>
                     <th className="py-3 px-4 font-normal">Status</th>
                     <th className="py-3 px-4 font-normal">Date</th>
                     <th className="py-3 px-5 font-normal text-right">Action</th>
@@ -156,6 +161,14 @@ export default function HistoryClient({ initialTests }: HistoryClientProps) {
                           )}
                         </td>
 
+                        <td className="py-4 px-4 font-mono text-xs text-ink-60">
+                          {test.accuracy_percentage !== null ? `${test.accuracy_percentage}%` : "—"}
+                        </td>
+
+                        <td className="py-4 px-4 font-mono text-xs text-ink-60 whitespace-nowrap">
+                          {test.time_taken_seconds !== null ? formatDuration(test.time_taken_seconds) : "—"}
+                        </td>
+
                         <td className="py-4 px-4">
                           <Badge tone={isSubmitted ? "helix" : "signal"}>
                             {isSubmitted ? "Submitted" : "In Progress"}
@@ -168,10 +181,10 @@ export default function HistoryClient({ initialTests }: HistoryClientProps) {
 
                         <td className="py-4 px-5 text-right">
                           {isSubmitted ? (
-                            <div className="flex justify-end gap-2">
+                            <div className="flex justify-end items-center gap-2">
                               <Link href={`/student/tests/${test.id}/result`}>
                                 <Button variant="secondary" size="sm">
-                                  Result
+                                  View Report
                                 </Button>
                               </Link>
                               <Link href={`/student/tests/${test.id}/solutions`}>
@@ -179,6 +192,14 @@ export default function HistoryClient({ initialTests }: HistoryClientProps) {
                                   Solutions
                                 </Button>
                               </Link>
+                              {test.latest_attempt_id && (
+                                <DownloadReportButton
+                                  accessToken={accessToken}
+                                  attemptId={test.latest_attempt_id}
+                                  label="PDF"
+                                  variant="ghost"
+                                />
+                              )}
                             </div>
                           ) : (
                             <Link href={`/student/tests/${test.id}`}>
