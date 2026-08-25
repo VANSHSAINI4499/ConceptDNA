@@ -76,11 +76,18 @@ def upgrade() -> None:
     )
     op.create_index("ix_payments_student_id", "payments", ["student_id"])
 
+    # Unlike sa.Enum(...) used directly inside op.create_table(...) above
+    # (payment_status — Alembic/SQLAlchemy auto-creates that type as part of
+    # emitting CREATE TABLE), a type referenced from op.add_column() on an
+    # *existing* table is not auto-created and must be created explicitly
+    # first, or the ALTER TABLE fails with "type ... does not exist".
+    profile_plan_status = sa.Enum("none", "pending", "active", "expired", name="profile_plan_status")
+    profile_plan_status.create(op.get_bind(), checkfirst=True)
     op.add_column(
         "profiles",
         sa.Column(
             "plan_status",
-            sa.Enum("none", "pending", "active", "expired", name="profile_plan_status"),
+            profile_plan_status,
             nullable=False,
             server_default="none",
         ),
