@@ -304,31 +304,56 @@ def generate_test(
     if test_type == "practice":
         if config is None:
             raise ValueError("practice tests require a config")
-        # Phase 8 (phases_of_question.md): a caller that already knows
-        # what mix it wants (the manual config form's explicit sliders,
-        # Recovery Engine's own inventory-aware single-bucket mix,
-        # Bookmarks' "Practice Similar") keeps deciding for itself —
-        # this only fills in when one wasn't given, from this student's
-        # real TopicMastery, never a fixed default sequence.
-        difficulty_mix = config.difficulty_mix or recommend_difficulty_mix(
-            db, student_id, config.subject, config.topic
-        )
-        counts = _bucket_counts(config.count, difficulty_mix)
-        try:
-            exclude_question_ids = (
-                [uuid.UUID(qid) for qid in config.exclude_question_ids] if config.exclude_question_ids else None
+
+        adaptive_debug: dict | None = None
+        difficulty_mix: dict[str, float] | None
+
+        if config.topic is None and config.difficulty_mix is None:
+            # "AI Recommended" (phases_of_question.md addendum, approved
+            # 2026-08-28): no topic and no difficulty_mix pinned at all —
+            # the adaptive multi-topic engine decides everything (which
+            # topics, how many questions each, what difficulty within
+            # them) from this student's real performance history. See
+            # app/analytics/adaptive_practice.py. Deferred import: that
+            # module imports several of THIS module's own helpers
+            # (_candidates, _sample_preferring_unseen, etc. — reused, not
+            # duplicated) which would otherwise be a circular import at
+            # module load time; by the time generate_test actually runs,
+            # both modules are already fully loaded, so this is safe.
+            from app.analytics.adaptive_practice import select_adaptive_practice_questions
+
+            selected, adaptive_debug = select_adaptive_practice_questions(
+                db, student_id, config.subject, config.count, seen_question_ids, chapter=config.chapter,
             )
-        except ValueError as exc:
-            raise ValueError(f"Invalid exclude_question_ids: {exc}") from exc
-        selected: list[Question] = []
-        for difficulty, n in counts.items():
-            if n == 0:
-                continue
-            selected += _select_questions(
-                db, subject=config.subject, chapter=config.chapter, topic=config.topic,
-                difficulty=difficulty, count=n, exclude_question_ids=exclude_question_ids,
-                seen_question_ids=seen_question_ids,
+            difficulty_mix = None
+        else:
+            # A caller that already knows what mix it wants (the manual
+            # config form's explicit sliders, Recovery Engine's own
+            # inventory-aware single-bucket mix, Bookmarks' "Practice
+            # Similar") keeps deciding for itself — this only fills one in
+            # when it wasn't given, from this student's real TopicMastery
+            # for the chosen scope (Phase 8), never a fixed default
+            # sequence.
+            difficulty_mix = config.difficulty_mix or recommend_difficulty_mix(
+                db, student_id, config.subject, config.topic
             )
+            counts = _bucket_counts(config.count, difficulty_mix)
+            try:
+                exclude_question_ids = (
+                    [uuid.UUID(qid) for qid in config.exclude_question_ids] if config.exclude_question_ids else None
+                )
+            except ValueError as exc:
+                raise ValueError(f"Invalid exclude_question_ids: {exc}") from exc
+            selected = []
+            for difficulty, n in counts.items():
+                if n == 0:
+                    continue
+                selected += _select_questions(
+                    db, subject=config.subject, chapter=config.chapter, topic=config.topic,
+                    difficulty=difficulty, count=n, exclude_question_ids=exclude_question_ids,
+                    seen_question_ids=seen_question_ids,
+                )
+
         test_config = {
             "subject": config.subject,
             "chapter": config.chapter,
@@ -337,11 +362,14 @@ def generate_test(
             # The mix actually used, not necessarily what the client sent
             # — real personalization must be visible in what's persisted,
             # not silently applied and then hidden behind the original
-            # request shape.
+            # request shape. None for the adaptive multi-topic path, which
+            # has no single mix — see adaptive_selection instead.
             "difficulty_mix": difficulty_mix,
             "marking_scheme": DEFAULT_MARKING_SCHEME,
             "duration_seconds": _duration_seconds(len(selected)),
         }
+        if adaptive_debug is not None:
+            test_config["adaptive_selection"] = adaptive_debug
 
     elif test_type == "diagnostic":
         selected = []

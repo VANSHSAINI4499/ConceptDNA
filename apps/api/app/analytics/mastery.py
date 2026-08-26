@@ -9,10 +9,44 @@ beyond "per-topic mastery model" and "width/opacity encoding confidence"
 deliberately simple (no time-decay, no per-difficulty weighting) since
 nothing in the spec calls for those; each is a reasonable, easily-swapped
 later refinement, not a hidden assumption load-bearing enough to hide.
+
+--- Architecture rule (data-consistency audit, 2026-08-28) ---
+
+    AttemptAnswer / Attempt  = the historical source of truth.
+    TopicMastery             = a DERIVED, CACHED snapshot of it — never
+                               an independent source of truth in its own
+                               right, and never assumed correct without
+                               the real attempts that produced it.
+    Adaptive Practice        = does its own temporal analysis straight
+                               from AttemptAnswer (app/analytics/
+                               adaptive_practice.py) precisely because
+                               TopicMastery is a single collapsed number
+                               and can't answer "recent vs. older" or
+                               "regressing vs. improving" — keep it that
+                               way; do not make it depend on this cache.
+
+TopicMastery only ever changes two ways: (1) recompute_topic_mastery_for_attempt,
+called exactly once per real submitted attempt (finalize_attempt) — the
+normal, self-maintaining path; and (2) rebuild_topic_mastery below, an
+explicit, on-demand repair tool for the one scenario (1) can't self-heal:
+Attempt/AttemptAnswer rows being deleted or altered by something outside
+normal application flow (an admin action, a test-data script, direct DB
+surgery — nothing in this codebase's own request-handling code ever
+deletes them; grep confirms the only db.delete calls anywhere in app/ are
+for Option and Bookmark rows, unrelated). When that happens, a
+TopicMastery row can describe attempts that no longer exist — rebuild_topic_mastery
+is the fix, not a workaround baked into every reader.
+
+Deliberately NOT auto-healed on every read (recommend_difficulty_mix,
+get_recovery_missions, GET /analytics/learning-dna all still just trust
+whatever's in the table): re-deriving a student's entire mastery on every
+request would be the "expensive full-history query on every request" this
+architecture explicitly avoids by caching in the first place. Staleness
+here is a real but narrow failure mode with a known, explicit fix — not a
+reason to give up the cache.
 """
 
 import uuid
-from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
@@ -79,6 +113,68 @@ def recompute_topic_mastery_for_attempt(db: Session, attempt: Attempt) -> None:
     db.commit()
 
 
+def rebuild_topic_mastery(db: Session, student_id: uuid.UUID) -> None:
+    """The explicit, on-demand repair path for stale TopicMastery (see
+    this module's architecture-rule docstring) — derives every one of
+    this student's TopicMastery rows fresh from their current
+    AttemptAnswer history, the same computation recompute_topic_mastery_for_attempt
+    already does per-attempt, just re-run across every topic they've ever
+    touched rather than just one attempt's topics.
+
+    Deterministic and idempotent: it's a pure function of whatever
+    Attempt/AttemptAnswer/Question rows currently exist, nothing
+    incremental — running it twice in a row produces the same end state,
+    and running it on a student with no data at all is a safe no-op.
+
+    Covers both directions of staleness:
+      - a topic with real attempts but an out-of-date/missing snapshot
+        (recomputed correctly, same as the normal per-attempt path)
+      - a topic whose snapshot survives after every backing Attempt was
+        deleted (recompute finds zero attempts and deletes the row — see
+        _recompute_one_topic)
+    That second case is why this scans BOTH the student's existing
+    TopicMastery rows and their live attempted-topic set, not just one or
+    the other — a stale row with zero current attempts wouldn't be found
+    by only looking at current attempts, and a genuinely new topic
+    wouldn't be found by only looking at existing rows.
+
+    Scoped strictly to `student_id` — never touches another student's
+    rows.
+    """
+    existing_topics = {
+        (subject, topic)
+        for subject, topic in db.query(TopicMastery.subject, TopicMastery.topic)
+        .filter_by(student_id=student_id)
+        .all()
+    }
+    attempted_topics = {
+        (subject, topic)
+        for subject, topic in (
+            db.query(Question.subject, Question.topic)
+            .join(AttemptAnswer, AttemptAnswer.question_id == Question.id)
+            .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
+            .filter(
+                Attempt.student_id == student_id,
+                Attempt.status == "submitted",
+                AttemptAnswer.selected_option_id.isnot(None),
+                Question.subject.isnot(None),
+                Question.topic.isnot(None),
+            )
+            .distinct()
+            .all()
+        )
+    }
+
+    all_topics = existing_topics | attempted_topics
+    if not all_topics:
+        return
+
+    overall_avg_seconds = _overall_avg_time(db, student_id)
+    for subject, topic in all_topics:
+        _recompute_one_topic(db, student_id, subject, topic, overall_avg_seconds)
+    db.commit()
+
+
 def _overall_avg_time(db: Session, student_id: uuid.UUID) -> float | None:
     rows = (
         db.query(AttemptAnswer.time_spent_seconds)
@@ -117,17 +213,31 @@ def _recompute_one_topic(
         .all()
     )
     attempted = len(rows)
-    if attempted == 0:
-        return
-    correct = sum(1 for is_correct, _ in rows if is_correct)
-    positive_times = [t for _, t in rows if t is not None and t > 0]
-    topic_avg_seconds = sum(positive_times) / len(positive_times) if positive_times else None
 
     mastery = (
         db.query(TopicMastery)
         .filter_by(student_id=student_id, subject=subject, topic=topic)
         .one_or_none()
     )
+
+    if attempted == 0:
+        # No real attempts left behind this (subject, topic) — e.g. the
+        # Attempt rows that once backed it were deleted outside normal
+        # submission flow (see this module's architecture-rule docstring).
+        # A cached row with zero real evidence isn't "current data," it's
+        # stale data that happens to still be sitting there — delete it
+        # rather than silently leaving it (this project doesn't leave
+        # look-like-real placeholder rows around). Previously this branch
+        # just `return`ed, which is exactly how a topic's mastery could
+        # keep describing attempts that no longer existed.
+        if mastery is not None:
+            db.delete(mastery)
+        return
+
+    correct = sum(1 for is_correct, _ in rows if is_correct)
+    positive_times = [t for _, t in rows if t is not None and t > 0]
+    topic_avg_seconds = sum(positive_times) / len(positive_times) if positive_times else None
+
     if mastery is None:
         mastery = TopicMastery(student_id=student_id, subject=subject, topic=topic)
         db.add(mastery)
@@ -195,4 +305,3 @@ def recommend_difficulty_mix(
     if avg_accuracy < WEAK_ACCURACY_THRESHOLD:
         return dict(WEAK_TOPIC_DIFFICULTY_MIX)
     return dict(DEFAULT_DIFFICULTY_MIX)
-    mastery.updated_at = datetime.now(timezone.utc)
