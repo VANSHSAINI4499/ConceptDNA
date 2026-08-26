@@ -10,7 +10,7 @@ every number comes straight from the frozen report snapshot, so the PDF
 for a given attempt reads identically no matter when it's downloaded.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from xml.sax.saxutils import escape as _xml_escape
 
@@ -27,6 +27,15 @@ INK_60 = colors.HexColor("#6B6F80")
 HELIX = colors.HexColor("#17A398")
 PAPER_MUTED = colors.HexColor("#F6F3EC")
 GRID = colors.HexColor("#E5E5E5")
+
+# Same canonical display timezone as the web app's lib/formatDateTime.ts —
+# `report["generated_at"]` is stored/serialized in UTC (submitted_at =
+# datetime.now(timezone.utc) at finalize_attempt), and printing that
+# straight through .strftime() without converting first can print the
+# wrong calendar date for a submission near midnight IST. A fixed offset
+# (not zoneinfo) is used deliberately: IST has no DST, and this avoids
+# depending on the `tzdata` package being installed on the host OS.
+DISPLAY_TIME_ZONE = timezone(timedelta(hours=5, minutes=30))
 
 
 def _escape(text: str) -> str:
@@ -128,7 +137,7 @@ def generate_attempt_report_pdf(student_name: str, test: Test, report: dict) -> 
     small_style = ParagraphStyle("Small", parent=styles["Normal"], fontSize=8, textColor=INK_60)
 
     test_name = _test_display_name(test)
-    generated_at = datetime.fromisoformat(report["generated_at"])
+    generated_at = datetime.fromisoformat(report["generated_at"]).astimezone(DISPLAY_TIME_ZONE)
 
     story = [
         Paragraph("ConceptDNA — Test Performance Report", title_style),

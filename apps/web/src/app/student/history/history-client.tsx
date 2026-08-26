@@ -10,6 +10,7 @@ import Tabs from "@/components/Tabs";
 import EmptyState from "@/components/EmptyState";
 import DownloadReportButton from "@/components/student/DownloadReportButton";
 import { formatDuration } from "@/lib/formatDuration";
+import { formatTestDateTime } from "@/lib/formatDateTime";
 
 interface HistoryClientProps {
   initialTests: TestResponse[];
@@ -17,21 +18,6 @@ interface HistoryClientProps {
 }
 
 type FilterType = "all" | "mock" | "practice" | "diagnostic";
-
-function formatDate(dateStr: string): string {
-  try {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return dateStr;
-  }
-}
 
 export default function HistoryClient({ initialTests, accessToken }: HistoryClientProps) {
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
@@ -176,7 +162,7 @@ export default function HistoryClient({ initialTests, accessToken }: HistoryClie
                         </td>
 
                         <td className="py-4 px-4 font-mono text-xs text-ink-60 whitespace-nowrap">
-                          {formatDate(test.created_at)}
+                          {formatTestDateTime(test.created_at)}
                         </td>
 
                         <td className="py-4 px-5 text-right">

@@ -1,3 +1,4 @@
+import { formatTestDateShort, formatTestDateTime } from "@/lib/formatDateTime";
 import type { PracticeAttempt, MockAttempt, ProgressData } from "./types";
 
 // Every ordering in this feature goes through this — never array order —
@@ -17,21 +18,12 @@ export function testDisplayName(item: { test_type: string; subject: string | nul
   return "Diagnostic Assessment";
 }
 
-export function formatDateShort(dateStr: string): string {
-  try {
-    return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  } catch {
-    return dateStr;
-  }
-}
-
-export function formatDateLong(dateStr: string): string {
-  try {
-    return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  } catch {
-    return dateStr;
-  }
-}
+// Thin re-exports over the one canonical, timezone-explicit formatter
+// (lib/formatDateTime.ts) — kept under these names since practice-view.tsx/
+// mock-view.tsx/diagnostic-view.tsx already import them, but there is only
+// one real implementation now, not a parallel copy.
+export const formatDateShort = formatTestDateShort;
+export const formatDateLong = formatTestDateTime;
 
 export function round1(value: number): number {
   return Math.round(value * 10) / 10;

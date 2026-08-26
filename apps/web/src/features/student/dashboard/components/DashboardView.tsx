@@ -11,6 +11,7 @@ import EmptyState from "@/components/EmptyState";
 import StatCard from "@/components/StatCard";
 import ChecklistCard from "@/components/ChecklistCard";
 import { SparklesIcon, TrendingUpIcon } from "@/components/Icons";
+import { formatTestDateTime } from "@/lib/formatDateTime";
 
 const SUBJECT_TONE: Record<string, string> = {
   Physics: "#3b82f6",
@@ -25,20 +26,6 @@ function formatRank(n: number): string {
   if (n >= 100_000) return `${(n / 100_000).toFixed(1).replace(/\.0$/, "")}L`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
   return String(n);
-}
-
-function formatDate(dateStr: string): string {
-  try {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return dateStr;
-  }
 }
 
 export interface DashboardViewProps {
@@ -273,7 +260,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, an
           {inProgressTest ? (
             <>
               <p className="text-sm font-medium text-ink">{inProgressTest.test_type.toUpperCase()} Test</p>
-              <p className="text-xs text-ink-60 mt-1">Started {formatDate(inProgressTest.created_at)} · in progress</p>
+              <p className="text-xs text-ink-60 mt-1">Started {formatTestDateTime(inProgressTest.created_at)} · in progress</p>
               <Link href={`/student/tests/${inProgressTest.id}`} className="block mt-4">
                 <Button size="sm" fullWidth>Resume →</Button>
               </Link>
@@ -314,7 +301,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ profile, tests, an
                     <p className="text-sm font-medium text-ink truncate">
                       {(t as unknown as { title?: string }).title || `${t.test_type.toUpperCase()} Test`}
                     </p>
-                    <p className="text-xs text-ink-60 font-mono">{formatDate(t.created_at)}</p>
+                    <p className="text-xs text-ink-60 font-mono">{formatTestDateTime(t.created_at)}</p>
                   </div>
                   {t.status === "submitted" ? (
                     <Link href={`/student/tests/${t.id}/result`} className="shrink-0 text-xs text-helix font-medium">

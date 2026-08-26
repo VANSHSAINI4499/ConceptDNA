@@ -13,20 +13,7 @@ import Badge from "@/components/Badge";
 import EmptyState from "@/components/EmptyState";
 import { MetricChart } from "@/components/MetricChart";
 import { DonutChart } from "@/components/dataviz/DataVizCharts";
-
-function formatDate(dateStr: string): string {
-  try {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return dateStr;
-  }
-}
+import { formatTestDateTime } from "@/lib/formatDateTime";
 
 const CANONICAL_SUBJECT_SYLLABUS: Record<string, string> = {
   Physics: "45 Qs / Exam",
@@ -525,7 +512,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ profile, analy
                         </Badge>
                       </td>
                       <td className="py-3.5 px-4 font-mono text-xs text-ink-60">
-                        {formatDate(p.submitted_at)}
+                        {formatTestDateTime(p.submitted_at)}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-xs font-semibold text-ink">
                         {p.score}
