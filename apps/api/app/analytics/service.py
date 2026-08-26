@@ -220,6 +220,7 @@ def compute_student_analytics(db: Session, student_id: uuid.UUID) -> StudentAnal
                 accuracy_percentage=att_acc,
                 time_spent_seconds=tot_time,
                 subject=(test.config or {}).get("subject"),
+                question_count=q_count,
             )
         )
 

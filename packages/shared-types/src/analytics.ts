@@ -43,6 +43,9 @@ export interface TestProgressionItem {
   // The practice subject chosen for this test; null for diagnostic/mock
   // (spans all subjects) — same "All Subjects" convention Test History uses.
   subject: string | null;
+  // Total questions in the test — enables a real average-time-per-question
+  // calculation without reverse-engineering it from max_possible_score.
+  question_count: number;
 }
 
 export interface StudentAnalyticsResponse {

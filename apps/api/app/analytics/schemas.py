@@ -49,6 +49,10 @@ class TestProgressionItem(BaseModel):
     # span all subjects — same "All Subjects" convention Test History
     # already uses (history-client.tsx: `config.subject || "All Subjects"`).
     subject: str | None = None
+    # Total questions in the test (not just attempted) — lets a consumer
+    # compute a real average-time-per-question without guessing the
+    # question count back out of max_possible_score/marking-scheme.
+    question_count: int
 
 
 class StudentAnalyticsResponse(BaseModel):

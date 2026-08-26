@@ -148,6 +148,7 @@ def test_analytics_aggregates_only_submitted_attempts_for_authenticated_student(
     assert res.progression[0].accuracy_percentage == 50.0
     assert res.progression[0].time_spent_seconds == 110
     assert res.progression[0].subject is None  # test.config has no "subject" key here
+    assert res.progression[0].question_count == 2  # len(test.questions)
 
 
 def test_progression_carries_the_practice_subject_and_excludes_it_when_nothing_answered():
@@ -218,3 +219,5 @@ def test_progression_carries_the_practice_subject_and_excludes_it_when_nothing_a
     assert by_test_type["diagnostic"].subject is None
     # Zero answered questions -> no usable accuracy, not a fabricated 0%.
     assert by_test_type["diagnostic"].accuracy_percentage is None
+    assert by_test_type["practice"].question_count == 1
+    assert by_test_type["diagnostic"].question_count == 40
