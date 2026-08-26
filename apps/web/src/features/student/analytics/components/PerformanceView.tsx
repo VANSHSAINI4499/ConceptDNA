@@ -505,6 +505,8 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ profile, analy
                               ? "helix"
                               : p.test_type === "mock"
                               ? "rank"
+                              : p.test_type === "milestone"
+                              ? "signal"
                               : "neutral"
                           }
                         >

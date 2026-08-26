@@ -8,3 +8,5 @@ export * from "./ingestion";
 export * from "./analytics";
 export * from "./recovery";
 export * from "./mistakes";
+export * from "./bookmarks";
+export * from "./milestones";

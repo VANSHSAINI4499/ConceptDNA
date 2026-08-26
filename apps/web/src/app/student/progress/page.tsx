@@ -1,12 +1,12 @@
 import { requireStudent } from "@/lib/require-student";
-import { getStudentAnalytics, getAttemptReport } from "@/shared/services";
+import { getStudentAnalytics, getAttemptReport, getMilestoneProgress } from "@/shared/services";
 import StudentHeader from "@/components/student/StudentHeader";
 import PageContainer from "@/components/student/PageContainer";
 import EmptyState from "@/components/EmptyState";
 import { TrendingUpIcon } from "@/components/Icons";
 import ProgressClient from "./progress-client";
 import type { DiagnosticAttemptView, ProgressData } from "./types";
-import type { StudentAnalyticsResponse } from "@conceptdna/shared-types";
+import type { MilestoneProgressResponse, StudentAnalyticsResponse } from "@conceptdna/shared-types";
 
 export default async function ProgressPage() {
   const { accessToken } = await requireStudent();
@@ -29,6 +29,17 @@ export default async function ProgressPage() {
   const practice = progression.filter((p) => p.test_type === "practice");
   const mock = progression.filter((p) => p.test_type === "mock");
   const diagnosticSummaries = progression.filter((p) => p.test_type === "diagnostic");
+  const milestoneAttemptCount = progression.filter((p) => p.test_type === "milestone").length;
+
+  // Real, server-computed milestone status (Phase 4) — Achievements owns
+  // the detailed view; Progress only needs enough to avoid a false empty
+  // state and to point at Achievements from the Overview.
+  let milestones: MilestoneProgressResponse | null = null;
+  try {
+    milestones = await getMilestoneProgress(accessToken);
+  } catch {
+    milestones = null;
+  }
 
   // Diagnostic gets its own per-attempt fetch for the subject-wise
   // breakdown a baseline view needs (Attempt.report.subject_breakdown,
@@ -57,8 +68,11 @@ export default async function ProgressPage() {
     }
   }
 
-  const data: ProgressData = { practice, mock, diagnostic };
-  const totalAttempts = practice.length + mock.length + diagnostic.length;
+  const data: ProgressData = { practice, mock, diagnostic, milestoneAttemptCount, milestones };
+  // Must include milestone attempts too — a student who has only ever
+  // taken Milestone tests still has real, scored attempts and must not
+  // see the empty state (the bug this phase's audit found and fixed).
+  const totalAttempts = practice.length + mock.length + diagnostic.length + milestoneAttemptCount;
 
   return (
     <PageContainer maxWidth="xl">

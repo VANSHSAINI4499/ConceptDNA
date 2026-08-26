@@ -69,6 +69,33 @@ const CONTENT: Record<Exclude<TestType, "practice">, {
     ],
     cta: "Begin Mock Examination",
   },
+  milestone: {
+    title: "Before you begin: Official Milestone Test",
+    subtitle: "A full-length, sequential checkpoint — clearing it unlocks the next milestone in your progression.",
+    points: [
+      {
+        icon: <TargetIcon size={18} />,
+        heading: "180 questions, 720 marks",
+        body: "45 questions each from Physics, Chemistry, Botany, and Zoology, matching the structure of the real NEET paper.",
+      },
+      {
+        icon: <FlagIcon size={18} />,
+        heading: "Standard NEET marking",
+        body: "+4 for a correct answer, −1 for a wrong one, 0 for unattempted.",
+      },
+      {
+        icon: <AlertTriangleIcon size={18} />,
+        heading: "500+ to clear it",
+        body: "Score 500 or higher to unlock the next milestone. A lower score doesn't lock you out — you can keep practicing and retry this milestone.",
+      },
+      {
+        icon: <ClockIcon size={18} />,
+        heading: "One sitting, no pausing",
+        body: "The timer runs until you submit. There's no pause or save-and-resume.",
+      },
+    ],
+    cta: "Begin Milestone Test",
+  },
 };
 
 export default async function TestInstructionsPage({

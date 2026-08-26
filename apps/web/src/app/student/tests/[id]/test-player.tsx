@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import type { TestDetailResponse } from "@conceptdna/shared-types";
@@ -12,6 +12,7 @@ import Dialog from "@/components/Dialog";
 import ErrorState from "@/components/ErrorState";
 import QuestionContent from "@/components/content/QuestionContent";
 import OptionContent from "@/components/content/OptionContent";
+import BookmarkButton from "@/components/BookmarkButton";
 
 interface TestPlayerProps {
   accessToken: string;
@@ -23,6 +24,9 @@ interface TestPlayerProps {
   // recorded (a test generated before Phase 7), which keeps the old
   // untimed behavior rather than being retroactively cut off.
   initialRemainingSeconds: number | null;
+  // Real GET /bookmarks state fetched once at page load (see page.tsx) —
+  // never assumed empty and never a frontend-only toggle.
+  bookmarkedQuestionIds?: string[];
 }
 
 // How often the local countdown re-syncs against the server's own clock.
@@ -51,10 +55,12 @@ export default function TestPlayer({
   attemptId,
   initialAnswers = {},
   initialRemainingSeconds,
+  bookmarkedQuestionIds = [],
 }: TestPlayerProps) {
   const router = useRouter();
   const questions = test.questions;
   const hasDuration = initialRemainingSeconds !== null;
+  const bookmarkedIdSet = useMemo(() => new Set(bookmarkedQuestionIds), [bookmarkedQuestionIds]);
 
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [selected, setSelected] = useState<Record<string, string | null>>(initialAnswers);
@@ -400,6 +406,14 @@ export default function TestPlayer({
                 <div className="flex items-center gap-2">
                   {isCurrentMarked && <Badge tone="signal">Marked for Review</Badge>}
                   {currentSelectedOptionId !== null && <Badge tone="helix">Answered</Badge>}
+                  <BookmarkButton
+                    key={currentQuestion.id}
+                    accessToken={accessToken}
+                    questionId={currentQuestion.id}
+                    sourceTestId={test.id}
+                    initialBookmarked={bookmarkedIdSet.has(currentQuestion.id)}
+                    size="sm"
+                  />
                 </div>
               </div>
 

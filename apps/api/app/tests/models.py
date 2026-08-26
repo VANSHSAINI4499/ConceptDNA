@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
 
-TEST_TYPES = ("diagnostic", "practice", "mock")
+TEST_TYPES = ("diagnostic", "practice", "mock", "milestone")
 TEST_STATUSES = ("in_progress", "submitted", "abandoned")
 ATTEMPT_STATUSES = ("in_progress", "submitted", "abandoned")
 

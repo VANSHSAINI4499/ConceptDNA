@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireStudent } from "@/lib/require-student";
-import { getAttempt, getTest, startAttempt } from "@/lib/api";
+import { getAttempt, getBookmarks, getTest, startAttempt } from "@/lib/api";
 import TestPlayer from "./test-player";
 
 export default async function StudentTestTakingPage({
@@ -44,6 +44,18 @@ export default async function StudentTestTakingPage({
     initialAnswers = {};
   }
 
+  // Real bookmark state (phases_of_question.md Phase 3) — fetched once
+  // here rather than assumed empty; a failure here shouldn't block taking
+  // the test, so the bookmark button just starts unbookmarked (the
+  // student's own next click still round-trips through the real API).
+  let bookmarkedQuestionIds: string[] = [];
+  try {
+    const bookmarks = await getBookmarks(accessToken);
+    bookmarkedQuestionIds = bookmarks.items.map((b) => b.question_id);
+  } catch {
+    bookmarkedQuestionIds = [];
+  }
+
   return (
     <TestPlayer
       accessToken={accessToken}
@@ -51,6 +63,7 @@ export default async function StudentTestTakingPage({
       attemptId={attempt.id}
       initialAnswers={initialAnswers}
       initialRemainingSeconds={initialRemainingSeconds}
+      bookmarkedQuestionIds={bookmarkedQuestionIds}
     />
   );
 }

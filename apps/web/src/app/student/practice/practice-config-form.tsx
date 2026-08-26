@@ -43,12 +43,18 @@ export default function PracticeConfigForm({ accessToken }: PracticeConfigFormPr
   const [easyPct, setEasyPct] = useState<number>(30);
   const [mediumPct, setMediumPct] = useState<number>(50);
   const [hardPct, setHardPct] = useState<number>(20);
+  // Phase 8 (phases_of_question.md): when on, no difficulty_mix is sent
+  // at all — the server derives one from this student's real
+  // TopicMastery for the chosen subject/topic (app/analytics/mastery.py's
+  // recommend_difficulty_mix), not a fixed preset. Off by default so
+  // existing manual-mix behavior is unchanged unless a student opts in.
+  const [usePersonalizedDifficulty, setUsePersonalizedDifficulty] = useState<boolean>(false);
 
   const [creating, setCreating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const mixTotal = easyPct + mediumPct + hardPct;
-  const isMixValid = mixTotal === 100;
+  const isMixValid = usePersonalizedDifficulty || mixTotal === 100;
 
   function handlePresetChange(id: string) {
     setPresetId(id);
@@ -82,11 +88,16 @@ export default function PracticeConfigForm({ accessToken }: PracticeConfigFormPr
           chapter: chapter.trim() || undefined,
           topic: topic.trim() || undefined,
           count,
-          difficulty_mix: {
-            easy: easyPct / 100,
-            medium: mediumPct / 100,
-            hard: hardPct / 100,
-          },
+          // Omitted entirely when personalized — the server computes a
+          // real one from this student's mastery data rather than
+          // receiving a client-side guess at what that should be.
+          difficulty_mix: usePersonalizedDifficulty
+            ? undefined
+            : {
+                easy: easyPct / 100,
+                medium: mediumPct / 100,
+                hard: hardPct / 100,
+              },
         },
       });
 
@@ -267,23 +278,49 @@ export default function PracticeConfigForm({ accessToken }: PracticeConfigFormPr
         <CardHeader>
           <div className="flex items-center justify-between">
             <CardTitle>4. Difficulty Distribution</CardTitle>
-            <div className="flex items-center gap-2">
-              <span
-                className={`font-mono text-xs ${
-                  isMixValid ? "text-helix" : "text-signal font-semibold"
-                }`}
-              >
-                Total: {mixTotal}%
-              </span>
-              {!isMixValid && <Badge tone="signal">Must equal 100%</Badge>}
-            </div>
+            {!usePersonalizedDifficulty && (
+              <div className="flex items-center gap-2">
+                <span
+                  className={`font-mono text-xs ${
+                    isMixValid ? "text-helix" : "text-signal font-semibold"
+                  }`}
+                >
+                  Total: {mixTotal}%
+                </span>
+                {!isMixValid && <Badge tone="signal">Must equal 100%</Badge>}
+              </div>
+            )}
           </div>
           <CardDescription>
-            Select a target difficulty preset or manually configure the percentage balance.
+            Select a target difficulty preset, manually configure the balance, or let ConceptDNA
+            personalize it from your own topic mastery.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+          <label
+            className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
+              usePersonalizedDifficulty
+                ? "border-helix bg-helix/10 text-ink shadow-xs"
+                : "border-ink-60/20 bg-paper hover:border-ink-60/40 text-ink"
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={usePersonalizedDifficulty}
+              onChange={(e) => setUsePersonalizedDifficulty(e.target.checked)}
+              className="accent-helix mt-0.5"
+            />
+            <div>
+              <span className="font-semibold text-sm">Personalized (Recommended)</span>
+              <p className="mt-0.5 text-xs text-ink-60">
+                Skips the preset below — the difficulty balance is derived from your real accuracy
+                on this subject/topic. Weak topics lean easier for reinforcement; topics
+                you&apos;ve already mastered lean harder instead of repeating beginner questions.
+              </p>
+            </div>
+          </label>
+
+          <div className={`grid grid-cols-2 md:grid-cols-5 gap-2 ${usePersonalizedDifficulty ? "opacity-40 pointer-events-none" : ""}`}>
             {DIFFICULTY_PRESETS.map((p) => {
               const isSelected = presetId === p.id;
               return (
@@ -304,7 +341,7 @@ export default function PracticeConfigForm({ accessToken }: PracticeConfigFormPr
             })}
           </div>
 
-          <div className="grid grid-cols-3 gap-3 pt-2">
+          <div className={`grid grid-cols-3 gap-3 pt-2 ${usePersonalizedDifficulty ? "opacity-40 pointer-events-none" : ""}`}>
             <div>
               <label className="block text-xs font-mono text-ink-60 mb-1">
                 Easy %

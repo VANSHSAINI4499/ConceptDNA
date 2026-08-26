@@ -51,11 +51,15 @@ def _interpolate_percentile(marks: float) -> float:
 def predict_air(db: Session, student_id: uuid.UUID) -> AirPredictionResponse:
     analytics = compute_student_analytics(db, student_id)
 
-    mock_attempts = [p for p in analytics.progression if p.test_type == "mock"]
-    other_attempts = [p for p in analytics.progression if p.test_type != "mock"]
+    # A Milestone test (phases_of_question.md Phase 4) is the same
+    # 180-question, all-4-subject, full-length format as Mock — it belongs
+    # in the same "most representative of a real NEET sitting" bucket, not
+    # lumped in with partial-length Diagnostic/Practice attempts.
+    full_length_attempts = [p for p in analytics.progression if p.test_type in ("mock", "milestone")]
+    other_attempts = [p for p in analytics.progression if p.test_type not in ("mock", "milestone")]
 
-    if mock_attempts:
-        source, basis, basis_label = mock_attempts, "mock", "mock test(s)"
+    if full_length_attempts:
+        source, basis, basis_label = full_length_attempts, "mock", "mock/milestone test(s)"
     elif other_attempts:
         source, basis, basis_label = other_attempts, "other", "diagnostic/practice test(s)"
     else:

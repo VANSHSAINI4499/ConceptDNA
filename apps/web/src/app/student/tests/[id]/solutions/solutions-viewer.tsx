@@ -12,10 +12,15 @@ import QuestionContent from "@/components/content/QuestionContent";
 import OptionContent from "@/components/content/OptionContent";
 import SolutionContent from "@/components/content/SolutionContent";
 import FinalAnswer from "@/components/content/FinalAnswer";
+import BookmarkButton from "@/components/BookmarkButton";
 
 interface SolutionsViewerProps {
+  accessToken: string;
   test: TestDetailResponse;
   attempt: AttemptDetailResponse;
+  // Real GET /bookmarks state fetched once at page load (see page.tsx) —
+  // never assumed empty and never a frontend-only toggle.
+  bookmarkedQuestionIds?: string[];
 }
 
 type FilterType = "all" | "correct" | "incorrect" | "unanswered";
@@ -30,8 +35,14 @@ const QUESTION_TYPE_LABELS: Record<string, string> = {
   image_dependent: "Diagram-Dependent",
 };
 
-export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps) {
+export default function SolutionsViewer({
+  accessToken,
+  test,
+  attempt,
+  bookmarkedQuestionIds = [],
+}: SolutionsViewerProps) {
   const questions = test.questions;
+  const bookmarkedIdSet = useMemo(() => new Set(bookmarkedQuestionIds), [bookmarkedQuestionIds]);
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
 
   const answersMap = useMemo(() => {
@@ -142,6 +153,14 @@ export default function SolutionsViewer({ test, attempt }: SolutionsViewerProps)
                         ⏱ {currentAnswer.time_spent_seconds}s
                       </span>
                     ) : null}
+                    <BookmarkButton
+                      key={activeQuestion.id}
+                      accessToken={accessToken}
+                      questionId={activeQuestion.id}
+                      sourceTestId={test.id}
+                      initialBookmarked={bookmarkedIdSet.has(activeQuestion.id)}
+                      size="sm"
+                    />
                   </div>
                 </div>
 

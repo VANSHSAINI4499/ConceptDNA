@@ -1,4 +1,8 @@
-import type { SubjectPerformanceItem, TestProgressionItem } from "@conceptdna/shared-types";
+import type {
+  MilestoneProgressResponse,
+  SubjectPerformanceItem,
+  TestProgressionItem,
+} from "@conceptdna/shared-types";
 
 // Practice/Mock views work directly off TestProgressionItem (from
 // /analytics/summary) — one row per submitted attempt, already cheap to
@@ -27,4 +31,14 @@ export interface ProgressData {
   practice: PracticeAttempt[];
   mock: MockAttempt[];
   diagnostic: DiagnosticAttemptView[];
+  // How many Milestone attempts exist, real count from the same
+  // /analytics/summary progression (phases_of_question.md Phase 6) — used
+  // only so Progress doesn't show a false "not enough attempts" empty
+  // state for a student who has only ever taken Milestone tests.
+  // Detailed milestone tracking (status/score/date) stays owned by
+  // Achievements (Phase 5), not duplicated here.
+  milestoneAttemptCount: number;
+  // Real, server-computed milestone status (Phase 4) — null if the fetch
+  // failed or the milestone catalog is empty, never fabricated.
+  milestones: MilestoneProgressResponse | null;
 }

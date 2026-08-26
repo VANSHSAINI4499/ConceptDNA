@@ -120,6 +120,8 @@ export default function HistoryClient({ initialTests, accessToken }: HistoryClie
                                   ? "helix"
                                   : test.test_type === "mock"
                                   ? "rank"
+                                  : test.test_type === "milestone"
+                                  ? "signal"
                                   : "neutral"
                               }
                             >

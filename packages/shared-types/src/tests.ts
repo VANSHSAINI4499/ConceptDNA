@@ -1,4 +1,4 @@
-export type TestType = "diagnostic" | "practice" | "mock";
+export type TestType = "diagnostic" | "practice" | "mock" | "milestone";
 
 export type TestStatus = "in_progress" | "submitted" | "abandoned";
 
@@ -30,7 +30,14 @@ export interface PracticeConfig {
   chapter?: string | null;
   topic?: string | null;
   count: number;
-  difficulty_mix: Partial<Record<Difficulty, number>>;
+  // Optional (Phase 8, phases_of_question.md): omit to let the server
+  // personalize it from this student's real TopicMastery instead of a
+  // client-chosen preset.
+  difficulty_mix?: Partial<Record<Difficulty, number>>;
+  // "Practice Similar" from a bookmark excludes the bookmarked question
+  // itself — a narrow, explicit exclusion, not general seen-question
+  // avoidance (that's a separate, later concern).
+  exclude_question_ids?: string[] | null;
 }
 
 export interface TestCreateRequest {

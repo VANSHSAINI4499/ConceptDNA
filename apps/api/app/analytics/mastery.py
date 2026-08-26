@@ -137,4 +137,62 @@ def _recompute_one_topic(
     mastery.confidence = _confidence(attempted)
     mastery.questions_attempted = attempted
     mastery.questions_correct = correct
+
+
+# --- Phase 8 (phases_of_question.md): personalization consumes this
+# module's own mastery data to pick a default difficulty mix, rather than
+# a student always having to already know a good one (or the product
+# offering one fixed sequence). Thresholds intentionally mirror
+# app/recovery_engine/service.py's WEAK_ACCURACY_THRESHOLD/MIN_CONFIDENCE
+# — a topic reads as "weak" the same way whether the decision is
+# "recommend a recovery mission" or "skew this practice set easier."
+
+STRONG_ACCURACY_THRESHOLD = 75.0
+WEAK_ACCURACY_THRESHOLD = 60.0
+MIN_CONFIDENCE_FOR_PERSONALIZATION = 0.5
+
+# Same balanced split already used elsewhere as a sane default (e.g.
+# bookmarks-client.tsx's "Practice Similar" fallback) — not a new,
+# arbitrary number.
+DEFAULT_DIFFICULTY_MIX = {"easy": 0.3, "medium": 0.5, "hard": 0.2}
+# More reinforcement at the easy/medium end for a topic the student is
+# genuinely still weak in.
+WEAK_TOPIC_DIFFICULTY_MIX = {"easy": 0.6, "medium": 0.3, "hard": 0.1}
+# Fewer easy questions, more hard ones, for a topic the student has
+# already demonstrated real strength in — "stop getting beginner-level
+# questions from it" (Phase 8's own wording).
+STRONG_TOPIC_DIFFICULTY_MIX = {"easy": 0.1, "medium": 0.4, "hard": 0.5}
+
+
+def recommend_difficulty_mix(
+    db: Session, student_id: uuid.UUID, subject: str, topic: str | None
+) -> dict[str, float]:
+    """The default difficulty mix for a practice session the caller
+    didn't already pin one for (see app/tests/service.py's generate_test
+    practice branch — only used when PracticeConfig.difficulty_mix is
+    omitted). Derived from this student's own real TopicMastery, never a
+    single hardcoded sequence: two students with different histories on
+    the same topic get different mixes back.
+
+    Falls back to the same balanced default the rest of the product
+    already uses when there's no mastery row yet, or not enough real
+    attempts to trust the signal (confidence below
+    MIN_CONFIDENCE_FOR_PERSONALIZATION) — a brand-new topic is treated as
+    "not yet known to be weak or strong," not assumed to be either.
+    """
+    query = db.query(TopicMastery).filter_by(student_id=student_id, subject=subject)
+    if topic:
+        query = query.filter_by(topic=topic)
+    mastery_rows = query.all()
+
+    confident_rows = [m for m in mastery_rows if m.confidence >= MIN_CONFIDENCE_FOR_PERSONALIZATION]
+    if not confident_rows:
+        return dict(DEFAULT_DIFFICULTY_MIX)
+
+    avg_accuracy = sum(m.accuracy_mastery for m in confident_rows) / len(confident_rows)
+    if avg_accuracy >= STRONG_ACCURACY_THRESHOLD:
+        return dict(STRONG_TOPIC_DIFFICULTY_MIX)
+    if avg_accuracy < WEAK_ACCURACY_THRESHOLD:
+        return dict(WEAK_TOPIC_DIFFICULTY_MIX)
+    return dict(DEFAULT_DIFFICULTY_MIX)
     mastery.updated_at = datetime.now(timezone.utc)

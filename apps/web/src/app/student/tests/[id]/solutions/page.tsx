@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireStudent } from "@/lib/require-student";
-import { getAttempt, getTest } from "@/lib/api";
+import { getAttempt, getBookmarks, getTest } from "@/lib/api";
 import StudentHeader from "@/components/student/StudentHeader";
 import PageContainer from "@/components/student/PageContainer";
 import Button from "@/components/Button";
@@ -23,6 +23,14 @@ export default async function StudentTestSolutionsPage({
 
   const attempt = await getAttempt(accessToken, test.latest_attempt_id);
 
+  let bookmarkedQuestionIds: string[] = [];
+  try {
+    const bookmarks = await getBookmarks(accessToken);
+    bookmarkedQuestionIds = bookmarks.items.map((b) => b.question_id);
+  } catch {
+    bookmarkedQuestionIds = [];
+  }
+
   return (
     <PageContainer maxWidth="lg">
       <StudentHeader
@@ -40,7 +48,12 @@ export default async function StudentTestSolutionsPage({
         }
       />
 
-      <SolutionsViewer test={test} attempt={attempt} />
+      <SolutionsViewer
+        accessToken={accessToken}
+        test={test}
+        attempt={attempt}
+        bookmarkedQuestionIds={bookmarkedQuestionIds}
+      />
     </PageContainer>
   );
 }

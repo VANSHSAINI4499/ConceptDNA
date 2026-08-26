@@ -4,6 +4,9 @@ import type {
   AttemptReportResponse,
   AttemptResponse,
   AttemptResultResponse,
+  BookmarkListResponse,
+  BookmarkToggleRequest,
+  BookmarkToggleResponse,
   BulkApproveResponse,
   BillingStatusResponse,
   ClassificationJob,
@@ -17,6 +20,8 @@ import type {
   AirPredictionResponse,
   IntegrityReviewResolveRequest,
   LearningDnaResponse,
+  MilestoneProgressResponse,
+  MilestoneStartResponse,
   MistakeBookResponse,
   PaginatedQuestions,
   RecoveryMissionsResponse,
@@ -813,6 +818,61 @@ export async function getMistakeBook(accessToken: string): Promise<MistakeBookRe
   const res = await fetch(`${API_BASE_URL}/mistakes`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Bookmarks (phases_of_question.md Phase 2/3) ---
+
+// Toggle: creates the bookmark if it doesn't exist yet, removes it if it
+// does — the server is the sole authority on the resulting state
+// (response.bookmarked), never assumed from what the caller just clicked.
+export async function toggleBookmark(
+  accessToken: string,
+  body: BookmarkToggleRequest,
+): Promise<BookmarkToggleResponse> {
+  const res = await fetch(`${API_BASE_URL}/bookmarks/toggle`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getBookmarks(accessToken: string): Promise<BookmarkListResponse> {
+  const res = await fetch(`${API_BASE_URL}/bookmarks`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Milestones (phases_of_question.md Phase 4/5) ---
+
+// Real, server-computed unlock/clear state — never a client-side guess at
+// which milestone is unlocked (app/milestones/service.py's
+// compute_milestone_progress is the sole authority).
+export async function getMilestoneProgress(accessToken: string): Promise<MilestoneProgressResponse> {
+  const res = await fetch(`${API_BASE_URL}/milestones`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// Rejected server-side (403 milestone_locked) if this milestone isn't
+// actually unlocked for the student — see app/milestones/router.py.
+export async function startMilestone(accessToken: string, sequenceOrder: number): Promise<MilestoneStartResponse> {
+  const res = await fetch(`${API_BASE_URL}/milestones/${sequenceOrder}/start`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) return parseError(res);
   return res.json();

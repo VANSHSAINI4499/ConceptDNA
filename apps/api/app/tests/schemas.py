@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-TestTypeLiteral = Literal["diagnostic", "practice", "mock"]
+TestTypeLiteral = Literal["diagnostic", "practice", "mock", "milestone"]
 TestStatusLiteral = Literal["in_progress", "submitted", "abandoned"]
 AttemptStatusLiteral = Literal["in_progress", "submitted", "abandoned"]
 DifficultyLiteral = Literal["easy", "medium", "hard"]
@@ -28,9 +28,22 @@ class PracticeConfig(BaseModel):
     chapter: str | None = None
     topic: str | None = None
     count: int = Field(ge=1, le=180)
-    difficulty_mix: dict[DifficultyLiteral, float] = Field(
-        description="Fractions of `count` per difficulty, e.g. {'easy': 0.3, 'medium': 0.5, 'hard': 0.2}."
+    # Optional (Phase 8, phases_of_question.md): when omitted, the server
+    # derives a mix from this student's real TopicMastery for the chosen
+    # subject/topic (app/analytics/mastery.py's recommend_difficulty_mix)
+    # instead of requiring the caller to already know a good one.
+    difficulty_mix: dict[DifficultyLiteral, float] | None = Field(
+        default=None,
+        description="Fractions of `count` per difficulty, e.g. {'easy': 0.3, 'medium': 0.5, 'hard': 0.2}. "
+        "Omit to let the server personalize it from this student's mastery data.",
     )
+    # "Practice Similar" from a bookmark (phases_of_question.md Phase 3):
+    # excludes specific question IDs from selection — e.g. the bookmarked
+    # question itself, so it isn't just re-served. This is a narrow,
+    # explicit exclusion list, not the general "never repeat anything
+    # already seen" policy (that's Phase 7's job, applied by default
+    # across all selection, not opted into per-request like this).
+    exclude_question_ids: list[str] | None = None
 
 
 class TestCreateRequest(BaseModel):

@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import update
 from sqlalchemy.orm import Session, selectinload
 
-from app.analytics.mastery import recompute_topic_mastery_for_attempt
+from app.analytics.mastery import recommend_difficulty_mix, recompute_topic_mastery_for_attempt
 from app.questions.models import Option, Question
 from app.tests.models import Attempt, AttemptAnswer, Test, TestQuestion
 from app.tests.schemas import PracticeConfig
@@ -71,10 +71,23 @@ def _bucket_counts(total: int, mix: dict[str, float]) -> dict[str, int]:
 
 
 def _candidates(
-    db: Session, *, subject: str, chapter: str | None, topic: str | None, difficulty: str | None
+    db: Session,
+    *,
+    subject: str,
+    chapter: str | None,
+    topic: str | None,
+    difficulty: str | None,
+    exclude_question_ids: list[uuid.UUID] | None = None,
 ) -> list[Question]:
     """A Student may only ever be served `approved` questions (Rules.md) —
-    the one hard filter every branch of generate_test goes through."""
+    the one hard filter every branch of generate_test goes through.
+
+    `exclude_question_ids` is a narrow, explicit exclusion list (e.g.
+    "Practice Similar" excluding the bookmarked question it was launched
+    from — phases_of_question.md Phase 3) — not the general "never repeat
+    anything already seen" policy, which is a separate, later concern
+    (Phase 7) applied by default rather than opted into per-request.
+    """
     query = db.query(Question).filter(Question.status == "approved", Question.subject == subject)
     if chapter:
         query = query.filter(Question.chapter == chapter)
@@ -82,7 +95,65 @@ def _candidates(
         query = query.filter(Question.topic == topic)
     if difficulty:
         query = query.filter(Question.difficulty == difficulty)
+    if exclude_question_ids:
+        query = query.filter(Question.id.notin_(exclude_question_ids))
     return query.all()
+
+
+def _seen_question_ids(db: Session, student_id: uuid.UUID) -> set[uuid.UUID]:
+    """Every question ID that has ever appeared in a generated test for
+    this student — across every test type, and regardless of whether the
+    student ever answered it or even submitted that test (Phase 7,
+    phases_of_question.md): being shown a question's stem is "exposure,"
+    not just answering it. A live read over TestQuestion/Test — the same
+    rows every test-generation path already writes — never a separate
+    ledger that could drift out of sync.
+    """
+    rows = (
+        db.query(TestQuestion.question_id)
+        .join(Test, Test.id == TestQuestion.test_id)
+        .filter(Test.student_id == student_id)
+        .all()
+    )
+    return {r[0] for r in rows}
+
+
+def _partition_seen(
+    candidates: list[Question], seen_question_ids: set[uuid.UUID]
+) -> tuple[list[Question], list[Question]]:
+    unseen = [q for q in candidates if q.id not in seen_question_ids]
+    seen = [q for q in candidates if q.id in seen_question_ids]
+    return unseen, seen
+
+
+def _sample_preferring_unseen(
+    unseen: list[Question], seen: list[Question], count: int, *, context: str
+) -> list[Question]:
+    """Draws `count` questions, preferring not-yet-seen ones and only
+    reaching into `seen` (already-exposed questions) to cover a shortfall
+    — a repeat is an honest, logged fallback here, never a silent default
+    (Phase 7, phases_of_question.md: "exclude already-seen questions from
+    new selections by default," not "never show a repeat under any
+    circumstance" — the existing product would otherwise start hard-failing
+    test generation the moment a student's practice history exhausts a
+    narrow topic's supply, which is a worse outcome than an occasional,
+    visible repeat).
+    """
+    if len(unseen) >= count:
+        return random.sample(unseen, count)
+
+    shortfall = count - len(unseen)
+    if len(seen) < shortfall:
+        raise InsufficientQuestionsError(
+            f"Need {count} approved question(s) for {context}, only {len(unseen) + len(seen)} "
+            f"available even allowing repeats of previously-seen questions."
+        )
+    logger.info(
+        "Question pool exhausted for %s — reusing %d previously-seen question(s) to fill "
+        "%d requested (%d fresh, %d repeat).",
+        context, shortfall, count, len(unseen), shortfall,
+    )
+    return unseen + random.sample(seen, shortfall)
 
 
 def _select_questions(
@@ -93,19 +164,37 @@ def _select_questions(
     topic: str | None,
     difficulty: str | None,
     count: int,
+    exclude_question_ids: list[uuid.UUID] | None = None,
+    seen_question_ids: set[uuid.UUID] | None = None,
 ) -> list[Question]:
     """Exact-count selection — used by practice/mock, where a difficulty
     shortfall is a real, user-facing failure (the student explicitly
     configured that mix, or the whole-subject mock pool is just short).
     Diagnostic uses _allocate_with_fallback below instead, precisely
-    because it's a fixed system default the student never chose."""
-    candidates = _candidates(db, subject=subject, chapter=chapter, topic=topic, difficulty=difficulty)
+    because it's a fixed system default the student never chose.
+
+    `exclude_question_ids` (hard, e.g. Phase 3's "Practice Similar"
+    avoiding the bookmarked question) is applied first, unconditionally.
+    `seen_question_ids` (soft — Phase 7's default exposure avoidance) is
+    then applied preferentially on top of whatever that leaves — see
+    _sample_preferring_unseen.
+    """
+    candidates = _candidates(
+        db, subject=subject, chapter=chapter, topic=topic, difficulty=difficulty,
+        exclude_question_ids=exclude_question_ids,
+    )
     if len(candidates) < count:
         raise InsufficientQuestionsError(
             f"Need {count} approved question(s) for subject={subject!r} chapter={chapter!r} "
-            f"topic={topic!r} difficulty={difficulty!r}, only {len(candidates)} available."
+            f"topic={topic!r} difficulty={difficulty!r}, only {len(candidates)} available "
+            f"(after exclusions)."
         )
-    return random.sample(candidates, count)
+    if not seen_question_ids:
+        return random.sample(candidates, count)
+
+    unseen, seen = _partition_seen(candidates, seen_question_ids)
+    context = f"subject={subject!r} chapter={chapter!r} topic={topic!r} difficulty={difficulty!r}"
+    return _sample_preferring_unseen(unseen, seen, count, context=context)
 
 
 def _normalize_weights(weights: dict[str, float]) -> dict[str, float]:
@@ -157,13 +246,23 @@ def _allocate_counts_with_fallback(total: int, mix: dict[str, float], available:
     return allocated
 
 
-def _allocate_with_fallback(db: Session, *, subject: str, mix: dict[str, float], total: int) -> list[Question]:
+def _allocate_with_fallback(
+    db: Session, *, subject: str, mix: dict[str, float], total: int,
+    seen_question_ids: set[uuid.UUID] | None = None,
+) -> list[Question]:
     """Diagnostic-only entry point: fills `total` approved questions for
     `subject`, preferring `mix`'s difficulty proportions but gracefully
     falling back (see _allocate_counts_with_fallback) instead of raising
     just because one difficulty bucket is thin. Only raises when the
     subject's approved supply across ALL difficulties combined is still
-    short of `total` — that's a real, unrecoverable shortage."""
+    short of `total` — that's a real, unrecoverable shortage.
+
+    The difficulty-allocation math below always sizes against the FULL
+    supply per bucket (seen + unseen) — that's the real ceiling on what
+    can be filled at all. `seen_question_ids` only affects which
+    questions are actually drawn once `n` is decided per bucket (Phase 7:
+    prefer unseen, fall back to repeats — see _sample_preferring_unseen).
+    """
     available_questions = {
         difficulty: _candidates(db, subject=subject, chapter=None, topic=None, difficulty=difficulty)
         for difficulty in mix
@@ -179,7 +278,14 @@ def _allocate_with_fallback(db: Session, *, subject: str, mix: dict[str, float],
 
     selected: list[Question] = []
     for difficulty, n in counts.items():
-        if n:
+        if not n:
+            continue
+        if seen_question_ids:
+            unseen, seen = _partition_seen(available_questions[difficulty], seen_question_ids)
+            selected += _sample_preferring_unseen(
+                unseen, seen, n, context=f"subject={subject!r} difficulty={difficulty!r} (diagnostic)"
+            )
+        else:
             selected += random.sample(available_questions[difficulty], n)
     return selected
 
@@ -187,24 +293,52 @@ def _allocate_with_fallback(db: Session, *, subject: str, mix: dict[str, float],
 def generate_test(
     db: Session, student_id: uuid.UUID, test_type: str, config: PracticeConfig | None
 ) -> Test:
+    # Phase 7 (phases_of_question.md): by default, a question already
+    # shown to this student — in any past test, any test type, answered
+    # or not — is avoided in a new selection, falling back to a repeat
+    # only when the fresh supply genuinely can't fill the request (see
+    # _sample_preferring_unseen). One query, computed once per generation
+    # call, reused across every subject/difficulty bucket below.
+    seen_question_ids = _seen_question_ids(db, student_id)
+
     if test_type == "practice":
         if config is None:
             raise ValueError("practice tests require a config")
-        counts = _bucket_counts(config.count, config.difficulty_mix)
+        # Phase 8 (phases_of_question.md): a caller that already knows
+        # what mix it wants (the manual config form's explicit sliders,
+        # Recovery Engine's own inventory-aware single-bucket mix,
+        # Bookmarks' "Practice Similar") keeps deciding for itself —
+        # this only fills in when one wasn't given, from this student's
+        # real TopicMastery, never a fixed default sequence.
+        difficulty_mix = config.difficulty_mix or recommend_difficulty_mix(
+            db, student_id, config.subject, config.topic
+        )
+        counts = _bucket_counts(config.count, difficulty_mix)
+        try:
+            exclude_question_ids = (
+                [uuid.UUID(qid) for qid in config.exclude_question_ids] if config.exclude_question_ids else None
+            )
+        except ValueError as exc:
+            raise ValueError(f"Invalid exclude_question_ids: {exc}") from exc
         selected: list[Question] = []
         for difficulty, n in counts.items():
             if n == 0:
                 continue
             selected += _select_questions(
                 db, subject=config.subject, chapter=config.chapter, topic=config.topic,
-                difficulty=difficulty, count=n,
+                difficulty=difficulty, count=n, exclude_question_ids=exclude_question_ids,
+                seen_question_ids=seen_question_ids,
             )
         test_config = {
             "subject": config.subject,
             "chapter": config.chapter,
             "topic": config.topic,
             "count": config.count,
-            "difficulty_mix": config.difficulty_mix,
+            # The mix actually used, not necessarily what the client sent
+            # — real personalization must be visible in what's persisted,
+            # not silently applied and then hidden behind the original
+            # request shape.
+            "difficulty_mix": difficulty_mix,
             "marking_scheme": DEFAULT_MARKING_SCHEME,
             "duration_seconds": _duration_seconds(len(selected)),
         }
@@ -213,7 +347,8 @@ def generate_test(
         selected = []
         for subject in SUBJECTS:
             selected += _allocate_with_fallback(
-                db, subject=subject, mix=DIAGNOSTIC_DIFFICULTY_MIX, total=DIAGNOSTIC_QUESTIONS_PER_SUBJECT
+                db, subject=subject, mix=DIAGNOSTIC_DIFFICULTY_MIX, total=DIAGNOSTIC_QUESTIONS_PER_SUBJECT,
+                seen_question_ids=seen_question_ids,
             )
         test_config = {
             "questions_per_subject": DIAGNOSTIC_QUESTIONS_PER_SUBJECT,
@@ -229,7 +364,7 @@ def generate_test(
         for subject in SUBJECTS:
             selected += _select_questions(
                 db, subject=subject, chapter=None, topic=None, difficulty=None,
-                count=MOCK_QUESTIONS_PER_SUBJECT,
+                count=MOCK_QUESTIONS_PER_SUBJECT, seen_question_ids=seen_question_ids,
             )
         test_config = {
             "questions_per_subject": MOCK_QUESTIONS_PER_SUBJECT,
@@ -240,6 +375,16 @@ def generate_test(
     else:
         raise ValueError(f"Unknown test_type: {test_type}")
 
+    return _persist_generated_test(db, student_id, test_type, selected, test_config)
+
+
+def _persist_generated_test(
+    db: Session, student_id: uuid.UUID, test_type: str, selected: list[Question], test_config: dict
+) -> Test:
+    """Shared tail for every test-generation path (practice/diagnostic/mock
+    above, and generate_milestone_test below) — one place that actually
+    writes the Test + TestQuestion rows, so a new test type never
+    reimplements this and risks drifting from it."""
     random.shuffle(selected)
 
     test = Test(test_type=test_type, student_id=student_id, config=test_config)
@@ -250,6 +395,35 @@ def generate_test(
     db.commit()
     db.refresh(test)
     return test
+
+
+def generate_milestone_test(db: Session, student_id: uuid.UUID, milestone_config) -> Test:
+    """Official Milestone Test generation (Phase 4, phases_of_question.md):
+    the same natural, uncurated per-subject distribution as `mock` above,
+    sized to milestone_config.question_count (180 by default — real NEET
+    format, 45/subject). Never reachable through generate_test/POST /tests
+    — a test_type of "milestone" there is rejected as "Unknown test_type"
+    (see the else-branch above). This is only ever called from
+    app/milestones/service.py, and only after that module has already
+    confirmed server-side that this specific milestone is unlocked for
+    this student — this function itself does not re-check eligibility.
+    """
+    seen_question_ids = _seen_question_ids(db, student_id)
+    per_subject = milestone_config.question_count // len(SUBJECTS)
+    selected: list[Question] = []
+    for subject in SUBJECTS:
+        selected += _select_questions(
+            db, subject=subject, chapter=None, topic=None, difficulty=None, count=per_subject,
+            seen_question_ids=seen_question_ids,
+        )
+    test_config = {
+        "milestone_config_id": str(milestone_config.id),
+        "sequence_order": milestone_config.sequence_order,
+        "questions_per_subject": per_subject,
+        "marking_scheme": DEFAULT_MARKING_SCHEME,
+        "duration_seconds": _duration_seconds(len(selected)),
+    }
+    return _persist_generated_test(db, student_id, "milestone", selected, test_config)
 
 
 def start_attempt(db: Session, test: Test) -> Attempt:
