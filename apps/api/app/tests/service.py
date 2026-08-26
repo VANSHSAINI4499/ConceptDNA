@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.analytics.mastery import recompute_topic_mastery_for_attempt
 from app.questions.models import Option, Question
@@ -520,3 +520,47 @@ def finalize_attempt(db: Session, attempt: Attempt) -> dict:
         "wrong_count": wrong,
         "unattempted_count": unattempted,
     }
+
+
+def list_student_mistakes(db: Session, student_id: uuid.UUID) -> list[tuple[AttemptAnswer, int]]:
+    """Every question `student_id` has answered incorrectly across their own
+    submitted attempts — the Mistake Book's data source.
+
+    Deliberately not a separate `mistakes` table kept in sync via inserts at
+    submit time: `AttemptAnswer.is_correct` already records exactly this,
+    set once in submit_answer and never touched again, and the existing
+    Test Performance Report already proves it's populated correctly. A
+    second table would just be a second place for the same fact to go
+    stale. This is a read query over that existing data instead.
+
+    `is_correct.is_(False)` (not `is_correct != True`) deliberately excludes
+    unattempted questions, whose `is_correct` is NULL — same "attempted and
+    wrong" semantics finalize_attempt itself uses to count `wrong`.
+
+    The same question missed on more than one attempt collapses to a single
+    entry (the most recent miss) rather than one row per occurrence — see
+    the returned `times_wrong` count for how many times it happened.
+    Filtered strictly by `student_id` (the authenticated Profile.id, the
+    same identity every other /tests and /attempts route already filters
+    by) — one student can never see another's mistakes.
+    """
+    rows = (
+        db.query(AttemptAnswer)
+        .join(Attempt, AttemptAnswer.attempt_id == Attempt.id)
+        .filter(
+            Attempt.student_id == student_id,
+            Attempt.status == "submitted",
+            AttemptAnswer.is_correct.is_(False),
+        )
+        .options(selectinload(AttemptAnswer.attempt))
+        .order_by(AttemptAnswer.answered_at.desc())
+        .all()
+    )
+
+    latest_by_question: dict[uuid.UUID, AttemptAnswer] = {}
+    counts: dict[uuid.UUID, int] = {}
+    for row in rows:
+        counts[row.question_id] = counts.get(row.question_id, 0) + 1
+        latest_by_question.setdefault(row.question_id, row)  # rows are newest-first
+
+    return [(row, counts[row.question_id]) for row in latest_by_question.values()]

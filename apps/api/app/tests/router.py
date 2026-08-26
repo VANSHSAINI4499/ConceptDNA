@@ -16,6 +16,8 @@ from app.tests.schemas import (
     AttemptReportResponse,
     AttemptResponse,
     AttemptResultResponse,
+    MistakeBookResponse,
+    MistakeItem,
     StudentOptionResponse,
     StudentQuestionResponse,
     SubmitAnswerRequest,
@@ -30,11 +32,17 @@ from app.tests.service import (
     attempt_remaining_seconds,
     finalize_attempt,
     generate_test,
+    list_student_mistakes,
     start_attempt,
     submit_answer,
 )
 
 router = APIRouter(prefix="/tests", tags=["tests"])
+
+# Only a real per-question crop is worth showing a student — a "full_page"
+# fallback crop is a whole scanned page with unrelated neighboring questions
+# still visible. Shared by _test_detail_response and the Mistake Book below.
+SHOWABLE_CROP_SOURCES = {"manual", "embedded"}
 
 
 def _test_response(test: Test) -> TestResponse:
@@ -68,12 +76,6 @@ def _test_detail_response(db: Session, test: Test) -> TestDetailResponse:
         .options(selectinload(Question.options))
         .filter(Question.id.in_([tq.question_id for tq in tqs]))
     }
-    # Only a real per-question crop is worth showing a student — a
-    # "full_page" fallback crop is a whole scanned page with unrelated
-    # neighboring questions still visible, not a supporting image for this
-    # question specifically.
-    SHOWABLE_CROP_SOURCES = {"manual", "embedded"}
-
     # The answer key (is_correct per option, explanation per question) is
     # only ever safe to reveal once the test is submitted — the exam-player
     # page already redirects away from a submitted test before rendering,
@@ -345,3 +347,74 @@ def get_attempt_report_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+mistakes_router = APIRouter(prefix="/mistakes", tags=["tests"])
+
+
+@mistakes_router.get("", response_model=MistakeBookResponse)
+def get_mistake_book(
+    student: Profile = Depends(require_active_plan),
+    db: Session = Depends(get_db),
+) -> MistakeBookResponse:
+    """Every question `student` has ever answered incorrectly across their
+    own submitted attempts, aggregated across tests (not scoped to any one
+    test/session — see list_student_mistakes). Built entirely from
+    already-persisted AttemptAnswer/Question/Option rows; nothing here is
+    a separate mistake-tracking table."""
+    wrong_answers = list_student_mistakes(db, student.id)
+    if not wrong_answers:
+        return MistakeBookResponse(items=[], total=0)
+
+    question_ids = {answer.question_id for answer, _ in wrong_answers}
+    questions_by_id = {
+        q.id: q
+        for q in db.query(Question)
+        .options(selectinload(Question.options))
+        .filter(Question.id.in_(question_ids))
+    }
+
+    items: list[MistakeItem] = []
+    for answer, times_wrong in wrong_answers:
+        q = questions_by_id.get(answer.question_id)
+        if q is None:
+            # Question row was hard-deleted after the attempt was recorded
+            # (RESTRICT on the FK makes this practically impossible today,
+            # but a defensive skip beats a 500 on a page a student expects
+            # to always load).
+            continue
+
+        options_by_id = {o.id: o for o in q.options}
+        selected = options_by_id.get(answer.selected_option_id)
+        correct = next((o for o in q.options if o.is_correct), None)
+        crop_source = (q.extra or {}).get("crop_source")
+        image_url = (
+            storage.presigned_url(q.source_page_image_url) if crop_source in SHOWABLE_CROP_SOURCES else None
+        )
+        explanation = (q.extra or {}).get("answer_key", {}).get("explanation")
+
+        items.append(
+            MistakeItem(
+                question_id=str(q.id),
+                test_id=str(answer.attempt.test_id),
+                attempt_id=str(answer.attempt_id),
+                subject=q.subject or "Unknown",
+                chapter=q.chapter,
+                topic=q.topic,
+                difficulty=q.difficulty,
+                question_type=q.question_type,
+                stem_text=q.stem_text,
+                image_url=image_url,
+                selected_option_id=str(selected.id) if selected else None,
+                selected_option_content=selected.content if selected else None,
+                selected_option_label=selected.label if selected else None,
+                correct_option_id=str(correct.id) if correct else None,
+                correct_option_content=correct.content if correct else None,
+                correct_option_label=correct.label if correct else None,
+                explanation=explanation,
+                times_wrong=times_wrong,
+                last_attempted_at=answer.answered_at,
+            )
+        )
+
+    return MistakeBookResponse(items=items, total=len(items))

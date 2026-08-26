@@ -17,6 +17,7 @@ import type {
   AirPredictionResponse,
   IntegrityReviewResolveRequest,
   LearningDnaResponse,
+  MistakeBookResponse,
   PaginatedQuestions,
   RecoveryMissionsResponse,
   QuestionDetailResponse,
@@ -798,6 +799,18 @@ export async function getLearningDna(accessToken: string): Promise<LearningDnaRe
 
 export async function getAirPrediction(accessToken: string): Promise<AirPredictionResponse> {
   const res = await fetch(`${API_BASE_URL}/analytics/air-prediction`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// Aggregated across all of the student's submitted attempts (not scoped to
+// one test/session) — a read view over already-persisted attempt-answer
+// data, never a client-side recomputation from test-result data.
+export async function getMistakeBook(accessToken: string): Promise<MistakeBookResponse> {
+  const res = await fetch(`${API_BASE_URL}/mistakes`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });

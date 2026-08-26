@@ -199,3 +199,39 @@ class AttemptReportResponse(BaseModel):
     difficulty_breakdown: list[DifficultyPerformanceItem]
     question_breakdown: list[QuestionPerformanceItem]
     generated_at: datetime
+
+
+# --- Mistake Book: a read view over already-persisted AttemptAnswer rows
+# (app/tests/service.py's list_student_mistakes), never a separate table —
+# every field here already exists on Question/Option/AttemptAnswer.
+
+
+class MistakeItem(BaseModel):
+    question_id: str
+    test_id: str
+    attempt_id: str
+    subject: str
+    chapter: str | None
+    topic: str | None
+    difficulty: str | None
+    question_type: QuestionTypeLiteral
+    stem_text: str | None
+    image_url: str | None
+    selected_option_id: str | None
+    selected_option_content: str | None
+    selected_option_label: str | None
+    correct_option_id: str | None
+    correct_option_content: str | None
+    correct_option_label: str | None
+    explanation: str | None
+    # How many of the student's submitted attempts have this question
+    # marked wrong — the same question re-answered incorrectly across
+    # multiple tests collapses to one item here (see list_student_mistakes)
+    # rather than one row per occurrence.
+    times_wrong: int
+    last_attempted_at: datetime | None
+
+
+class MistakeBookResponse(BaseModel):
+    items: list[MistakeItem]
+    total: int

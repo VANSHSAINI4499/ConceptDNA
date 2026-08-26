@@ -7,3 +7,4 @@ export * from "./attempts";
 export * from "./ingestion";
 export * from "./analytics";
 export * from "./recovery";
+export * from "./mistakes";
