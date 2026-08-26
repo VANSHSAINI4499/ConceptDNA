@@ -147,3 +147,74 @@ def test_analytics_aggregates_only_submitted_attempts_for_authenticated_student(
     assert res.progression[0].score == 3.0
     assert res.progression[0].accuracy_percentage == 50.0
     assert res.progression[0].time_spent_seconds == 110
+    assert res.progression[0].subject is None  # test.config has no "subject" key here
+
+
+def test_progression_carries_the_practice_subject_and_excludes_it_when_nothing_answered():
+    """Regression coverage for the Progress page (previously a fully static
+    page, never wired to this data at all): a practice test's chosen
+    subject must flow through to TestProgressionItem so /student/progress
+    can group/label points the same way Test History already does
+    (history-client.tsx's `config.subject || "All Subjects"`), and a
+    diagnostic with zero answered questions must come back with
+    accuracy_percentage=None so the Progress page can exclude it rather
+    than plotting a fabricated 0%."""
+    student = _make_student()
+
+    db = MagicMock()
+    mock_query = MagicMock()
+    mock_options = MagicMock()
+    mock_filtered = MagicMock()
+    db.query.return_value = mock_query
+    mock_query.options.return_value = mock_options
+    mock_options.filter.return_value = mock_filtered
+
+    physics_test = MagicMock(spec=Test)
+    physics_test.id = uuid.uuid4()
+    physics_test.test_type = "practice"
+    physics_test.config = {"subject": "Physics", "marking_scheme": {"correct": 4, "wrong": -1}}
+    physics_test.questions = [MagicMock()]
+
+    diagnostic_test = MagicMock(spec=Test)
+    diagnostic_test.id = uuid.uuid4()
+    diagnostic_test.test_type = "diagnostic"
+    diagnostic_test.config = {"marking_scheme": {"correct": 4, "wrong": -1}}
+    diagnostic_test.questions = [MagicMock() for _ in range(40)]
+
+    physics_attempt = MagicMock(spec=Attempt)
+    physics_attempt.id = uuid.uuid4()
+    physics_attempt.student_id = student.id
+    physics_attempt.status = "submitted"
+    physics_attempt.score = 3.0
+    physics_attempt.submitted_at = datetime(2026, 8, 26, 10, 0, 0)
+    physics_attempt.test = physics_test
+    physics_attempt.answers = []  # not relevant to this assertion
+
+    diagnostic_attempt = MagicMock(spec=Attempt)
+    diagnostic_attempt.id = uuid.uuid4()
+    diagnostic_attempt.student_id = student.id
+    diagnostic_attempt.status = "submitted"
+    diagnostic_attempt.score = 25.0
+    diagnostic_attempt.submitted_at = datetime(2026, 8, 26, 11, 0, 0)
+    diagnostic_attempt.test = diagnostic_test
+    diagnostic_attempt.answers = []  # nothing actually answered
+
+    mock_filtered.order_by.return_value.all.return_value = [physics_attempt, diagnostic_attempt]
+
+    def query_side_effect(model):
+        m = MagicMock()
+        if model == Question:
+            m.filter.return_value.all.return_value = []
+            return m
+        m.options.return_value = mock_options
+        return m
+
+    db.query.side_effect = query_side_effect
+
+    res = compute_student_analytics(db, student.id)
+
+    by_test_type = {p.test_type: p for p in res.progression}
+    assert by_test_type["practice"].subject == "Physics"
+    assert by_test_type["diagnostic"].subject is None
+    # Zero answered questions -> no usable accuracy, not a fabricated 0%.
+    assert by_test_type["diagnostic"].accuracy_percentage is None

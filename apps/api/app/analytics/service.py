@@ -219,6 +219,7 @@ def compute_student_analytics(db: Session, student_id: uuid.UUID) -> StudentAnal
                 max_possible_score=max_possible,
                 accuracy_percentage=att_acc,
                 time_spent_seconds=tot_time,
+                subject=(test.config or {}).get("subject"),
             )
         )
 

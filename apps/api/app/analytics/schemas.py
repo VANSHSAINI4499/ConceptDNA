@@ -44,6 +44,11 @@ class TestProgressionItem(BaseModel):
     max_possible_score: int
     accuracy_percentage: float | None = None
     time_spent_seconds: int
+    # The practice subject the student chose (Test.config["subject"] — see
+    # app/tests/service.py's generate_test). None for diagnostic/mock, which
+    # span all subjects — same "All Subjects" convention Test History
+    # already uses (history-client.tsx: `config.subject || "All Subjects"`).
+    subject: str | None = None
 
 
 class StudentAnalyticsResponse(BaseModel):

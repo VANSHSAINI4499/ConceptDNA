@@ -40,6 +40,9 @@ export interface TestProgressionItem {
   max_possible_score: number;
   accuracy_percentage: number | null;
   time_spent_seconds: number;
+  // The practice subject chosen for this test; null for diagnostic/mock
+  // (spans all subjects) — same "All Subjects" convention Test History uses.
+  subject: string | null;
 }
 
 export interface StudentAnalyticsResponse {
