@@ -105,7 +105,7 @@ def test_allocate_with_fallback_returns_exactly_total_questions_no_duplicates_bo
     pools = {"easy": [_fake_question() for _ in range(50)], "medium": [_fake_question() for _ in range(50)], "hard": [_fake_question()]}
     db = _mock_db_with_pools(pools)
 
-    selected = _allocate_with_fallback(db, subject="Botany", mix=DIAGNOSTIC_DIFFICULTY_MIX, total=10)
+    selected = _allocate_with_fallback(db, standard="11th", subject="Botany", mix=DIAGNOSTIC_DIFFICULTY_MIX, total=10)
 
     assert len(selected) == 10
     assert len({q.id for q in selected}) == 10  # no duplicate question IDs
@@ -117,4 +117,4 @@ def test_allocate_with_fallback_raises_when_subject_truly_lacks_supply():
     db = _mock_db_with_pools(pools)
 
     with pytest.raises(InsufficientQuestionsError):
-        _allocate_with_fallback(db, subject="Botany", mix=DIAGNOSTIC_DIFFICULTY_MIX, total=10)
+        _allocate_with_fallback(db, standard="11th", subject="Botany", mix=DIAGNOSTIC_DIFFICULTY_MIX, total=10)

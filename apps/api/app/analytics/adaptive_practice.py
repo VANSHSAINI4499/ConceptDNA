@@ -426,12 +426,16 @@ def _allocate_baseline_pools(
     return slices
 
 
-def _list_approved_topics(db: Session, subject: str, chapter: str | None) -> dict[str, str | None]:
+def _list_approved_topics(db: Session, standard: str, subject: str, chapter: str | None) -> dict[str, str | None]:
     """Every distinct topic with real approved-question coverage in this
-    subject (optionally narrowed to one chapter, matching whatever scope
-    the student already picked) — topic -> its chapter."""
+    standard+subject (optionally narrowed to one chapter, matching whatever
+    scope the student already picked) — topic -> its chapter. Standard-
+    filtered (Phase 9) — without it, a student could be shown a topic here
+    that has coverage in the bank overall but none for their own standard,
+    then hit "insufficient questions" the moment they picked it."""
     query = db.query(Question.topic, Question.chapter).filter(
-        Question.status == "approved", Question.subject == subject, Question.topic.isnot(None)
+        Question.status == "approved", Question.standard == standard, Question.subject == subject,
+        Question.topic.isnot(None),
     )
     if chapter:
         query = query.filter(Question.chapter == chapter)
@@ -444,6 +448,7 @@ def _list_approved_topics(db: Session, subject: str, chapter: str | None) -> dic
 def _draw_with_fallback_expansion(
     db: Session,
     *,
+    standard: str,
     subject: str,
     chapter: str | None,
     topic: str | None,
@@ -499,8 +504,8 @@ def _draw_with_fallback_expansion(
         if remaining <= 0:
             break
         candidates = _candidates(
-            db, subject=subject, chapter=tier["chapter"], topic=tier["topic"], difficulty=tier["difficulty"],
-            exclude_question_ids=already_excluded,
+            db, standard=standard, subject=subject, chapter=tier["chapter"], topic=tier["topic"],
+            difficulty=tier["difficulty"], exclude_question_ids=already_excluded,
         )
         unseen, seen_pool = _partition_seen(candidates, seen_question_ids)
         take = min(remaining, len(unseen))
@@ -531,6 +536,7 @@ def _draw_with_fallback_expansion(
 def select_adaptive_practice_questions(
     db: Session,
     student_id: uuid.UUID,
+    standard: str,
     subject: str,
     count: int,
     seen_question_ids: set[uuid.UUID],
@@ -539,7 +545,10 @@ def select_adaptive_practice_questions(
     """"AI Recommended" Practice selection — the top-level orchestrator.
     Only reached from app/tests/service.py's generate_test when the
     caller specified a subject (optionally a chapter) but no topic and no
-    difficulty_mix.
+    difficulty_mix. `standard` is the caller's already-validated
+    student.standard (Phase 9) — this function trusts it rather than
+    re-fetching, since generate_test is the only real caller and already
+    did that lookup.
 
     Returns (selected_questions, debug_info); debug_info is persisted
     into Test.config["adaptive_selection"] by the caller so which
@@ -547,7 +556,7 @@ def select_adaptive_practice_questions(
     "personalization must be visible in what's persisted" principle
     Phase 8 already established, never applied silently.
     """
-    topics_by_name = _list_approved_topics(db, subject, chapter)
+    topics_by_name = _list_approved_topics(db, standard, subject, chapter)
 
     profiles = {
         topic: compute_topic_performance_profile(db, student_id, subject, topic, topic_chapter, seen_question_ids)
@@ -564,8 +573,9 @@ def select_adaptive_practice_questions(
         if slice_["count"] <= 0:
             continue
         picked = _draw_with_fallback_expansion(
-            db, subject=subject, chapter=slice_["chapter"], topic=slice_["topic"], difficulty=slice_["difficulty"],
-            count=slice_["count"], exclude_question_ids=already_selected_ids, seen_question_ids=seen_question_ids,
+            db, standard=standard, subject=subject, chapter=slice_["chapter"], topic=slice_["topic"],
+            difficulty=slice_["difficulty"], count=slice_["count"], exclude_question_ids=already_selected_ids,
+            seen_question_ids=seen_question_ids,
             context=f"{slice_['pool']} pool ({slice_['topic']}, subject={subject!r})",
         )
         selected += picked
@@ -578,9 +588,9 @@ def select_adaptive_practice_questions(
     # exactly `count`, never silently fewer.
     if len(selected) < count:
         topup = _draw_with_fallback_expansion(
-            db, subject=subject, chapter=chapter, topic=None, difficulty=None, count=count - len(selected),
-            exclude_question_ids=already_selected_ids, seen_question_ids=seen_question_ids,
-            context=f"top-up (subject={subject!r})",
+            db, standard=standard, subject=subject, chapter=chapter, topic=None, difficulty=None,
+            count=count - len(selected), exclude_question_ids=already_selected_ids,
+            seen_question_ids=seen_question_ids, context=f"top-up (subject={subject!r})",
         )
         selected += topup
         if topup:

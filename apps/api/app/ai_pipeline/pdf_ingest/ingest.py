@@ -1,0 +1,81 @@
+"""Full ingestion orchestration (plan §4): UPLOAD -> EXTRACT -> PARSE -> MAP
+-> VALIDATE -> (DEDUPLICATE is inside VALIDATE, check 7) -> report. Stops
+before STORE/EMBED (Phase 8+) — nothing here writes to a database.
+
+Takes the two uploaded files as an unordered pair and uses pairing.py's own
+resolved indices to figure out which is the question paper and which is the
+answer-key/solutions doc — never assumes the caller already sorted them,
+matching the plan's "file pairing" requirement being meaningful rather than
+a formality.
+"""
+
+from dataclasses import dataclass
+
+from app.ai_pipeline.pdf_ingest.mapping import MappingResult, map_extraction
+from app.ai_pipeline.pdf_ingest.pairing import PairingOutcome, PairingResult, pair_documents
+from app.ai_pipeline.pdf_ingest.pipeline import ExtractionResult, extract
+from app.ai_pipeline.pdf_ingest.report import build_report
+from app.ai_pipeline.renderer import extract_text_layer
+from app.ai_pipeline.pdf_ingest.validation import ValidationSummary, validate_extraction
+
+
+@dataclass(frozen=True)
+class UploadedFile:
+    filename: str
+    content: bytes
+
+
+@dataclass(frozen=True)
+class IngestionRunResult:
+    report: dict
+    pairing: PairingResult
+    extraction: ExtractionResult | None
+    mapping: MappingResult | None
+    validation: ValidationSummary | None
+
+
+def run_ingestion(
+    file_a: UploadedFile,
+    file_b: UploadedFile,
+    *,
+    admin_selected_standard: str,
+    subject_fixed_range_fallback: dict[str, tuple[int, int]] | None = None,
+    expected_max: int = 180,
+    existing_fingerprints: frozenset[str] = frozenset(),
+) -> IngestionRunResult:
+    pairing = pair_documents(
+        file_a.filename, extract_text_layer(file_a.content, 1), file_b.filename, extract_text_layer(file_b.content, 1)
+    )
+
+    if pairing.outcome is not PairingOutcome.PAIRED:
+        return IngestionRunResult(
+            report={
+                "success": False,
+                "status": "needs_review",
+                "errors": [f"pairing failed: {'; '.join(pairing.reasons)}"],
+            },
+            pairing=pairing,
+            extraction=None,
+            mapping=None,
+            validation=None,
+        )
+
+    files = [file_a, file_b]
+    question_bytes = files[pairing.question_document_index].content
+    solution_bytes = files[pairing.solution_document_index].content
+
+    extraction = extract(question_bytes, solution_bytes, expected_max_questions=expected_max)
+    mapping = map_extraction(
+        extraction,
+        admin_selected_standard=admin_selected_standard,
+        subject_fixed_range_fallback=subject_fixed_range_fallback,
+        expected_max=expected_max,
+    )
+    validation = validate_extraction(
+        mapping, pairing, expected_max=expected_max, existing_fingerprints=existing_fingerprints
+    )
+    report = build_report(mapping, validation)
+
+    return IngestionRunResult(
+        report=report, pairing=pairing, extraction=extraction, mapping=mapping, validation=validation
+    )

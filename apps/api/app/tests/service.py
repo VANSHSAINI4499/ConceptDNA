@@ -16,11 +16,41 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session, selectinload
 
 from app.analytics.mastery import recommend_difficulty_mix, recompute_topic_mastery_for_attempt
+from app.auth.models import Profile
 from app.questions.models import Option, Question
 from app.tests.models import Attempt, AttemptAnswer, Test, TestQuestion
 from app.tests.schemas import PracticeConfig
 
 logger = logging.getLogger("tests")
+
+
+class StudentStandardNotSetError(ValueError):
+    """QUESTION-BANK-PIPELINE-PLAN.md Phase 9: a student's candidate pool
+    is standard-partitioned now — Question.standard == student.standard is
+    a required filter, not optional. profiles.standard is nullable
+    (Phase 3) for a real reason (1,811 existing questions and every
+    existing student had no value until the Phase 9 backfill), but
+    generating a test for a student who still has none must fail loudly
+    with a clear, actionable message — never silently return zero
+    candidates with no explanation, which is exactly the bug this
+    exception exists to prevent. Subclasses ValueError so the existing
+    generic `except ValueError` handlers in tests/router.py and
+    milestones/router.py already turn this into a clear 400 with no router
+    changes needed.
+    """
+
+    def __init__(self, student_id: uuid.UUID):
+        super().__init__(
+            f"Student {student_id} has no standard set (11th/12th/dropper) — "
+            "cannot generate a standard-partitioned test until their profile is complete."
+        )
+
+
+def _require_student_standard(db: Session, student_id: uuid.UUID) -> str:
+    student = db.get(Profile, student_id)
+    if student is None or student.standard is None:
+        raise StudentStandardNotSetError(student_id)
+    return student.standard
 
 SUBJECTS = ("Physics", "Chemistry", "Botany", "Zoology")
 
@@ -73,6 +103,7 @@ def _bucket_counts(total: int, mix: dict[str, float]) -> dict[str, int]:
 def _candidates(
     db: Session,
     *,
+    standard: str,
     subject: str,
     chapter: str | None,
     topic: str | None,
@@ -81,6 +112,10 @@ def _candidates(
 ) -> list[Question]:
     """A Student may only ever be served `approved` questions (Rules.md) —
     the one hard filter every branch of generate_test goes through.
+    `standard` is the other hard filter (Phase 9, QUESTION-BANK-PIPELINE-
+    PLAN.md) — a required kwarg, not optional, so a future call site can't
+    silently forget it and reintroduce the empty-pool bug this phase exists
+    to fix.
 
     `exclude_question_ids` is a narrow, explicit exclusion list (e.g.
     "Practice Similar" excluding the bookmarked question it was launched
@@ -88,7 +123,9 @@ def _candidates(
     anything already seen" policy, which is a separate, later concern
     (Phase 7) applied by default rather than opted into per-request.
     """
-    query = db.query(Question).filter(Question.status == "approved", Question.subject == subject)
+    query = db.query(Question).filter(
+        Question.status == "approved", Question.standard == standard, Question.subject == subject
+    )
     if chapter:
         query = query.filter(Question.chapter == chapter)
     if topic:
@@ -159,6 +196,7 @@ def _sample_preferring_unseen(
 def _select_questions(
     db: Session,
     *,
+    standard: str,
     subject: str,
     chapter: str | None,
     topic: str | None,
@@ -180,20 +218,20 @@ def _select_questions(
     _sample_preferring_unseen.
     """
     candidates = _candidates(
-        db, subject=subject, chapter=chapter, topic=topic, difficulty=difficulty,
+        db, standard=standard, subject=subject, chapter=chapter, topic=topic, difficulty=difficulty,
         exclude_question_ids=exclude_question_ids,
     )
     if len(candidates) < count:
         raise InsufficientQuestionsError(
-            f"Need {count} approved question(s) for subject={subject!r} chapter={chapter!r} "
-            f"topic={topic!r} difficulty={difficulty!r}, only {len(candidates)} available "
-            f"(after exclusions)."
+            f"Need {count} approved question(s) for standard={standard!r} subject={subject!r} "
+            f"chapter={chapter!r} topic={topic!r} difficulty={difficulty!r}, only {len(candidates)} "
+            f"available (after exclusions)."
         )
     if not seen_question_ids:
         return random.sample(candidates, count)
 
     unseen, seen = _partition_seen(candidates, seen_question_ids)
-    context = f"subject={subject!r} chapter={chapter!r} topic={topic!r} difficulty={difficulty!r}"
+    context = f"standard={standard!r} subject={subject!r} chapter={chapter!r} topic={topic!r} difficulty={difficulty!r}"
     return _sample_preferring_unseen(unseen, seen, count, context=context)
 
 
@@ -247,7 +285,7 @@ def _allocate_counts_with_fallback(total: int, mix: dict[str, float], available:
 
 
 def _allocate_with_fallback(
-    db: Session, *, subject: str, mix: dict[str, float], total: int,
+    db: Session, *, standard: str, subject: str, mix: dict[str, float], total: int,
     seen_question_ids: set[uuid.UUID] | None = None,
 ) -> list[Question]:
     """Diagnostic-only entry point: fills `total` approved questions for
@@ -264,7 +302,7 @@ def _allocate_with_fallback(
     prefer unseen, fall back to repeats — see _sample_preferring_unseen).
     """
     available_questions = {
-        difficulty: _candidates(db, subject=subject, chapter=None, topic=None, difficulty=difficulty)
+        difficulty: _candidates(db, standard=standard, subject=subject, chapter=None, topic=None, difficulty=difficulty)
         for difficulty in mix
     }
     counts = _allocate_counts_with_fallback(total, mix, {d: len(qs) for d, qs in available_questions.items()})
@@ -272,8 +310,8 @@ def _allocate_with_fallback(
     total_allocated = sum(counts.values())
     if total_allocated < total:
         raise InsufficientQuestionsError(
-            f"Need {total} approved question(s) for subject={subject!r}, only {total_allocated} "
-            f"available across all difficulty levels."
+            f"Need {total} approved question(s) for standard={standard!r} subject={subject!r}, only "
+            f"{total_allocated} available across all difficulty levels."
         )
 
     selected: list[Question] = []
@@ -293,6 +331,12 @@ def _allocate_with_fallback(
 def generate_test(
     db: Session, student_id: uuid.UUID, test_type: str, config: PracticeConfig | None
 ) -> Test:
+    # Phase 9 (QUESTION-BANK-PIPELINE-PLAN.md): every candidate query below
+    # is standard-partitioned — fetched and validated once, here, rather
+    # than trusted from each individual call site, so a future caller can't
+    # forget it and silently reintroduce an empty candidate pool.
+    standard = _require_student_standard(db, student_id)
+
     # Phase 7 (phases_of_question.md): by default, a question already
     # shown to this student — in any past test, any test type, answered
     # or not — is avoided in a new selection, falling back to a repeat
@@ -323,7 +367,7 @@ def generate_test(
             from app.analytics.adaptive_practice import select_adaptive_practice_questions
 
             selected, adaptive_debug = select_adaptive_practice_questions(
-                db, student_id, config.subject, config.count, seen_question_ids, chapter=config.chapter,
+                db, student_id, standard, config.subject, config.count, seen_question_ids, chapter=config.chapter,
             )
             difficulty_mix = None
         else:
@@ -349,7 +393,7 @@ def generate_test(
                 if n == 0:
                     continue
                 selected += _select_questions(
-                    db, subject=config.subject, chapter=config.chapter, topic=config.topic,
+                    db, standard=standard, subject=config.subject, chapter=config.chapter, topic=config.topic,
                     difficulty=difficulty, count=n, exclude_question_ids=exclude_question_ids,
                     seen_question_ids=seen_question_ids,
                 )
@@ -375,8 +419,8 @@ def generate_test(
         selected = []
         for subject in SUBJECTS:
             selected += _allocate_with_fallback(
-                db, subject=subject, mix=DIAGNOSTIC_DIFFICULTY_MIX, total=DIAGNOSTIC_QUESTIONS_PER_SUBJECT,
-                seen_question_ids=seen_question_ids,
+                db, standard=standard, subject=subject, mix=DIAGNOSTIC_DIFFICULTY_MIX,
+                total=DIAGNOSTIC_QUESTIONS_PER_SUBJECT, seen_question_ids=seen_question_ids,
             )
         test_config = {
             "questions_per_subject": DIAGNOSTIC_QUESTIONS_PER_SUBJECT,
@@ -391,7 +435,7 @@ def generate_test(
         selected = []
         for subject in SUBJECTS:
             selected += _select_questions(
-                db, subject=subject, chapter=None, topic=None, difficulty=None,
+                db, standard=standard, subject=subject, chapter=None, topic=None, difficulty=None,
                 count=MOCK_QUESTIONS_PER_SUBJECT, seen_question_ids=seen_question_ids,
             )
         test_config = {
@@ -436,13 +480,14 @@ def generate_milestone_test(db: Session, student_id: uuid.UUID, milestone_config
     confirmed server-side that this specific milestone is unlocked for
     this student — this function itself does not re-check eligibility.
     """
+    standard = _require_student_standard(db, student_id)
     seen_question_ids = _seen_question_ids(db, student_id)
     per_subject = milestone_config.question_count // len(SUBJECTS)
     selected: list[Question] = []
     for subject in SUBJECTS:
         selected += _select_questions(
-            db, subject=subject, chapter=None, topic=None, difficulty=None, count=per_subject,
-            seen_question_ids=seen_question_ids,
+            db, standard=standard, subject=subject, chapter=None, topic=None, difficulty=None,
+            count=per_subject, seen_question_ids=seen_question_ids,
         )
     test_config = {
         "milestone_config_id": str(milestone_config.id),

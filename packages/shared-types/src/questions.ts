@@ -72,6 +72,9 @@ export interface QuestionListItem {
   upload_id: string | null;
   source_page_number: number | null;
   source_question_number: number | null;
+  // Printed number on the source paper — the pdf_ingest pipeline's
+  // deterministic anchor. Null for old vision-pipeline rows.
+  question_number: number | null;
   question_type: QuestionType;
   subject: string | null;
   chapter: string | null;
@@ -156,6 +159,7 @@ export interface QuestionDetailResponse {
   upload_id: string | null;
   source_page_number: number | null;
   source_question_number: number | null;
+  question_number: number | null;
   question_type: QuestionType;
   stem_text: string | null;
   options: QuestionOption[];
@@ -180,6 +184,9 @@ export interface QuestionDetailResponse {
   classification_uncertainty_notes: string | null;
   crop_source: CropSource | null;
   image_url: string;
+  // Rendered SOLUTION-PDF page for a pdf_ingest question's worked solution;
+  // shown in the editor as the reference for a manual explanation fix.
+  solution_image_url: string | null;
   validation_model: string | null;
   validation_notes: ValidationNotes | null;
   answer_key_model: string | null;

@@ -171,6 +171,28 @@ def test_generate_test_rejects_milestone_type_directly():
         generate_test(MagicMock(), uuid.uuid4(), "milestone", config=None)
 
 
+def test_start_milestone_returns_400_when_student_standard_not_set(monkeypatch):
+    """Phase 9 (QUESTION-BANK-PIPELINE-PLAN.md): a raw StudentStandardNotSetError
+    escaping this router would be an unhandled 500 (Rules.md: no bare
+    500s) — must be caught and turned into a clear 400."""
+    from app.tests.service import StudentStandardNotSetError
+
+    db = MagicMock()
+    config = _config(1)
+    monkeypatch.setattr("app.milestones.router.get_milestone_config", lambda db, seq: config)
+    monkeypatch.setattr("app.milestones.router.is_milestone_unlocked", lambda db, sid, seq: True)
+
+    def raise_not_set(db, sid, cfg):
+        raise StudentStandardNotSetError(sid)
+
+    monkeypatch.setattr("app.milestones.router.generate_milestone_test", raise_not_set)
+
+    with pytest.raises(HTTPException) as exc_info:
+        start_milestone_test(sequence_order=1, student=MagicMock(id=uuid.uuid4()), db=db)
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail["code"] == "standard_not_set"
+
+
 def test_start_milestone_generates_a_test_once_unlocked(monkeypatch):
     db = MagicMock()
     config = _config(1)

@@ -11,8 +11,10 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.analytics.models import TopicMastery
+from app.auth.models import Profile
 from app.questions.models import Question
 from app.recovery_engine.schemas import RecoveryMission, RecoveryMissionsResponse
+from app.tests.service import StudentStandardNotSetError
 
 # Below this many attempted questions, a low accuracy reading is as
 # likely to be a small-sample fluke as a real weakness — matches half of
@@ -37,10 +39,13 @@ def _reason(m: TopicMastery) -> str:
     return f"{round(m.accuracy_mastery)}% accuracy across {m.questions_attempted} attempted questions"
 
 
-def _approved_inventory(db: Session, subject: str, topic: str) -> dict[str, int]:
+def _approved_inventory(db: Session, standard: str, subject: str, topic: str) -> dict[str, int]:
     rows = (
         db.query(Question.difficulty, func.count(Question.id))
-        .filter(Question.status == "approved", Question.subject == subject, Question.topic == topic)
+        .filter(
+            Question.status == "approved", Question.standard == standard, Question.subject == subject,
+            Question.topic == topic,
+        )
         .group_by(Question.difficulty)
         .all()
     )
@@ -70,6 +75,14 @@ def _suggested_session(inventory: dict[str, int]) -> tuple[int, dict[str, float]
 
 
 def get_recovery_missions(db: Session, student_id: uuid.UUID) -> RecoveryMissionsResponse:
+    # Phase 9 (QUESTION-BANK-PIPELINE-PLAN.md): raised loudly, never a
+    # silent empty-missions response that would look identical to "no weak
+    # topics yet" — see StudentStandardNotSetError's own docstring.
+    student = db.get(Profile, student_id)
+    if student is None or student.standard is None:
+        raise StudentStandardNotSetError(student_id)
+    standard = student.standard
+
     all_rows = db.query(TopicMastery).filter_by(student_id=student_id).all()
     weak = [
         m for m in all_rows if m.confidence >= MIN_CONFIDENCE and m.accuracy_mastery < WEAK_ACCURACY_THRESHOLD
@@ -80,7 +93,7 @@ def get_recovery_missions(db: Session, student_id: uuid.UUID) -> RecoveryMission
     for m in weak:
         if len(missions) >= MAX_MISSIONS:
             break
-        session = _suggested_session(_approved_inventory(db, m.subject, m.topic))
+        session = _suggested_session(_approved_inventory(db, standard, m.subject, m.topic))
         if session is None:
             # Genuinely weak, but not enough approved question inventory
             # yet to build a real practice session — skip rather than

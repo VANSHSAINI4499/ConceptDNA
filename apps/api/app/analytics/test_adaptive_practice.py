@@ -282,7 +282,7 @@ def test_baseline_pools_sum_to_the_requested_total():
 def _candidates_by_tier(tier_results: dict[tuple, list]):
     """Monkeypatch target for app.analytics.adaptive_practice._candidates
     — tier_results keyed by (chapter, topic, difficulty)."""
-    def fake_candidates(db, *, subject, chapter, topic, difficulty, exclude_question_ids=None):
+    def fake_candidates(db, *, standard, subject, chapter, topic, difficulty, exclude_question_ids=None):
         pool = tier_results.get((chapter, topic, difficulty), [])
         excluded = set(exclude_question_ids or [])
         return [q for q in pool if q.id not in excluded]
@@ -296,8 +296,8 @@ def test_draw_prefers_the_exact_tier_when_it_has_enough_unseen_supply(monkeypatc
         _candidates_by_tier({("Ch1", "Mechanics", "medium"): exact_tier_questions}),
     )
     result = _draw_with_fallback_expansion(
-        MagicMock(), subject="Physics", chapter="Ch1", topic="Mechanics", difficulty="medium", count=3,
-        exclude_question_ids=[], seen_question_ids=set(), context="test",
+        MagicMock(), standard="11th", subject="Physics", chapter="Ch1", topic="Mechanics", difficulty="medium",
+        count=3, exclude_question_ids=[], seen_question_ids=set(), context="test",
     )
     assert len(result) == 3
     assert all(q in exact_tier_questions for q in result)
@@ -318,8 +318,8 @@ def test_draw_expands_to_chapter_then_subject_when_the_exact_topic_is_short():
     ap._candidates = _candidates_by_tier(tier_map)
     try:
         result = _draw_with_fallback_expansion(
-            MagicMock(), subject="Physics", chapter="Ch1", topic="Mechanics", difficulty="medium", count=3,
-            exclude_question_ids=[], seen_question_ids=set(), context="test",
+            MagicMock(), standard="11th", subject="Physics", chapter="Ch1", topic="Mechanics", difficulty="medium",
+            count=3, exclude_question_ids=[], seen_question_ids=set(), context="test",
         )
     finally:
         ap._candidates = original
@@ -344,8 +344,8 @@ def test_draw_falls_back_to_a_repeat_only_as_the_last_resort():
     })
     try:
         result = _draw_with_fallback_expansion(
-            MagicMock(), subject="Physics", chapter="Ch1", topic="Mechanics", difficulty="medium", count=2,
-            exclude_question_ids=[], seen_question_ids={seen_q.id}, context="test",
+            MagicMock(), standard="11th", subject="Physics", chapter="Ch1", topic="Mechanics", difficulty="medium",
+            count=2, exclude_question_ids=[], seen_question_ids={seen_q.id}, context="test",
         )
     finally:
         ap._candidates = original
@@ -360,8 +360,8 @@ def test_draw_raises_when_even_every_tier_and_every_repeat_is_exhausted():
     try:
         with pytest.raises(InsufficientQuestionsError):
             _draw_with_fallback_expansion(
-                MagicMock(), subject="Physics", chapter=None, topic=None, difficulty=None, count=5,
-                exclude_question_ids=[], seen_question_ids=set(), context="test",
+                MagicMock(), standard="11th", subject="Physics", chapter=None, topic=None, difficulty=None,
+                count=5, exclude_question_ids=[], seen_question_ids=set(), context="test",
             )
     finally:
         ap._candidates = original
@@ -379,7 +379,7 @@ def test_select_adaptive_practice_questions_never_duplicates_across_pools(monkey
 
     monkeypatch.setattr(
         "app.analytics.adaptive_practice._list_approved_topics",
-        lambda db, subject, chapter: {"Mechanics": "Physics I", "Optics": "Physics II"},
+        lambda db, standard, subject, chapter: {"Mechanics": "Physics I", "Optics": "Physics II"},
     )
     monkeypatch.setattr(
         "app.analytics.adaptive_practice.compute_topic_performance_profile",
@@ -391,7 +391,7 @@ def test_select_adaptive_practice_questions_never_duplicates_across_pools(monkey
 
     call_log = []
 
-    def fake_draw(db, *, subject, chapter, topic, difficulty, count, exclude_question_ids, seen_question_ids, context):
+    def fake_draw(db, *, standard, subject, chapter, topic, difficulty, count, exclude_question_ids, seen_question_ids, context):
         call_log.append((topic, count, list(exclude_question_ids)))
         # Always offer the SAME shared_question first, plus enough unique
         # filler — but never one already excluded (mirrors real exposure
@@ -403,7 +403,7 @@ def test_select_adaptive_practice_questions_never_duplicates_across_pools(monkey
     monkeypatch.setattr("app.analytics.adaptive_practice._draw_with_fallback_expansion", fake_draw)
 
     selected, debug = select_adaptive_practice_questions(
-        MagicMock(), uuid.uuid4(), "Physics", 10, seen_question_ids=set(),
+        MagicMock(), uuid.uuid4(), "11th", "Physics", 10, seen_question_ids=set(),
     )
 
     ids = [q.id for q in selected]
@@ -413,7 +413,7 @@ def test_select_adaptive_practice_questions_never_duplicates_across_pools(monkey
 
 def test_select_adaptive_practice_questions_tops_up_when_pools_underfill(monkeypatch):
     monkeypatch.setattr(
-        "app.analytics.adaptive_practice._list_approved_topics", lambda db, subject, chapter: {}
+        "app.analytics.adaptive_practice._list_approved_topics", lambda db, standard, subject, chapter: {}
     )
     monkeypatch.setattr(
         "app.analytics.adaptive_practice.allocate_practice_pools", lambda count, profiles, topics: ([], "baseline")
@@ -424,6 +424,6 @@ def test_select_adaptive_practice_questions_tops_up_when_pools_underfill(monkeyp
         lambda *a, **kw: topup_questions[: kw["count"]],
     )
 
-    selected, debug = select_adaptive_practice_questions(MagicMock(), uuid.uuid4(), "Physics", 5, set())
+    selected, debug = select_adaptive_practice_questions(MagicMock(), uuid.uuid4(), "11th", "Physics", 5, set())
     assert len(selected) == 5
     assert any(p["pool"] == "topup" for p in debug["pools"])

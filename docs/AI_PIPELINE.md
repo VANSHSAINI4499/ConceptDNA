@@ -20,6 +20,8 @@ Before stage-by-stage detail, the most important structural fact: **there are tw
 
 Both are wired into `workers/tasks.py` and both are gated **off by default** (`auto_chain_unified: bool = False`, alongside three other `auto_chain_*` flags). Nothing auto-chains unless an env var turns it on; every stage today is normally admin-triggered one at a time via the Admin Review UI's per-upload panels. Treat "which pipeline runs" as an operational choice, not a hardcoded path — check `Settings.auto_chain_*` and which job-creation button an Admin actually clicked.
 
+**A third, entirely separate ingestion path also exists** (`app/ai_pipeline/pdf_ingest/`, `POST /admin/question-papers`) — deterministic text extraction for a question paper paired with its own real answer-key PDF, no AI call involved. See `docs/QUESTION_BANK_PIPELINE.md`. It does not replace anything documented in this file; the vision-first pipeline below remains the only option for a paper with no separate answer key.
+
 ---
 
 ## 2. Stage-by-Stage

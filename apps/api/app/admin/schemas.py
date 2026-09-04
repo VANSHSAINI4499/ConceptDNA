@@ -144,6 +144,22 @@ class VerificationJobResponse(BaseModel):
     finished_at: datetime | None
 
 
+class QuestionPaperIngestionJobResponse(BaseModel):
+    id: str
+    status: JobStatusLiteral
+    test_paper_id: str
+    # The exact build_report() shape (plan §3/§4) once the job finishes —
+    # {success, status, standard, total_questions, subjects, answers_mapped,
+    # explanations_mapped, duplicates, needs_review}, or the failure shape
+    # {success, status, errors} if pairing/extraction itself failed. Null
+    # while still queued/running.
+    report: dict[str, Any] | None
+    error_message: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
 class UnifiedAIJobCreate(BaseModel):
     # Omit or null to process every currently-unclassified question
     # system-wide; set to scope the job to one upload's questions.
@@ -285,6 +301,10 @@ class QuestionListItem(BaseModel):
     upload_id: str | None
     source_page_number: int | None
     source_question_number: int | None
+    # The printed number on the source paper — the deterministic anchor the
+    # new pdf_ingest pipeline is built on (source_question_number is the old
+    # vision pipeline's own provenance field and is null for pdf_ingest rows).
+    question_number: int | None
     question_type: QuestionTypeLiteral
     subject: str | None
     chapter: str | None
@@ -312,6 +332,7 @@ class QuestionDetailResponse(BaseModel):
     upload_id: str | None
     source_page_number: int | None
     source_question_number: int | None
+    question_number: int | None
     question_type: QuestionTypeLiteral
     stem_text: str | None
     options: list[OptionResponse]
@@ -336,6 +357,11 @@ class QuestionDetailResponse(BaseModel):
     classification_uncertainty_notes: str | None
     crop_source: CropSourceLiteral | None
     image_url: str
+    # The rendered SOLUTION-PDF page this question's worked solution is on
+    # (pdf_ingest only — set by scripts/backfill_solution_page_images.py).
+    # The editor shows it as the reference when an explanation needs a
+    # manual fix; null for old vision-pipeline questions.
+    solution_image_url: str | None = None
     validation_model: str | None
     validation_notes: ValidationNotes | None
     answer_key_model: str | None
@@ -392,6 +418,9 @@ class BulkApproveResponse(BaseModel):
     sample_question_ids: list[str]
     skipped_no_correct_option: int
     skipped_not_verified: int
+    # Passed all other gates but has no explanation stored — a student's
+    # result page / mistake book would render it blank. Never auto-approved.
+    skipped_no_explanation: int
 
 
 class JobReconcileResponse(BaseModel):

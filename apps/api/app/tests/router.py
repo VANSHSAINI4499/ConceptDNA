@@ -28,6 +28,7 @@ from app.tests.schemas import (
 from app.tests.service import (
     AttemptExpiredError,
     InsufficientQuestionsError,
+    StudentStandardNotSetError,
     attempt_expires_at,
     attempt_remaining_seconds,
     finalize_attempt,
@@ -176,6 +177,10 @@ def create_test(
 ) -> TestResponse:
     try:
         test = generate_test(db, student.id, body.test_type, body.config)
+    except StudentStandardNotSetError as exc:
+        raise HTTPException(
+            status_code=400, detail={"code": "standard_not_set", "message": str(exc)}
+        ) from exc
     except InsufficientQuestionsError as exc:
         raise HTTPException(
             status_code=400, detail={"code": "insufficient_questions", "message": str(exc)}

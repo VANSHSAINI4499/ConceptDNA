@@ -68,7 +68,7 @@ def test_select_questions_prefers_unseen_by_default():
     db.query.return_value.filter.return_value.all.return_value = [unseen_q, seen_q]
 
     result = _select_questions(
-        db, subject="Physics", chapter=None, topic=None, difficulty=None, count=1,
+        db, standard="11th", subject="Physics", chapter=None, topic=None, difficulty=None, count=1,
         seen_question_ids={seen_q.id},
     )
     assert result == [unseen_q]
@@ -81,7 +81,7 @@ def test_select_questions_falls_back_to_seen_when_unseen_pool_is_short():
     db.query.return_value.filter.return_value.all.return_value = [unseen_q, seen_q]
 
     result = _select_questions(
-        db, subject="Physics", chapter=None, topic=None, difficulty=None, count=2,
+        db, standard="11th", subject="Physics", chapter=None, topic=None, difficulty=None, count=2,
         seen_question_ids={seen_q.id},
     )
     assert {q.id for q in result} == {unseen_q.id, seen_q.id}
@@ -93,7 +93,7 @@ def test_select_questions_with_no_seen_ids_behaves_exactly_as_before():
     db.query.return_value.filter.return_value.all.return_value = [q1, q2]
 
     result = _select_questions(
-        db, subject="Physics", chapter=None, topic=None, difficulty=None, count=2,
+        db, standard="11th", subject="Physics", chapter=None, topic=None, difficulty=None, count=2,
     )
     assert {q.id for q in result} == {q1.id, q2.id}
 

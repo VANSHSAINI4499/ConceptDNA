@@ -60,20 +60,27 @@ class Settings(BaseSettings):
         "gemini-3.6-flash",
     ]
     # Same fallback-chain mechanism as gemini_extraction_models, used by the
-    # classification pass (app/ai_pipeline/classifier.py). Separate list and
-    # deliberately quality-first, not cost-first: per Architecture.md,
-    # classification/reasoning calls should favour the top-tier model since a
-    # wrong subject/chapter/topic silently corrupts a student's weakness
-    # profile — cheap/fast lite models are the last resort here, not the
-    # first choice like extraction's chain.
+    # classification/solver/verifier/unified passes. Still quality-first
+    # (Architecture.md: a wrong subject/chapter/topic silently corrupts a
+    # student's weakness profile, so no lite model near the front) — but
+    # gemini-3.6-flash leads: verified live that on the current free-tier
+    # keys gemini-3.5-flash / gemini-3-flash-preview / gemini-2.5-pro are
+    # effectively unavailable (quota exhausted or not granted to these
+    # keys), while 3.6-flash serves. Leading with a working top model means
+    # each call hits it immediately instead of burning three failed
+    # attempts per key first, and — when 3.6-flash's per-key quota does
+    # run out — the chain reaches its end sooner so GeminiKeyPool rotates
+    # to the next fresh key instead of thrashing on key #0. The
+    # historically-first models stay next in line for when their quota
+    # returns.
     gemini_reasoning_models: list[str] = [
+        "gemini-3.6-flash",
+        "gemini-flash-latest",
         "gemini-3.5-flash",
         "gemini-3-flash-preview",
         "gemini-2.5-pro",
-        "gemini-3.6-flash",
         "gemini-2.5-flash",
         "gemini-2.0-flash",
-        "gemini-flash-latest",
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
         "gemini-2.5-flash-lite",

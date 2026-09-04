@@ -124,7 +124,7 @@ export default function QuestionsTable({
                     href={rowQueryString ? `/admin/questions/${q.id}?${rowQueryString}` : `/admin/questions/${q.id}`}
                     className="text-helix underline"
                   >
-                    {q.source_question_number ?? "—"}
+                    {q.question_number ?? q.source_question_number ?? "—"}
                   </Link>
                   {q.needs_priority_review && (
                     <div className="mt-1">

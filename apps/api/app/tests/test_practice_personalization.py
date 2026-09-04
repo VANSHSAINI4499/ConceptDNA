@@ -28,7 +28,7 @@ def test_practice_with_no_topic_and_no_difficulty_mix_uses_the_adaptive_engine(m
     fake_questions = [SimpleNamespace(id=uuid.uuid4()) for _ in range(5)]
     monkeypatch.setattr(
         "app.analytics.adaptive_practice.select_adaptive_practice_questions",
-        lambda db, sid, subject, count, seen_question_ids, chapter=None: (
+        lambda db, sid, standard, subject, count, seen_question_ids, chapter=None: (
             fake_questions, {"strategy": "adaptive", "pools": [{"pool": "weak", "topic": "X", "count": 5}]}
         ),
     )
@@ -151,7 +151,7 @@ def test_final_selection_is_shuffled_regardless_of_which_path_produced_it(monkey
     fake_questions = [SimpleNamespace(id=uuid.uuid4()) for _ in range(5)]
     monkeypatch.setattr(
         "app.analytics.adaptive_practice.select_adaptive_practice_questions",
-        lambda db, sid, subject, count, seen_question_ids, chapter=None: (fake_questions, {"strategy": "baseline", "pools": []}),
+        lambda db, sid, standard, subject, count, seen_question_ids, chapter=None: (fake_questions, {"strategy": "baseline", "pools": []}),
     )
 
     shuffle_calls = []

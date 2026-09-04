@@ -34,6 +34,30 @@ const STATUS_TONE = {
   rejected: "neutral",
 } as const;
 
+// A step-4 vision-recovery DRAFT, written to metadata.pdf_ingest.vision_draft
+// by scripts/write_step4_vision_drafts.py. Never the question's real content:
+// a structurally-valid vision transcription can still be factually wrong on
+// dense notation (proven non-deterministic on this data), so it is only ever
+// a starting point a human verifies against the source image and saves
+// through the normal PATCH.
+type VisionDraft = {
+  status: "suggested" | "flagged" | "unavailable";
+  model?: string;
+  guard_reason?: string | null;
+  stem_text?: string;
+  options?: { order_index: number; content: string }[];
+};
+
+function readVisionDraft(metadata: Record<string, unknown> | null): VisionDraft | null {
+  const pdfIngest = metadata?.["pdf_ingest"];
+  if (!pdfIngest || typeof pdfIngest !== "object") return null;
+  const draft = (pdfIngest as Record<string, unknown>)["vision_draft"];
+  if (!draft || typeof draft !== "object") return null;
+  const d = draft as Record<string, unknown>;
+  if (d.status !== "suggested" && d.status !== "flagged" && d.status !== "unavailable") return null;
+  return d as VisionDraft;
+}
+
 export default function QuestionEditor({
   accessToken,
   initial,
@@ -58,6 +82,18 @@ export default function QuestionEditor({
     })),
   );
   const [explanationText, setExplanationText] = useState(initial.answer_key_notes?.explanation ?? "");
+  const visionDraft = readVisionDraft(initial.metadata);
+  const [draftApplied, setDraftApplied] = useState(false);
+
+  function applyVisionDraft() {
+    if (!visionDraft || visionDraft.status === "unavailable") return;
+    if (typeof visionDraft.stem_text === "string") setStemText(visionDraft.stem_text);
+    if (visionDraft.options?.length) {
+      const byIndex = new Map(visionDraft.options.map((o) => [o.order_index, o.content]));
+      setOptions((prev) => prev.map((o) => ({ ...o, content: byIndex.get(o.order_index) ?? o.content })));
+    }
+    setDraftApplied(true);
+  }
   const [saving, setSaving] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -213,8 +249,26 @@ export default function QuestionEditor({
     <div className="grid gap-8 md:grid-cols-2">
       <div>
         <div className="relative aspect-[3/4] w-full overflow-hidden rounded border border-ink-60/20 bg-ink-60/5">
-          <Image src={question.image_url} alt="Source page crop" fill className="object-contain" unoptimized />
+          <Image src={question.image_url} alt="Question source page" fill className="object-contain" unoptimized />
         </div>
+        <p className="mt-1 text-xs text-ink-60">Question source page</p>
+
+        {question.solution_image_url && (
+          <>
+            <div className="relative mt-4 aspect-[3/4] w-full overflow-hidden rounded border border-ink-60/20 bg-ink-60/5">
+              <Image
+                src={question.solution_image_url}
+                alt="Solution source page"
+                fill
+                className="object-contain"
+                unoptimized
+              />
+            </div>
+            <p className="mt-1 text-xs text-ink-60">
+              Solution source page — the reference for a manual explanation fix
+            </p>
+          </>
+        )}
 
         <div className="mt-4 rounded border border-ink-60/20 p-3 text-sm">
           <div className="flex items-center justify-between">
@@ -279,6 +333,57 @@ export default function QuestionEditor({
             )}
           </dl>
         </div>
+
+        {visionDraft && (
+          <div className="mt-4 rounded border border-signal/40 bg-signal/5 p-3 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="font-serif">Vision recovery draft</span>
+              <Badge tone={visionDraft.status === "suggested" ? "signal" : "neutral"}>
+                {visionDraft.status}
+              </Badge>
+            </div>
+            <p className="mt-2 text-xs text-ink-60">
+              An automated re-read of this question from the source image. <strong>Unverified.</strong>{" "}
+              A transcription can be fluent and structurally valid and still be factually wrong on
+              dense notation — check every symbol, exponent and sign against the source image on the
+              left before saving.
+            </p>
+            {visionDraft.guard_reason && (
+              <p className="mt-1 text-xs text-signal">Guard flag: {visionDraft.guard_reason}</p>
+            )}
+
+            {visionDraft.status === "unavailable" ? (
+              <p className="mt-2 text-xs text-ink">
+                No draft could be generated — transcribe the question directly from the source image.
+              </p>
+            ) : (
+              <>
+                <div className="mt-3 border-t border-ink-60/20 pt-2">
+                  <span className="text-xs text-ink-60">Draft stem</span>
+                  {visionDraft.stem_text && (
+                    <QuestionContent text={visionDraft.stem_text} className="mt-1 block text-sm text-ink" />
+                  )}
+                </div>
+                <ol className="mt-2 space-y-1">
+                  {(visionDraft.options ?? []).map((o) => (
+                    <li key={o.order_index} className="text-sm text-ink">
+                      <span className="text-ink-60">({o.order_index}) </span>
+                      <OptionContent text={o.content} />
+                    </li>
+                  ))}
+                </ol>
+                <Button
+                  variant="secondary"
+                  className="mt-3"
+                  onClick={applyVisionDraft}
+                  disabled={draftApplied}
+                >
+                  {draftApplied ? "Applied to form — now verify & edit" : "Apply draft to form"}
+                </Button>
+              </>
+            )}
+          </div>
+        )}
 
         {question.integrity_review && (
           <div className="mt-4 rounded border border-signal/40 bg-signal/5 p-3 text-sm">

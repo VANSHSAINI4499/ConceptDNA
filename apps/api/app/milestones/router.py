@@ -10,7 +10,7 @@ from app.milestones.service import (
     get_milestone_config,
     is_milestone_unlocked,
 )
-from app.tests.service import generate_milestone_test
+from app.tests.service import InsufficientQuestionsError, StudentStandardNotSetError, generate_milestone_test
 
 router = APIRouter(prefix="/milestones", tags=["milestones"])
 
@@ -53,5 +53,14 @@ def start_milestone_test(
             },
         )
 
-    test = generate_milestone_test(db, student.id, config)
+    try:
+        test = generate_milestone_test(db, student.id, config)
+    except StudentStandardNotSetError as exc:
+        raise HTTPException(
+            status_code=400, detail={"code": "standard_not_set", "message": str(exc)}
+        ) from exc
+    except InsufficientQuestionsError as exc:
+        raise HTTPException(
+            status_code=400, detail={"code": "insufficient_questions", "message": str(exc)}
+        ) from exc
     return MilestoneStartResponse(test_id=str(test.id))

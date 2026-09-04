@@ -1,10 +1,12 @@
+import hashlib
 import io
 import uuid
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from PIL import Image as PILImage
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.admin.schemas import (
@@ -27,6 +29,7 @@ from app.admin.schemas import (
     PaginatedQuestions,
     QuestionDetailResponse,
     QuestionListItem,
+    QuestionPaperIngestionJobResponse,
     QuestionRejectRequest,
     QuestionUpdate,
     UnifiedAIJobCreate,
@@ -48,6 +51,10 @@ from app.billing.service import (
     list_all_plans,
     update_plan,
 )
+from app.ai_pipeline.pdf_ingest.ingestion_job_service import staging_key
+from app.ai_pipeline.pdf_ingest.pairing import PairingOutcome, pair_documents
+from app.ai_pipeline.pdf_ingest.persistence import check_duplicate_source_documents
+from app.ai_pipeline.renderer import extract_text_layer
 from app.core import storage
 from app.core.config import get_settings
 from app.core.db import get_db
@@ -56,7 +63,8 @@ from app.core.security import require_role
 from app.questions.answer_key_models import AnswerKeyJob
 from app.questions.classification_models import ClassificationJob
 from app.questions.ingestion_models import ExtractionJob, Upload
-from app.questions.models import Option, Question
+from app.questions.models import STANDARDS, Option, Question
+from app.questions.source_document_models import QuestionPaperIngestionJob, SourceDocument, TestPaper
 from app.questions.unified_ai_models import UnifiedAIJob
 from app.questions.validation_models import ValidationJob
 from app.questions.verification_models import VerificationJob
@@ -64,6 +72,30 @@ from app.questions.verification_models import VerificationJob
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 PDF_MAGIC = b"%PDF-"
+
+
+def _validate_pdf_bytes(contents: bytes, field: str) -> None:
+    """Same three checks create_upload already applies to its one file —
+    factored out so the two-file question-paper endpoint doesn't duplicate
+    them. Magic bytes, not filename or client-supplied content type."""
+    if not contents:
+        raise HTTPException(
+            status_code=400, detail={"code": "empty_file", "message": "The uploaded file is empty.", "field": field}
+        )
+    if not contents.startswith(PDF_MAGIC):
+        raise HTTPException(
+            status_code=400, detail={"code": "not_a_pdf", "message": "That file is not a PDF.", "field": field}
+        )
+    max_bytes = get_settings().max_upload_mb * 1024 * 1024
+    if len(contents) > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail={
+                "code": "file_too_large",
+                "message": f"PDF exceeds the {get_settings().max_upload_mb} MB limit.",
+                "field": field,
+            },
+        )
 
 
 def _job_response(job: ExtractionJob) -> ExtractionJobResponse:
@@ -183,6 +215,7 @@ def _question_list_item(q: Question) -> QuestionListItem:
         upload_id=str(q.upload_id) if q.upload_id else None,
         source_page_number=q.source_page_number,
         source_question_number=q.source_question_number,
+        question_number=q.question_number,
         question_type=q.question_type,
         subject=q.subject,
         chapter=q.chapter,
@@ -218,17 +251,45 @@ def _option_response(o: Option) -> OptionResponse:
     )
 
 
+def _stored_explanation(q: Question) -> str:
+    """The one place explanation text lives for a Student-facing read
+    (app/tests/router.py reads exactly this) — extra["answer_key"]
+    ["explanation"], written by the vision pipeline and by pdf_ingest
+    (4b-i). Always returns a str so callers can `.strip()` freely."""
+    return ((q.extra or {}).get("answer_key") or {}).get("explanation") or ""
+
+
 def _question_detail_response(q: Question) -> QuestionDetailResponse:
     extra = q.extra or {}
     classification = extra.get("classification") or {}
     validation = extra.get("validation") or {}
     answer_key = extra.get("answer_key") or {}
     integrity_review = extra.get("integrity_review") or {}
+
+    # The vision pipeline writes the full answer_key shape
+    # (correct_option_order_index / is_ambiguous / explanation / reasoning);
+    # the pdf_ingest path (and the explanation backfill) writes only
+    # {"explanation": ...} into the SAME key, because that's what the
+    # Student result-page read path already reads (app/tests/router.py).
+    # Fill the vision-only fields with neutral defaults so a partial
+    # answer_key still surfaces its explanation here instead of 500-ing
+    # AnswerKeyNotes validation.
+    answer_key_notes = (
+        AnswerKeyNotes(
+            correct_option_order_index=answer_key.get("correct_option_order_index", 0),
+            is_ambiguous=bool(answer_key.get("is_ambiguous", False)),
+            explanation=answer_key.get("explanation", "") or "",
+            reasoning=answer_key.get("reasoning", "") or "",
+        )
+        if answer_key
+        else None
+    )
     return QuestionDetailResponse(
         id=str(q.id),
         upload_id=str(q.upload_id) if q.upload_id else None,
         source_page_number=q.source_page_number,
         source_question_number=q.source_question_number,
+        question_number=q.question_number,
         question_type=q.question_type,
         stem_text=q.stem_text,
         options=[_option_response(o) for o in sorted(q.options, key=lambda o: o.order_index)],
@@ -253,10 +314,15 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
         classification_uncertainty_notes=classification.get("uncertainty_notes"),
         crop_source=extra.get("crop_source"),
         image_url=storage.presigned_url(q.source_page_image_url),
+        solution_image_url=(
+            storage.presigned_url(_solution_page_image_key)
+            if (_solution_page_image_key := (extra.get("pdf_ingest") or {}).get("solution_page_image_key"))
+            else None
+        ),
         validation_model=validation.get("model"),
         validation_notes=ValidationNotes(**validation) if validation else None,
         answer_key_model=answer_key.get("model"),
-        answer_key_notes=AnswerKeyNotes(**answer_key) if answer_key else None,
+        answer_key_notes=answer_key_notes,
         integrity_review=IntegrityReviewInfo(**integrity_review) if integrity_review else None,
         verification_status=q.verification_status,
         verification_confidence=q.verification_confidence,
@@ -265,6 +331,19 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
         metadata=q.extra,
         created_at=q.created_at,
         updated_at=q.updated_at,
+    )
+
+
+def _question_paper_job_response(job: QuestionPaperIngestionJob) -> QuestionPaperIngestionJobResponse:
+    return QuestionPaperIngestionJobResponse(
+        id=str(job.id),
+        status=job.status,
+        test_paper_id=str(job.test_paper_id),
+        report=job.report,
+        error_message=job.error_message,
+        created_at=job.created_at,
+        started_at=job.started_at,
+        finished_at=job.finished_at,
     )
 
 
@@ -742,6 +821,163 @@ def get_verification_job(
     return _verification_job_response(job)
 
 
+# --- New question-bank pipeline (QUESTION-BANK-PIPELINE-PLAN.md), Phase
+# 10.5 admin endpoint. Deliberately under /admin (not the plan's literal
+# /api/question-papers/ingest) — this is an admin-only action, identical
+# in kind and auth to every ingestion endpoint above; /api/ implies
+# nothing about permissions anywhere in this codebase, so using it here
+# would be a new, inconsistent convention for one endpoint. Job-based, not
+# synchronous, matching every one of the six existing ingestion stages —
+# see QuestionPaperIngestionJob's own docstring for why this is a new
+# dedicated table rather than reusing TestPaper.ingestion_status directly.
+
+@router.post("/question-papers", response_model=QuestionPaperIngestionJobResponse, status_code=201)
+async def create_question_paper_ingestion(
+    question_pdf: UploadFile = File(...),
+    solution_pdf: UploadFile = File(...),
+    standard: str = Form(...),
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionPaperIngestionJobResponse:
+    """Pairs, validates, and queues ingestion of a question-paper +
+    answer-key/solutions PDF pair. Everything cheap and deterministic
+    (file validation, the file_hash duplicate check, pairing) runs
+    synchronously here, BEFORE any TestPaper/job row is created — a
+    request that's fundamentally invalid never gets to burn a Celery run
+    or leave a stray tracking row behind. Only once both checks pass does
+    this create real rows and hand off to the (comparatively slow)
+    extract/map/validate/persist pipeline.
+    """
+    if standard not in STANDARDS:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "invalid_standard",
+                "message": f"standard must be one of {STANDARDS}.",
+                "field": "standard",
+            },
+        )
+
+    q_contents = await question_pdf.read()
+    s_contents = await solution_pdf.read()
+    _validate_pdf_bytes(q_contents, "question_pdf")
+    _validate_pdf_bytes(s_contents, "solution_pdf")
+
+    q_filename = question_pdf.filename or "question_paper.pdf"
+    s_filename = solution_pdf.filename or "answer_key_solutions.pdf"
+
+    # --- Synchronous check 1: exact-file duplicate (Phase 1/2 decision #3,
+    # Phase 10 fix) — reject-409 before anything else is created. ---
+    q_hash = hashlib.sha256(q_contents).hexdigest()
+    s_hash = hashlib.sha256(s_contents).hexdigest()
+    duplicate = check_duplicate_source_documents(db, q_hash, s_hash)
+    if duplicate is not None:
+        matched_hash, which = duplicate
+        existing_doc = db.query(SourceDocument).filter(SourceDocument.file_hash == matched_hash).first()
+        existing_test_paper = (
+            db.query(TestPaper)
+            .filter(
+                or_(
+                    TestPaper.source_question_document_id == existing_doc.id,
+                    TestPaper.source_solution_document_id == existing_doc.id,
+                )
+            )
+            .first()
+            if existing_doc is not None
+            else None
+        )
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "duplicate_source_document",
+                "message": (
+                    f"This exact file was already uploaded as {existing_doc.file_name!r}"
+                    if existing_doc is not None
+                    else "This exact file was already uploaded."
+                ),
+                "field": "question_pdf" if which == "question" else "solution_pdf",
+                "existing_source_document_id": str(existing_doc.id) if existing_doc is not None else None,
+                "existing_test_paper_id": str(existing_test_paper.id) if existing_test_paper is not None else None,
+            },
+        )
+
+    # --- Synchronous check 2: pairing (plan §7 Phase 4) — content-sniffed,
+    # not assumed from field names alone; also resolves which upload is
+    # which regardless of which field the admin put which file in. ---
+    pairing = pair_documents(
+        q_filename, extract_text_layer(q_contents, 1), s_filename, extract_text_layer(s_contents, 1)
+    )
+    if pairing.outcome is not PairingOutcome.PAIRED:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "pairing_review_required",
+                "message": "These two files could not be confidently paired as a question paper + its "
+                           "answer key/solutions.",
+                "reasons": pairing.reasons,
+            },
+        )
+
+    files = [(q_filename, q_contents), (s_filename, s_contents)]
+    question_filename, question_bytes = files[pairing.question_document_index]
+    solution_filename, solution_bytes = files[pairing.solution_document_index]
+
+    job_id = uuid.uuid4()
+    storage.put_bytes(staging_key(job_id, "question"), question_bytes, "application/pdf")
+    storage.put_bytes(staging_key(job_id, "solution"), solution_bytes, "application/pdf")
+
+    # Placeholder — real parsed metadata (test_name, phase, etc.) overwrites
+    # this once the job actually runs (persist_ingestion's update-mode, see
+    # its own docstring). Not NULL-able on this model, so a real value is
+    # needed even before extraction has run.
+    test_paper = TestPaper(
+        test_name=question_filename.rsplit(".", 1)[0],
+        standard=standard,
+        ingestion_status="uploaded",
+    )
+    db.add(test_paper)
+    db.flush()
+
+    job = QuestionPaperIngestionJob(id=job_id, test_paper_id=test_paper.id, status="queued")
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    from workers.tasks import run_question_paper_ingestion
+
+    async_result = run_question_paper_ingestion.delay(
+        str(job.id), question_filename, solution_filename, str(admin.id)
+    )
+    job.celery_task_id = async_result.id
+    db.commit()
+    db.refresh(job)
+
+    return _question_paper_job_response(job)
+
+
+@router.get("/question-papers", response_model=list[QuestionPaperIngestionJobResponse])
+def list_question_paper_ingestion_jobs(
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> list[QuestionPaperIngestionJobResponse]:
+    jobs = db.query(QuestionPaperIngestionJob).order_by(QuestionPaperIngestionJob.created_at.desc()).all()
+    return [_question_paper_job_response(j) for j in jobs]
+
+
+@router.get("/question-papers/{job_id}", response_model=QuestionPaperIngestionJobResponse)
+def get_question_paper_ingestion_job(
+    job_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionPaperIngestionJobResponse:
+    job = db.get(QuestionPaperIngestionJob, job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "not_found", "message": "No such question-paper ingestion job."}
+        )
+    return _question_paper_job_response(job)
+
+
 # --- Question review (Phase 3, brought forward) ---
 
 QUESTION_SUBJECTS = ("Physics", "Chemistry", "Botany", "Zoology")
@@ -916,6 +1152,31 @@ def update_question(
                 )
             )
 
+    # A pdf_ingest-origin question has no AI verification stage: its answer
+    # comes from the deterministic question<->answer-key mapping, not an
+    # independent solve. An Admin reviewing + saving one here IS the human
+    # verification step, so record it as such — this satisfies approve's
+    # verification gate WITHOUT running a solver, and stays permanently
+    # distinguishable from an AI-verified question (verification_version
+    # "manual-v1", extra.verification.method "manual_admin_review").
+    # Old vision-pipeline questions are untouched — they keep going through
+    # POST /admin/verification-jobs as before.
+    if "pdf_ingest" in (question.extra or {}) and question.status == "pending_review":
+        question.verification_status = "verified"
+        question.verification_confidence = None
+        question.verification_version = "manual-v1"
+        question.verified_at = datetime.now(timezone.utc)
+        extra = dict(question.extra or {})
+        extra["verification"] = {
+            **(extra.get("verification") or {}),
+            "status": "verified",
+            "method": "manual_admin_review",
+            "verified_by": str(admin.id),
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "reason": "Admin manually reviewed and confirmed this pdf_ingest question in the review editor.",
+        }
+        question.extra = extra
+
     db.commit()
     db.refresh(question)
     return _question_detail_response(question)
@@ -1067,6 +1328,24 @@ def approve_question(
                 "field": "verification_status",
             },
         )
+    # Hard stop: a student's result page and mistake book render
+    # extra["answer_key"]["explanation"] verbatim — approving a question
+    # with none stored ships a blank explanation to students. The
+    # pdf_ingest pipeline persists this now (4b-i); a legacy question that
+    # genuinely has none must get one (backfill, or a re-ingest, or a
+    # manual PATCH) before it can go student-eligible.
+    if not _stored_explanation(question).strip():
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "no_explanation",
+                "message": (
+                    "This question has no explanation stored — a student would see a "
+                    "blank explanation on their result page. Add one before approving."
+                ),
+                "field": "explanation",
+            },
+        )
     question.status = "approved"
     db.commit()
     db.refresh(question)
@@ -1110,9 +1389,10 @@ def bulk_approve_questions(
     flips status to "approved" in bulk, and only when told to.
 
     Re-checks the same invariants approve_question already enforces (a
-    correct option must be marked, AND the question must be independently
-    verified) — anything that somehow doesn't satisfy either is skipped and
-    reported, never silently approved.
+    correct option must be marked, the question must be independently
+    verified, AND an explanation must be stored — a student's result page
+    renders it) — anything that somehow doesn't satisfy all three is
+    skipped and reported, never silently approved.
     """
     upload_id = uuid.UUID(body.upload_id) if body.upload_id else None
 
@@ -1128,14 +1408,18 @@ def bulk_approve_questions(
     has_correct_option = [q for q in candidates if any(o.is_correct for o in q.options)]
     skipped_no_correct_option = len(candidates) - len(has_correct_option)
 
-    approvable = [q for q in has_correct_option if q.verification_status == "verified"]
-    skipped_not_verified = len(has_correct_option) - len(approvable)
+    verified = [q for q in has_correct_option if q.verification_status == "verified"]
+    skipped_not_verified = len(has_correct_option) - len(verified)
+
+    approvable = [q for q in verified if _stored_explanation(q).strip()]
+    skipped_no_explanation = len(verified) - len(approvable)
 
     if body.dry_run:
         sample_ids = [str(q.id) for q in approvable[:20]]
         return BulkApproveResponse(
             dry_run=True, count=len(approvable), sample_question_ids=sample_ids,
             skipped_no_correct_option=skipped_no_correct_option, skipped_not_verified=skipped_not_verified,
+            skipped_no_explanation=skipped_no_explanation,
         )
 
     for q in approvable:
@@ -1145,6 +1429,7 @@ def bulk_approve_questions(
     return BulkApproveResponse(
         dry_run=False, count=len(approvable), sample_question_ids=[],
         skipped_no_correct_option=skipped_no_correct_option, skipped_not_verified=skipped_not_verified,
+        skipped_no_explanation=skipped_no_explanation,
     )
 
 

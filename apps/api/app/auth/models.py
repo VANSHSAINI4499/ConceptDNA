@@ -9,6 +9,12 @@ from app.core.db import Base
 
 ROLES = ("student", "admin")
 CONSENT_STATUSES = ("pending", "verified", "rejected")
+# Kept identical to app.questions.models.STANDARDS (same Postgres enum type,
+# "academic_standard", reused across both tables) rather than imported, to
+# match this codebase's existing convention of duplicating small enum
+# tuples per model file (see e.g. JOB_STATUSES vs CLASSIFICATION_JOB_STATUSES)
+# rather than a shared-constants module.
+STANDARDS = ("11th", "12th", "dropper")
 
 
 class AuthUser(Base):
@@ -43,6 +49,12 @@ class Profile(Base):
     role: Mapped[str] = mapped_column(Enum(*ROLES, name="role"), nullable=False, default="student")
     date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)
     is_minor: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Nullable: existing students have none; collected going forward at
+    # onboarding, admin-backfillable for the rest (QUESTION-BANK-PIPELINE-
+    # PLAN.md Phase 1/2 decisions). Prerequisite for standard-partitioned
+    # test generation to filter by anything — a null value here means the
+    # student is not yet eligible for a standard-scoped test until set.
+    standard: Mapped[str | None] = mapped_column(Enum(*STANDARDS, name="academic_standard"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     # Purely cosmetic student preferences (paper theme / font size) plus the

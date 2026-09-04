@@ -49,7 +49,7 @@ export default async function QuestionDetailPage({
       </div>
 
       <h1 className="mt-4 font-serif text-xl">
-        Question {question.source_question_number ?? ""}
+        Question {question.question_number ?? question.source_question_number ?? "?"}
         {question.source_page_number ? ` · page ${question.source_page_number}` : ""}
       </h1>
 

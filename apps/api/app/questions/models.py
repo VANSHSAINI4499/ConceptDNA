@@ -26,6 +26,13 @@ QUESTION_STATUSES = ("pending_review", "approved", "rejected")
 # it. needs_review/failed are terminal states requiring a human, not silent
 # fall-through states.
 VERIFICATION_STATUSES = ("unverified", "verifying", "verified", "needs_review", "failed")
+# Product-facing classification only — never a source-organization concept
+# like milestone/phase (see QUESTION-BANK-PIPELINE-PLAN.md §0). Postgres enum
+# type name is "academic_standard", deliberately not "standard", to avoid
+# reading like the unrelated pre-existing "standard" value on
+# profiles.theme_preference — same column name the plan specifies, less
+# ambiguous type name.
+STANDARDS = ("11th", "12th", "dropper")
 
 
 class Question(Base):
@@ -91,6 +98,34 @@ class Question(Base):
     # Type-specific structured data that doesn't fit the common columns above
     # (e.g. match_following's List-I/List-II pairs, assertion/reason parts).
     extra: Mapped[dict | None] = mapped_column("metadata", JSONB, nullable=True)
+    # --- New question-bank pipeline (QUESTION-BANK-PIPELINE-PLAN.md) ---
+    # Nullable at the DB level deliberately: the existing 1,811 questions have
+    # no standard and backfilling one would be fabricating data the plan's
+    # own §0 forbids ("never a silent guess"). The new ingestion pipeline
+    # enforces this as required before persisting a question it produces
+    # (§5 check 5) — same nullable-now/admin-backfillable pattern already
+    # applied to Profile.standard below, deliberately kept consistent.
+    standard: Mapped[str | None] = mapped_column(
+        Enum(*STANDARDS, name="academic_standard"), nullable=True
+    )
+    # As printed on the source paper (1..180 typically) — not globally
+    # unique, only unique within source_document_id. The deterministic
+    # question<->answer<->explanation mapping key per the plan; distinct from
+    # source_question_number above, which is the old vision-pipeline's own
+    # provenance field and is left untouched.
+    question_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Hash of normalized (question_text + options), for content-level
+    # duplicate detection (plan §6). Plain index only for now — whether a
+    # match should be globally unique or scoped is a Phase 6 validation
+    # decision, not a schema one.
+    fingerprint: Mapped[str | None] = mapped_column(String, nullable=True)
+    # New-pipeline provenance, parallel to (not replacing) upload_id above.
+    # SET NULL, not CASCADE like upload_id: an audit-trail row being removed
+    # must never take a real, possibly-approved question with it.
+    source_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("source_documents.id", ondelete="SET NULL"), nullable=True
+    )
+    answer_mapping_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

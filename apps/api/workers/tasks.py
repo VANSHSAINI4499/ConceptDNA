@@ -6,6 +6,7 @@ persist as pending_review. Nothing here ever publishes a question.
 
 import logging
 import statistics
+import uuid
 from datetime import datetime, timezone
 
 from app.auth import models as auth_models  # noqa: F401 - registers Profile for Upload.uploaded_by's FK
@@ -30,10 +31,12 @@ from app.core.parallel import run_concurrent
 from app.ai_pipeline.unified_service import run_unified_job
 from app.ai_pipeline.validation_service import run_validation_job
 from app.ai_pipeline.verification_service import run_verification_job
+from app.ai_pipeline.pdf_ingest.ingestion_job_service import run_question_paper_ingestion_job
 from app.questions.answer_key_models import AnswerKeyJob
 from app.questions.classification_models import ClassificationJob
 from app.questions.ingestion_models import ExtractionJob, Upload
 from app.questions.models import Option, Question
+from app.questions.source_document_models import QuestionPaperIngestionJob
 from app.questions.unified_ai_models import UnifiedAIJob
 from app.questions.validation_models import ValidationJob
 from app.questions.verification_models import VerificationJob
@@ -680,6 +683,46 @@ def run_verification(self, job_id: str) -> dict:
         job.finished_at = _now()
         commit_with_retry(db)
         logger.exception("Verification failed for job %s", job_id)
+        raise
+    finally:
+        db.close()
+
+
+@celery_app.task(bind=True, name="workers.tasks.run_question_paper_ingestion")
+def run_question_paper_ingestion(
+    self, job_id: str, question_filename: str, solution_filename: str, admin_id: str
+) -> dict:
+    """New pdf_ingest pipeline (QUESTION-BANK-PIPELINE-PLAN.md), admin
+    endpoint entrypoint. Thin — the actual logic lives in
+    ingestion_job_service.run_question_paper_ingestion_job, same split as
+    every other stage. The two source PDFs are downloaded from their
+    staging storage keys (uploaded synchronously by the router before this
+    task was queued) rather than passed through the broker.
+    """
+    db = SessionLocal()
+    job = db.get(QuestionPaperIngestionJob, job_id)
+    if job is None:
+        raise RuntimeError(f"Missing question-paper ingestion job {job_id}.")
+
+    job.status = "running"
+    job.started_at = _now()
+    job.celery_task_id = self.request.id
+    commit_with_retry(db)
+
+    try:
+        return run_question_paper_ingestion_job(
+            db, job,
+            question_filename=question_filename,
+            solution_filename=solution_filename,
+            admin_id=uuid.UUID(admin_id),
+        )
+    except Exception as exc:
+        db.rollback()
+        job.status = "failed"
+        job.error_message = f"{type(exc).__name__}: {exc}"
+        job.finished_at = _now()
+        commit_with_retry(db)
+        logger.exception("Question-paper ingestion failed for job %s", job_id)
         raise
     finally:
         db.close()
