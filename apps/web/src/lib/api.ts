@@ -19,10 +19,15 @@ import type {
   SaveQuestionDraftRequest,
   AdaptiveEngineConfigCreate,
   AdaptiveEngineConfigResponse,
+  AdminInviteResponse,
   AdminPaymentResponse,
+  AdminResetPasswordResponse,
+  AdminUserListItem,
+  AdminUserUpdate,
   AnnouncementCreate,
   AnnouncementResponse,
   AnnouncementUpdate,
+  AuditLogItem,
   BatchCreate,
   BatchResponse,
   BatchUpdate,
@@ -37,17 +42,24 @@ import type {
   ExtendSubscriptionRequest,
   GenerateAnalysisRequest,
   GrantSubscriptionRequest,
+  InviteAdminRequest,
+  MyPermissionsResponse,
   NotificationDetail,
   NotificationListItem,
   NotificationTemplateCreate,
   NotificationTemplateResponse,
   NotificationTemplateUpdate,
+  PermissionMatrixResponse,
   PinRecommendationRequest,
+  PlatformSettingsResponse,
+  PlatformSettingsUpdate,
+  PublicSettingsResponse,
   RecommendationPinResponse,
   RefundPaymentRequest,
   ReplyRequest,
   ResetPasswordResponse,
   SendNotificationRequest,
+  SetGrantRequest,
   SimulateRequest,
   SimulateResponse,
   StudentAiAnalysisDetail,
@@ -59,6 +71,7 @@ import type {
   StudentListItem,
   StudentUpdate,
   SubscriptionActionResponse,
+  SystemHealthResponse,
   TicketDetail,
   TicketListItem,
   UpdateTicketRequest,
@@ -2121,6 +2134,136 @@ export async function replyToMyTicket(accessToken: string, ticketId: string, bod
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
     body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: Admin Users (Phase 12) ---
+
+export async function listAdminUsers(accessToken: string): Promise<AdminUserListItem[]> {
+  const res = await fetch(`${API_BASE_URL}/admin/admin-users`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function inviteAdmin(accessToken: string, body: InviteAdminRequest): Promise<AdminInviteResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/admin-users/invite`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updateAdminUser(accessToken: string, adminId: string, body: AdminUserUpdate): Promise<AdminUserListItem> {
+  const res = await fetch(`${API_BASE_URL}/admin/admin-users/${adminId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function resetAdminPassword(accessToken: string, adminId: string): Promise<AdminResetPasswordResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/admin-users/${adminId}/reset-password`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin + any authenticated user: Roles & Permissions (Phase 12) ---
+
+export async function getPermissionMatrix(accessToken: string): Promise<PermissionMatrixResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/roles-permissions/matrix`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function setPermissionGrant(accessToken: string, body: SetGrantRequest): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/admin/roles-permissions/grant`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+}
+
+export async function getMyPermissions(accessToken: string): Promise<MyPermissionsResponse> {
+  const res = await fetch(`${API_BASE_URL}/roles-permissions/my-permissions`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: Audit Logs (Phase 12) — the real read UI over the Phase 2 ledger. ---
+
+export async function listAuditLogs(
+  accessToken: string,
+  params?: { actor_id?: string; action?: string; entity_type?: string; date_from?: string; date_to?: string; page?: number; page_size?: number },
+): Promise<Page<AuditLogItem>> {
+  const url = new URL(`${API_BASE_URL}/admin/audit-logs`);
+  if (params?.actor_id) url.searchParams.set("actor_id", params.actor_id);
+  if (params?.action) url.searchParams.set("action", params.action);
+  if (params?.entity_type) url.searchParams.set("entity_type", params.entity_type);
+  if (params?.date_from) url.searchParams.set("date_from", params.date_from);
+  if (params?.date_to) url.searchParams.set("date_to", params.date_to);
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: System Health (Phase 12) — every check is real, never a fake green tick. ---
+
+export async function getSystemHealth(accessToken: string): Promise<SystemHealthResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/system-health`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin + public: Platform Settings (Phase 12) — secrets are never
+// returned as values, only a configured/not-configured status. ---
+
+export async function getPlatformSettings(accessToken: string): Promise<PlatformSettingsResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/settings`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updatePlatformSettings(accessToken: string, body: PlatformSettingsUpdate): Promise<PlatformSettingsResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getPublicSettings(accessToken: string): Promise<PublicSettingsResponse> {
+  const res = await fetch(`${API_BASE_URL}/settings/public`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
   });
   if (!res.ok) return parseError(res);
   return res.json();

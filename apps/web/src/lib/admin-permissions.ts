@@ -1,5 +1,3 @@
-import type { ProfileResponse } from "@/lib/api";
-
 // One key per sidebar module (ADMIN_PANEL_BUILD.md §1's 36 modules).
 export type AdminModule =
   | "dashboard"
@@ -40,13 +38,17 @@ export type AdminModule =
   | "settings";
 
 /**
- * Single seam for admin nav/route visibility. MVP ships exactly one admin
- * role (Rules.md / PRD.md — no mentor or super-admin tier), so every module
- * is visible to any admin today. Phase 12 (Roles & Permissions) swaps the
- * body of this function for a real role_permissions lookup without any
- * caller needing to change. `module` is unused today for that reason.
+ * Single seam for admin nav/route visibility. Phase 12 (Roles & Permissions,
+ * ADMIN_PANEL_BUILD.md) replaced the old hardcoded `role === "admin"` body
+ * with a real lookup: `permittedModules` is the current admin's own role's
+ * granted sidebar modules, fetched once server-side
+ * (GET /roles-permissions/my-permissions, app/roles_permissions/) and
+ * passed down from apps/web/src/app/admin/layout.tsx. Sidebar-visibility
+ * scope only — the backend's require_admin dependency is unaffected by the
+ * matrix an admin edits on /admin/roles-permissions (see the Phase 12
+ * build log for that scope decision), so a revoked module here never locks
+ * anyone out of the underlying API.
  */
-export function canAccess(role: ProfileResponse["role"] | undefined | null, module: AdminModule): boolean {
-  void module;
-  return role === "admin";
+export function canAccess(permittedModules: readonly string[], module: AdminModule): boolean {
+  return permittedModules.includes(module);
 }

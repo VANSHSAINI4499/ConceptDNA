@@ -30,6 +30,25 @@ def test_duration_seconds_scales_with_question_count():
     assert _duration_seconds(40) == round(40 * NEET_SECONDS_PER_QUESTION)
 
 
+def test_duration_seconds_uses_admin_override_when_set():
+    """ADMIN_PANEL_BUILD.md Phase 12: app/platform_settings' admin-configured
+    default_test_seconds_per_question, when set, overrides the real NEET
+    pace constant for every future test — a real, measurable effect."""
+    db = MagicMock()
+    settings_row = SimpleNamespace(default_test_seconds_per_question=100.0)
+    db.query.return_value.first.return_value = settings_row
+
+    assert _duration_seconds(40, db) == round(40 * 100.0)
+
+
+def test_duration_seconds_falls_back_to_neet_pace_when_no_override_saved():
+    db = MagicMock()
+    settings_row = SimpleNamespace(default_test_seconds_per_question=None)
+    db.query.return_value.first.return_value = settings_row
+
+    assert _duration_seconds(40, db) == round(40 * NEET_SECONDS_PER_QUESTION)
+
+
 def _attempt(duration_seconds, started_at):
     test = SimpleNamespace(config={"duration_seconds": duration_seconds} if duration_seconds is not None else {})
     return SimpleNamespace(id=uuid.uuid4(), started_at=started_at, test=test)

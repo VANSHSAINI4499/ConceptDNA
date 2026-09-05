@@ -1,13 +1,18 @@
-import AdminStubPage from "@/components/admin/AdminStubPage";
-import { UsersIcon } from "@/components/Icons";
+import { requireAdmin } from "@/lib/require-admin";
+import { listAdminUsers } from "@/lib/api";
+import PageHeader from "@/components/admin/PageHeader";
+import AdminUsersClient from "./admin-users-client";
 
-export default function AdminUsersPage() {
+export default async function AdminUsersPage() {
+  const { accessToken } = await requireAdmin();
+  const admins = await listAdminUsers(accessToken);
+
   return (
-    <AdminStubPage
-      title="Admin Users"
-      subtitle="Every account with admin access to this platform."
-      icon={<UsersIcon size={22} />}
-      description="Admin is deliberately not self-serve (per Rules.md) — accounts are provisioned server-side via scripts/create_admin.py. A management UI for that isn't built yet."
-    />
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12">
+      <PageHeader title="Admin Users" subtitle="Every account with admin access to this platform." />
+      <div className="mt-8">
+        <AdminUsersClient accessToken={accessToken} initialAdmins={admins} />
+      </div>
+    </main>
   );
 }

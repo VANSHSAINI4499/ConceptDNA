@@ -28,6 +28,23 @@ class StudentNotFoundError(Exception):
     pass
 
 
+def _resolve_model_chain(db: Session, settings) -> list[str]:
+    """The real, admin-configurable model preference (app/platform_settings'
+    ai_model_choice), moved to the front of the shipped fallback chain when
+    set — never a replacement for the chain (every other model stays as a
+    real fallback if the preferred one fails/quota-exhausts)."""
+    from app.platform_settings.service import get_or_create_settings
+
+    chain = list(settings.gemini_reasoning_models)
+    preferred = get_or_create_settings(db).ai_model_choice
+    if preferred and preferred in chain:
+        chain.remove(preferred)
+        chain.insert(0, preferred)
+    elif preferred:
+        chain.insert(0, preferred)
+    return chain
+
+
 def _build_prompt(student: Profile, analytics_data: dict, attempt: Attempt | None) -> str:
     lines = [
         f"Student: {student.full_name} (standard: {student.standard or 'unknown'})",
@@ -79,7 +96,7 @@ def generate_analysis(
     started = time.monotonic()
     try:
         response, model = generate_with_fallback(
-            settings.gemini_reasoning_models, [prompt], config, stage="student_analysis"
+            _resolve_model_chain(db, settings), [prompt], config, stage="student_analysis"
         )
     except Exception as exc:  # noqa: BLE001 - a real gateway/quota failure, recorded below, never silently dropped
         elapsed_ms = int((time.monotonic() - started) * 1000)

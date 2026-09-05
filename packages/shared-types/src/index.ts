@@ -22,3 +22,8 @@ export * from "./recommendations";
 export * from "./notifications";
 export * from "./announcements";
 export * from "./support-tickets";
+export * from "./roles-permissions";
+export * from "./admin-users";
+export * from "./audit-logs";
+export * from "./system-health";
+export * from "./platform-settings";

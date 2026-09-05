@@ -25,7 +25,9 @@ from app.core.config import get_settings  # noqa: E402
 from app.core.db import Base  # noqa: E402
 from app.demo import models as demo_models  # noqa: F401,E402
 from app.notifications import models as notifications_models  # noqa: F401,E402
+from app.platform_settings import models as platform_settings_models  # noqa: F401,E402
 from app.recommendations import models as recommendations_models  # noqa: F401,E402
+from app.roles_permissions import models as roles_permissions_models  # noqa: F401,E402
 from app.support_tickets import models as support_tickets_models  # noqa: F401,E402
 from app.milestones import models as milestones_models  # noqa: F401,E402
 from app.questions import classification_models as questions_classification_models  # noqa: F401,E402

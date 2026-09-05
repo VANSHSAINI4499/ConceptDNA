@@ -5,7 +5,7 @@ import type {
   StudentAnnouncementItem,
 } from "@conceptdna/shared-types";
 import { requireStudent } from "@/lib/require-student";
-import { listTests, getStudentAnalytics, getAirPrediction, getMyActiveAnnouncements } from "@/shared/services";
+import { listTests, getStudentAnalytics, getAirPrediction, getMyActiveAnnouncements, getPublicSettings } from "@/shared/services";
 import { StudentProvider } from "@/features/student/context/StudentContext";
 import { DashboardView } from "@/features/student/dashboard/components/DashboardView";
 import { AnnouncementBanner } from "@/features/student/dashboard/components/AnnouncementBanner";
@@ -19,12 +19,14 @@ export default async function StudentDashboardPage() {
   // fetched here (Phase 6 per Phase-Prompts.md removed its dashboard
   // panel) — the endpoint and /student/learning-analysis page are
   // untouched, just no longer linked from the dashboard/sidebar.
-  const [testsResult, analyticsResult, airPredictionResult, announcementsResult] = await Promise.allSettled([
-    listTests(accessToken),
-    getStudentAnalytics(accessToken),
-    getAirPrediction(accessToken),
-    getMyActiveAnnouncements(accessToken),
-  ]);
+  const [testsResult, analyticsResult, airPredictionResult, announcementsResult, publicSettingsResult] =
+    await Promise.allSettled([
+      listTests(accessToken),
+      getStudentAnalytics(accessToken),
+      getAirPrediction(accessToken),
+      getMyActiveAnnouncements(accessToken),
+      getPublicSettings(accessToken),
+    ]);
 
   const tests: TestResponse[] = testsResult.status === "fulfilled" ? testsResult.value : [];
   const analytics: StudentAnalyticsResponse | null =
@@ -33,11 +35,17 @@ export default async function StudentDashboardPage() {
     airPredictionResult.status === "fulfilled" ? airPredictionResult.value : null;
   const announcements: StudentAnnouncementItem[] =
     announcementsResult.status === "fulfilled" ? announcementsResult.value : [];
+  const maintenanceMode = publicSettingsResult.status === "fulfilled" && publicSettingsResult.value.maintenance_mode;
 
   return (
     <StudentProvider profile={profile} accessToken={accessToken}>
-      {announcements.length > 0 && (
-        <div className="mx-auto w-full max-w-5xl px-4 pt-6">
+      {(maintenanceMode || announcements.length > 0) && (
+        <div className="mx-auto w-full max-w-5xl space-y-3 px-4 pt-6">
+          {maintenanceMode && (
+            <div className="rounded-lg border border-signal/30 bg-signal/5 px-4 py-3 text-sm text-ink">
+              <span className="font-medium">Scheduled maintenance:</span> some features may be temporarily unavailable.
+            </div>
+          )}
           <AnnouncementBanner announcements={announcements} />
         </div>
       )}

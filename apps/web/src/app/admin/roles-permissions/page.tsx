@@ -1,13 +1,21 @@
-import AdminStubPage from "@/components/admin/AdminStubPage";
-import { ShieldCheckIcon } from "@/components/Icons";
+import { requireAdmin } from "@/lib/require-admin";
+import { getPermissionMatrix } from "@/lib/api";
+import PageHeader from "@/components/admin/PageHeader";
+import RolesPermissionsClient from "./roles-permissions-client";
 
-export default function RolesPermissionsPage() {
+export default async function RolesPermissionsPage() {
+  const { accessToken } = await requireAdmin();
+  const matrix = await getPermissionMatrix(accessToken);
+
   return (
-    <AdminStubPage
-      title="Roles &amp; Permissions"
-      subtitle="Fine-grained access control beyond the Student/Admin split."
-      icon={<ShieldCheckIcon size={22} />}
-      description="Only Student and Admin roles exist today — granular permissions and a Super Admin tier are explicit non-goals for now (see PRD.md)."
-    />
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12">
+      <PageHeader
+        title="Roles & Permissions"
+        subtitle="Which admin sidebar sections each role can see. Toggling here has a real, immediate effect."
+      />
+      <div className="mt-8">
+        <RolesPermissionsClient accessToken={accessToken} initialMatrix={matrix} />
+      </div>
+    </main>
   );
 }

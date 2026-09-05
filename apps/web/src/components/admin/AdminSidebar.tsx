@@ -26,11 +26,10 @@ import {
   AlertTriangleIcon,
 } from "@/components/Icons";
 import { canAccess, type AdminModule } from "@/lib/admin-permissions";
-import type { ProfileResponse } from "@/lib/api";
 
 interface AdminSidebarProps {
   adminName?: string;
-  role?: ProfileResponse["role"];
+  permittedModules: string[];
 }
 
 interface NavItem {
@@ -154,11 +153,11 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-export default function AdminSidebar({ adminName = "Admin", role = "admin" }: AdminSidebarProps) {
+export default function AdminSidebar({ adminName = "Admin", permittedModules }: AdminSidebarProps) {
   const pathname = usePathname();
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => canAccess(role, item.module)),
+    items: group.items.filter((item) => canAccess(permittedModules, item.module)),
   })).filter((group) => group.items.length > 0);
 
   // "/admin" itself only matches exactly (every other route also starts with

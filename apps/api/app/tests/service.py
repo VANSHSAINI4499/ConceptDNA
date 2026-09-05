@@ -72,8 +72,18 @@ MOCK_QUESTIONS_PER_SUBJECT = 45
 NEET_SECONDS_PER_QUESTION = 200 * 60 / 180  # ≈ 66.67s/question
 
 
-def _duration_seconds(question_count: int) -> int:
-    return round(question_count * NEET_SECONDS_PER_QUESTION)
+def _duration_seconds(question_count: int, db: Session | None = None) -> int:
+    """Uses the admin-configurable override (app/platform_settings) when a
+    db session is given and one is actually set — otherwise the real NEET
+    pace constant above, completely unchanged from before Phase 12."""
+    seconds_per_question = NEET_SECONDS_PER_QUESTION
+    if db is not None:
+        from app.platform_settings.service import get_or_create_settings
+
+        override = get_or_create_settings(db).default_test_seconds_per_question
+        if override:
+            seconds_per_question = override
+    return round(question_count * seconds_per_question)
 
 
 class InsufficientQuestionsError(Exception):
@@ -415,7 +425,7 @@ def generate_test(
             # has no single mix — see adaptive_selection instead.
             "difficulty_mix": difficulty_mix,
             "marking_scheme": DEFAULT_MARKING_SCHEME,
-            "duration_seconds": _duration_seconds(len(selected)),
+            "duration_seconds": _duration_seconds(len(selected), db),
         }
         if adaptive_debug is not None:
             test_config["adaptive_selection"] = adaptive_debug
@@ -431,7 +441,7 @@ def generate_test(
             "questions_per_subject": DIAGNOSTIC_QUESTIONS_PER_SUBJECT,
             "difficulty_mix": DIAGNOSTIC_DIFFICULTY_MIX,
             "marking_scheme": DEFAULT_MARKING_SCHEME,
-            "duration_seconds": _duration_seconds(len(selected)),
+            "duration_seconds": _duration_seconds(len(selected), db),
         }
 
     elif test_type == "mock":
@@ -446,7 +456,7 @@ def generate_test(
         test_config = {
             "questions_per_subject": MOCK_QUESTIONS_PER_SUBJECT,
             "marking_scheme": DEFAULT_MARKING_SCHEME,
-            "duration_seconds": _duration_seconds(len(selected)),
+            "duration_seconds": _duration_seconds(len(selected), db),
         }
 
     else:
@@ -499,7 +509,7 @@ def generate_milestone_test(db: Session, student_id: uuid.UUID, milestone_config
         "sequence_order": milestone_config.sequence_order,
         "questions_per_subject": per_subject,
         "marking_scheme": DEFAULT_MARKING_SCHEME,
-        "duration_seconds": _duration_seconds(len(selected)),
+        "duration_seconds": _duration_seconds(len(selected), db),
     }
     return _persist_generated_test(db, student_id, "milestone", selected, test_config)
 

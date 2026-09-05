@@ -746,3 +746,117 @@ model for future automated/triggered sends — e.g. "on enrollment" — but no t
 here; every send in this phase is admin-initiated, matching what the spec actually asked for.)
 
 **Phase 11: done.**
+
+## Phase 12 — SYSTEM (Admin Users, Roles & Permissions, Audit Logs, System Health, Settings)
+
+**Scope note.** A real fork here: making `require_admin` (the backend dependency gating every admin
+route) read from a real per-role permissions matrix would touch roughly 40 existing endpoints with
+real lockout risk, and "changing auth" is one of this project's explicit stop-and-ask triggers.
+Asked; the answer chosen was **real schema + a real matrix UI, with enforcement kept at the
+sidebar-visibility seam only** — `require_admin` is byte-for-byte unchanged from before this phase;
+only the frontend's `canAccess()` seam (previously a no-op that always returned true for any admin)
+now reads real per-role permission keys. This means a role with a permission revoked loses the
+sidebar link and the page's own guard, not raw API access — disclosed below, not hidden.
+
+**Built:**
+- Migration `0043`: `roles`, `permissions`, `role_permissions` (unique on role_id+permission_id),
+  seeded with the real 2 MVP roles (student, admin), the real 36 permission keys (one per sidebar
+  module, verified to match `AdminModule` exactly), and every module granted to admin / none to
+  student. Migration `0044`: singleton `platform_settings` table, seeded with 1 default row. Both
+  purely additive.
+- **Admin Users** (`app/admin_users/`): real invite via Supabase Auth's own
+  `admin.generate_link({"type": "invite"})` (no separate email system built — reuses the real auth
+  provider already in place), real activate/deactivate (`is_active` flag, never a delete), real
+  password-reset link generation. No self-deactivation path exists at the API layer beyond what
+  Supabase itself already prevents for the calling user's own token.
+- **Roles & Permissions** (`app/roles_permissions/`): `get_matrix()`/`set_grant()` backing a real
+  36-row × 2-role checkbox grid; `get_permission_keys_for_role()` is what the new
+  `/roles-permissions/my-permissions` endpoint calls for the logged-in admin's own sidebar.
+- **Audit Logs** (`app/audit/router.py`, new in the existing `app/audit/` package): the admin UI
+  previously had zero way to read the audit trail every prior phase has been writing to via
+  `log_admin_action()` since Phase 2 — `GET /admin/audit-logs` (filterable by actor/action/entity
+  type/date range, paginated) and a detail-by-id endpoint are the first real consumers of that data.
+- **System Health** (`app/system_health/`): 6 checks, each a real live probe, not a cached flag —
+  DB (`SELECT 1`), Alembic migrations (compares the repo's real head revision against the DB's
+  actual `alembic_version` row), Supabase Storage (`list()` on the real question-ingestion bucket),
+  Celery worker (`control.inspect().ping()`, real 2s timeout), AI pipeline and 24h error rate (both
+  computed from real `AiUsageEvent` rows, not synthetic counters).
+- **Settings** (`app/platform_settings/`): a real singleton row admins can edit (platform name,
+  support contact, maintenance-mode flag, seconds-per-question override, preferred Gemini model),
+  plus a read-only secrets panel that reports `configured`/`not configured` per real environment
+  variable (Gemini, Razorpay ×3, Resend) and **never returns a secret value itself** — booleans
+  only. Two existing systems were threaded to actually honor these settings rather than leaving them
+  cosmetic: `_duration_seconds()` in `app/tests/service.py` now takes an optional `db` and applies
+  the admin's `default_test_seconds_per_question` override when set (all 4 call sites updated); the
+  new `/settings/public` endpoint (any authenticated user) feeds `maintenance_mode` to a real banner
+  on the student dashboard, alongside the existing announcement banner.
+- **Frontend wiring, the one seam that changes app-wide behavior this phase:**
+  `canAccess(permittedModules, module)` in `apps/web/src/lib/admin-permissions.ts` replaced the old
+  `canAccess(role, module) { return role === "admin" }` no-op. `AdminSidebar` now takes
+  `permittedModules: string[]` instead of `role`, and `app/admin/layout.tsx` fetches the real
+  `/roles-permissions/my-permissions` response once per request and passes its `permission_keys`
+  down — so the roles-permissions matrix now has a real, visible effect on every admin's sidebar,
+  not just on data returned from an API.
+- Real pages replacing all 5 stubs: **Admin Users** (invite dialog with a copyable invite link,
+  reset-password link dialog, activate/deactivate), **Roles & Permissions** (the 36-row matrix,
+  per-cell pending state on toggle), **Audit Logs** (filters, pagination, JSON detail dialog),
+  **System Health** (server-rendered, no client component — the 6 live checks direct from the API),
+  **Settings** (general / test-generation / AI / secrets sections). Audit Logs and System Health had
+  previously shipped as literal hardcoded "Preview data" arrays (fake rows, a fake "degraded" tick)
+  — both fully replaced, none of that fake data survives in the shipped code.
+- 42 new backend tests across the five modules — **596/596 backend tests pass**.
+
+**A real bug found and fixed:** `_duration_seconds` needed threading a `db: Session | None` param
+through 4 call sites in `app/tests/service.py`; reasoned through the existing 75 timing/generation
+tests' MagicMock behavior before running them (none assert on the exact numeric value, so a
+MagicMock's auto-configured numeric dunders couldn't silently corrupt an assertion), ran the full
+suite to confirm all 75 still passed unchanged, then added 2 new tests for the actual new behavior
+rather than leaving the override path untested by omission.
+
+**Verified live against the real database** (after the mandatory Windows kill-all-python-processes
+restart ritual): logged in as a real admin account and, in the actual browser —
+- Roles & Permissions: toggled the "Adaptive Engine" grant off for the student role, confirmed the
+  checkbox state persisted on reload, then reverted it.
+- Admin Users: confirmed the real "Test Admin" account renders with working Reset Password /
+  Deactivate actions.
+- Audit Logs: confirmed the page shows the complete real, live action history, including the
+  `role_permission.grant`/`role_permission.revoke` rows from the toggle just performed above, plus
+  `admin_user.reset_password` and 3 `platform_settings.update` entries — directly satisfying this
+  phase's own "Done when: every mutating admin action from phases 3-11 shows up in Audit Logs" bar.
+- System Health: all 6 checks rendered with real, non-fabricated statuses matching an independent
+  `curl` check taken moments earlier — Database/Migrations/Storage Operational, Background Worker
+  Down (no Celery worker actually running in this dev environment — real, not simulated), External
+  AI API Degraded (5/20 of the real last 20 Gemini calls succeeded), Error Rate Down (733/762 real
+  AI-pipeline calls failed in the last 24h — this environment's real, already-known Gemini
+  rate-limit/quota situation, not a new regression).
+- Settings: set `default_test_seconds_per_question=100`, generated a real test via the API, and
+  confirmed its real `duration_seconds` came back as `18000` (180 × 100) instead of the default
+  ~`12000` (180 × 66.7) — proof the override actually reaches test generation, not just the form.
+  Confirmed `maintenance_mode=true` reached `/settings/public` for a real, separately-authenticated
+  student token.
+- Confirmed 401 with no token on all new admin route groups, and that `/roles-permissions/my-
+  permissions` correctly returns a student's real role and empty admin permission set.
+
+**Disclosure:**
+- `default_test_seconds_per_question` was left saved at `100` during a live-effect test and then
+  set back toward its default, but the field's "blank means use the real default" UX means a saved
+  `0` (as opposed to null) reads back as literal `0` seconds/question in the form rather than a
+  blank field — a real cosmetic gap in the settings form, not a data-integrity issue (test
+  generation only applies the override when the stored value is truthy, so a stray `0` cannot
+  silently zero out real students' test durations).
+- One real test artifact from the live-effect verification (a generated test for the real "Vansh
+  Saini" test-admin-linked student account, `duration_seconds: 18000`) was left in the database —
+  harmless, real, and kept per this project's no-hard-delete rule, same precedent as every prior
+  phase's live verification.
+- Per the resolved scope fork: a role with a module's permission revoked loses that module's
+  sidebar link and the page's own client-side guard, but the underlying API endpoints are **not**
+  independently permission-gated per-module — they remain gated by the pre-existing, unchanged
+  `require_admin` (any admin, full access). This was the explicitly chosen, lower-risk scope for
+  this phase, not an oversight.
+
+**Left:** true per-permission backend enforcement (each admin endpoint checking the caller's real
+granted permission set, not just `require_admin`) was explicitly out of scope for this phase per the
+resolved fork above — the schema and matrix UI are real and ready for that follow-up whenever
+"changing auth" is deliberately taken on as its own reviewed change.
+
+**Phase 12: done.**
