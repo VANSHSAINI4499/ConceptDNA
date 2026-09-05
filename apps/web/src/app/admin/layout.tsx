@@ -6,7 +6,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <div className="flex min-h-screen bg-paper text-ink antialiased">
-      <AdminSidebar adminName={profile.full_name || "Admin"} />
+      <AdminSidebar adminName={profile.full_name || "Admin"} role={profile.role} />
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">{children}</div>
     </div>
   );

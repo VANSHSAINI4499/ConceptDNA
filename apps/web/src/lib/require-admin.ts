@@ -17,12 +17,18 @@ export async function requireAdmin(): Promise<{ profile: ProfileResponse; access
 
   const profile = await getMeOrNull(session.access_token);
 
-  // Admin accounts are provisioned server-side only (scripts/create_admin.py,
-  // per Rules.md — "Admin is not self-serve"), so a missing profile here
-  // isn't the "first login after email confirmation" case dashboard/page.tsx
-  // handles — it just means this isn't a valid admin session.
-  if (!profile || profile.role !== "admin") {
+  // No profile yet isn't a role mismatch — it's the "first login after email
+  // confirmation" case dashboard/page.tsx itself handles, so send it there
+  // rather than to a confusing 403.
+  if (!profile) {
     redirect("/dashboard");
+  }
+
+  // Admin accounts are provisioned server-side only (scripts/create_admin.py,
+  // per Rules.md — "Admin is not self-serve"): a Student session reaching an
+  // admin route is a genuine role mismatch, not a missing-profile edge case.
+  if (profile.role !== "admin") {
+    redirect("/403");
   }
 
   return { profile, accessToken: session.access_token };

@@ -25,15 +25,19 @@ import {
   SettingsIcon,
   AlertTriangleIcon,
 } from "@/components/Icons";
+import { canAccess, type AdminModule } from "@/lib/admin-permissions";
+import type { ProfileResponse } from "@/lib/api";
 
 interface AdminSidebarProps {
   adminName?: string;
+  role?: ProfileResponse["role"];
 }
 
 interface NavItem {
   href: string;
   label: string;
   icon: React.FC<{ size?: number; className?: string }>;
+  module: AdminModule;
 }
 
 interface NavGroup {
@@ -45,90 +49,124 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "Overview",
     items: [
-      { href: "/admin", label: "Dashboard", icon: HomeIcon },
-      { href: "/admin/overview", label: "Analytics", icon: BarChartIcon },
+      { href: "/admin", label: "Dashboard", icon: HomeIcon, module: "dashboard" },
+      { href: "/admin/overview", label: "Analytics", icon: BarChartIcon, module: "analytics" },
     ],
   },
   {
     label: "Students",
     items: [
-      { href: "/admin/students", label: "Students", icon: UsersIcon },
-      { href: "/admin/consent-review", label: "Consent Review", icon: ShieldCheckIcon },
-      { href: "/admin/batches", label: "Batches", icon: LayersIcon },
-      { href: "/admin/enrollments", label: "Enrollments", icon: UserIcon },
+      { href: "/admin/students", label: "Students", icon: UsersIcon, module: "students" },
+      { href: "/admin/consent-review", label: "Consent Review", icon: ShieldCheckIcon, module: "consent-review" },
+      { href: "/admin/batches", label: "Batches", icon: LayersIcon, module: "batches" },
+      { href: "/admin/enrollments", label: "Enrollments", icon: UserIcon, module: "enrollments" },
     ],
   },
   {
     label: "Tests",
     items: [
-      { href: "/admin/test-library", label: "Test Library", icon: FileTextIcon },
-      { href: "/admin/create-test", label: "Create Test", icon: ZapIcon },
-      { href: "/admin/live-tests", label: "Live Tests", icon: ZapIcon },
-      { href: "/admin/analytics", label: "Test Analytics", icon: BarChartIcon },
+      { href: "/admin/test-library", label: "Test Library", icon: FileTextIcon, module: "test-library" },
+      { href: "/admin/create-test", label: "Create Test", icon: ZapIcon, module: "create-test" },
+      { href: "/admin/live-tests", label: "Live Tests", icon: ZapIcon, module: "live-tests" },
+      { href: "/admin/analytics", label: "Test Analytics", icon: BarChartIcon, module: "test-analytics" },
     ],
   },
   {
     label: "Questions",
     items: [
-      { href: "/admin/question-bank", label: "Question Bank", icon: BookOpenIcon },
-      { href: "/admin/ai-question-studio", label: "AI Question Studio", icon: SparklesIcon },
-      { href: "/admin/questions", label: "Review Queue", icon: TargetIcon },
-      { href: "/admin/question-analytics", label: "Question Analytics", icon: BarChartIcon },
-      { href: "/admin", label: "Uploads", icon: FileTextIcon },
-      { href: "/admin/bulk-approve", label: "Bulk Approve", icon: ShieldCheckIcon },
-      { href: "/admin/integrity-review", label: "Integrity Review", icon: ShieldCheckIcon },
-      { href: "/admin/jobs/failed", label: "Failed Jobs", icon: AlertTriangleIcon },
+      { href: "/admin/question-bank", label: "Question Bank", icon: BookOpenIcon, module: "question-bank" },
+      {
+        href: "/admin/question-papers",
+        label: "Question Paper + Answer Key",
+        icon: FileTextIcon,
+        module: "question-papers",
+      },
+      {
+        href: "/admin/ai-question-studio",
+        label: "AI Question Studio",
+        icon: SparklesIcon,
+        module: "ai-question-studio",
+      },
+      { href: "/admin/questions", label: "Review Queue", icon: TargetIcon, module: "review-queue" },
+      {
+        href: "/admin/question-analytics",
+        label: "Question Analytics",
+        icon: BarChartIcon,
+        module: "question-analytics",
+      },
+      { href: "/admin/uploads", label: "Uploads", icon: FileTextIcon, module: "uploads" },
+      { href: "/admin/bulk-approve", label: "Bulk Approve", icon: ShieldCheckIcon, module: "bulk-approve" },
+      {
+        href: "/admin/integrity-review",
+        label: "Integrity Review",
+        icon: ShieldCheckIcon,
+        module: "integrity-review",
+      },
+      { href: "/admin/jobs/failed", label: "Failed Jobs", icon: AlertTriangleIcon, module: "failed-jobs" },
     ],
   },
   {
     label: "Intelligence",
     items: [
-      { href: "/admin/ai-analysis", label: "AI Analysis", icon: BrainIcon },
-      { href: "/admin/adaptive-engine", label: "Adaptive Engine", icon: ZapIcon },
-      { href: "/admin/recommendations", label: "Recommendations", icon: TargetIcon },
+      { href: "/admin/ai-analysis", label: "AI Analysis", icon: BrainIcon, module: "ai-analysis" },
+      { href: "/admin/adaptive-engine", label: "Adaptive Engine", icon: ZapIcon, module: "adaptive-engine" },
+      { href: "/admin/recommendations", label: "Recommendations", icon: TargetIcon, module: "recommendations" },
     ],
   },
   {
     label: "Content",
     items: [
-      { href: "/admin/study-material", label: "Study Material", icon: BookOpenIcon },
-      { href: "/admin/subjects", label: "Subjects", icon: LayersIcon },
-      { href: "/admin/chapters", label: "Chapters", icon: LayersIcon },
+      { href: "/admin/study-material", label: "Study Material", icon: BookOpenIcon, module: "study-material" },
+      { href: "/admin/subjects", label: "Subjects", icon: LayersIcon, module: "subjects" },
+      { href: "/admin/chapters", label: "Chapters", icon: LayersIcon, module: "chapters" },
     ],
   },
   {
     label: "Communication",
     items: [
-      { href: "/admin/notifications", label: "Notifications", icon: BellIcon },
-      { href: "/admin/announcements", label: "Announcements", icon: MegaphoneIcon },
-      { href: "/admin/support-tickets", label: "Support Tickets", icon: TicketIcon },
+      { href: "/admin/notifications", label: "Notifications", icon: BellIcon, module: "notifications" },
+      { href: "/admin/announcements", label: "Announcements", icon: MegaphoneIcon, module: "announcements" },
+      { href: "/admin/support-tickets", label: "Support Tickets", icon: TicketIcon, module: "support-tickets" },
     ],
   },
   {
     label: "Business",
     items: [
-      { href: "/admin/subscriptions", label: "Subscriptions", icon: CreditCardIcon },
-      { href: "/admin/payments", label: "Payments", icon: DollarSignIcon },
-      { href: "/admin/coupons", label: "Coupons", icon: TagIcon },
+      { href: "/admin/subscriptions", label: "Subscriptions", icon: CreditCardIcon, module: "subscriptions" },
+      { href: "/admin/payments", label: "Payments", icon: DollarSignIcon, module: "payments" },
+      { href: "/admin/coupons", label: "Coupons", icon: TagIcon, module: "coupons" },
     ],
   },
   {
     label: "System",
     items: [
-      { href: "/admin/admin-users", label: "Admin Users", icon: UsersIcon },
-      { href: "/admin/roles-permissions", label: "Roles & Permissions", icon: ShieldCheckIcon },
-      { href: "/admin/audit-logs", label: "Audit Logs", icon: ClipboardListIcon },
-      { href: "/admin/system-health", label: "System Health", icon: SettingsIcon },
-      { href: "/admin/settings", label: "Settings", icon: SettingsIcon },
+      { href: "/admin/admin-users", label: "Admin Users", icon: UsersIcon, module: "admin-users" },
+      {
+        href: "/admin/roles-permissions",
+        label: "Roles & Permissions",
+        icon: ShieldCheckIcon,
+        module: "roles-permissions",
+      },
+      { href: "/admin/audit-logs", label: "Audit Logs", icon: ClipboardListIcon, module: "audit-logs" },
+      { href: "/admin/system-health", label: "System Health", icon: SettingsIcon, module: "system-health" },
+      { href: "/admin/settings", label: "Settings", icon: SettingsIcon, module: "settings" },
     ],
   },
 ];
 
-export default function AdminSidebar({ adminName = "Admin" }: AdminSidebarProps) {
+export default function AdminSidebar({ adminName = "Admin", role = "admin" }: AdminSidebarProps) {
   const pathname = usePathname();
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => canAccess(role, item.module)),
+  })).filter((group) => group.items.length > 0);
 
+  // "/admin" itself only matches exactly (every other route also starts with
+  // it). Everything else matches on a full path segment — startsWith alone
+  // would wrongly light up "/admin/upload" for a visit to "/admin/uploads/…".
   function isActive(href: string) {
-    return href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
+    if (href === "/admin") return pathname === "/admin";
+    return pathname === href || pathname.startsWith(`${href}/`);
   }
 
   return (
@@ -142,7 +180,7 @@ export default function AdminSidebar({ adminName = "Admin" }: AdminSidebarProps)
         </Link>
 
         <nav className="space-y-5">
-          {NAV_GROUPS.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.label}>
               <h2 className="px-2 mb-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-white/35">
                 {group.label}

@@ -51,7 +51,7 @@ export default async function UploadDetailPage({ params }: { params: Promise<{ i
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12">
-      <Link href="/admin" className="text-sm text-helix underline">
+      <Link href="/admin/uploads" className="text-sm text-helix underline">
         ← Uploads
       </Link>
 

@@ -60,3 +60,41 @@ pricing/plan model, changing question-bank canonical structure, changing auth, o
 and specifically before Phase 4's Consent Review policy fields and Phase 9's payment gateway choice.
 
 **Phase 0: done.**
+
+---
+
+## Phase 1 — Sidebar & routing integrity
+
+**Built:**
+- Fixed the "Uploads" sidebar item, which pointed at `/admin` (the Dashboard) instead of a real
+  uploads list. Built the real page at `apps/web/src/app/admin/uploads/page.tsx` (backed by the
+  already-real `GET /admin/uploads`), and repointed the sidebar href and every stale `← Uploads`
+  back-link (`questions/page.tsx`, `upload/page.tsx`, `uploads/[id]/page.tsx`) at it.
+- Fixed `AdminSidebar`'s `isActive()`: was raw `pathname.startsWith(href)`, which would wrongly
+  light up e.g. `/admin/upload` for a visit to `/admin/uploads/123`. Now matches on a full path
+  segment (`pathname === href || pathname.startsWith(href + "/")`), with `/admin` kept as an
+  exact-match special case (everything starts with it).
+- Added `apps/web/src/lib/admin-permissions.ts` — a `canAccess(role, module)` seam, one `AdminModule`
+  key per sidebar item. `AdminSidebar` now filters `NAV_GROUPS` through it and receives `role` from
+  the layout. No visible behavior change today (MVP has one admin role, so it's always `true` for an
+  admin) — this is the seam Phase 12 (Roles & Permissions) replaces with a real lookup.
+- Admin route-group protection: unauthenticated → `/login` (unchanged), authenticated non-admin
+  (student) → new `/403` page (previously silently redirected to `/dashboard`, which read as "why
+  did clicking an admin link just take me to my normal dashboard" rather than an explicit denial).
+  `requireAdmin()` in `apps/web/src/lib/require-admin.ts` now distinguishes "no profile yet" (→
+  `/dashboard`, the pre-existing first-login edge case) from "profile exists, role isn't admin" (→
+  `/403`).
+- Left `/admin/upload` (the real multi-file upload form) out of the sidebar's 36-item roster by
+  design — it's one click away from the new Uploads page's "Upload PDFs" button, keeping the sidebar
+  at exactly the 36 modules the spec enumerates rather than adding a 37th nav entry.
+
+**Verified:** `npx tsc --noEmit` clean; dev server compiles with no new errors; `/admin`,
+`/admin/uploads`, `/admin/uploads/{id}` (incl. a nonexistent id), `/admin/upload`, and `/403` all
+return 200 (redirect-to-login for an unauthenticated request, as expected — no crashes/500s).
+
+**Left:** none for this phase's scope. Mock-data pages (Students, Create Test, Test Analytics,
+Notifications, Audit Logs, System Health) are untouched here — they already satisfy "no 404, no
+crash" and are rebuilt for real in their own phase (4, 7, 7, 11, 12, 12) rather than being converted
+to a throwaway stub now and a real page later.
+
+**Phase 1: done.**

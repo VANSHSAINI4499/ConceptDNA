@@ -14,7 +14,7 @@ export default async function ReviewQueuePage() {
             Sorted lowest-confidence first — the questions that need a human look most.
           </p>
         </div>
-        <Link href="/admin" className="text-sm text-helix underline">
+        <Link href="/admin/uploads" className="text-sm text-helix underline">
           ← Uploads
         </Link>
       </div>

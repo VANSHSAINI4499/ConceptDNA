@@ -7,7 +7,7 @@ export default async function UploadPage() {
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-12">
-      <Link href="/admin" className="text-sm text-helix underline">
+      <Link href="/admin/uploads" className="text-sm text-helix underline">
         ← Uploads
       </Link>
 
