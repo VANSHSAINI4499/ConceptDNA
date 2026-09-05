@@ -327,3 +327,44 @@ match_following, etc.) aren't generated yet — each needs type-specific structu
 version doesn't attempt.
 
 **Phase 5: done.**
+
+---
+
+## Phase 6 — QUESTIONS pipeline part 2 (Review Queue, Bulk Approve, Integrity Review, Failed Jobs, Question Bank, Question Analytics)
+
+**Built:**
+- **Review Queue, Bulk Approve, Integrity Review, Failed Jobs** — already real from before this build;
+  re-confirmed working, no changes.
+- **Question Bank** (previously a stub) — `questions.is_retired`/`questions.tags` (migration `0034`),
+  finally giving CLAUDE.md's project facts a real column (previously the old ~1,814-question bank was
+  only implicitly distinguishable via `standard IS NULL`). `GET /admin/questions` gains `include_retired`
+  (hidden by default — the exact same soft-disable convention as every other Phase 3/4 flag) and `tag`
+  filters. `POST /admin/questions/{id}/retire|unretire` (soft only, per Rules.md) and
+  `GET /admin/questions/{id}/usage` (real counts from `test_questions`/`attempt_answers` — informational,
+  retiring never breaks a test that already references the question). Real page reusing the existing
+  `QuestionsTable` component, extended with an optional `renderRowActions` prop (opt-in, existing Review
+  Queue usage unchanged) for the retire/unretire buttons.
+- **Question Analytics** (previously a stub) — `GET /admin/question-analytics`: times served, accuracy,
+  average time, and a real top-27%/bottom-27% discrimination index (a standard, real psychometric
+  item-analysis technique — not a fabricated number), computed from real submitted-attempt data only
+  (`attempts.status="submitted"`). `GET /admin/question-analytics/coverage`: chapters (Phase 3's managed
+  taxonomy) with fewer than 5 approved questions, matched by exact name against `Question.chapter` — the
+  known limit of keeping the two systems separate (Phase 3's scoping note), documented, not hidden.
+- Filled two **pre-existing gaps** found while extending the frontend types: `QuestionListItem`/
+  `QuestionDetailResponse` in `shared-types/questions.ts` were already missing `verification_status`/
+  `verification_confidence`/`verification_version`/`verified_at` (present in the real Pydantic response
+  all along) — fixed alongside adding `is_retired`/`tags`.
+- 8 new backend tests, **436/436 backend tests pass**.
+
+**Verified live against the real database:** `GET /admin/questions?status=approved` → 180 real approved
+questions. Retired one → total with `include_retired=true` stayed 180, without it dropped to 179 (exact,
+correct filtering, confirmed twice after an initial grep-tooling false negative that the total-count
+check resolved). `usage` returned real zero counts for an unused question. Coverage returned an empty
+list (correct and honest — no Phase 3 chapters exist yet in this database, not an error). Restored the
+retired question's state immediately after. Frontend: `tsc`/`eslint` clean, both pages return 200.
+
+**Left:** none for this phase's scope. "Retired questions never leak into new tests" (the phase's own
+done-criterion) depends on Phase 7's test-generation query actually filtering `is_retired` — flagged as
+a cross-phase dependency to verify when Phase 7 is built/reviewed.
+
+**Phase 6: done.**

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { PaginatedQuestions, QuestionListFilters } from "@conceptdna/shared-types";
@@ -27,9 +27,13 @@ const CROP_SOURCE_TONE = {
 export default function QuestionsTable({
   accessToken,
   filters,
+  renderRowActions,
 }: {
   accessToken: string;
   filters: QuestionListFilters;
+  // Optional actions column (e.g. Question Bank's retire/unretire) — omit
+  // for the existing Review Queue usage, unchanged.
+  renderRowActions?: (question: PaginatedQuestions["items"][number]) => ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -101,19 +105,20 @@ export default function QuestionsTable({
             <th className="py-2 font-normal">Confidence</th>
             <th className="py-2 font-normal">Models (extract / classify)</th>
             <th className="py-2 font-normal">Crop</th>
+            {renderRowActions && <th className="py-2 font-normal text-right">Actions</th>}
           </tr>
         </thead>
         <tbody>
           {loading && (
             <tr>
-              <td colSpan={8} className="py-6 text-ink-60">
+              <td colSpan={renderRowActions ? 9 : 8} className="py-6 text-ink-60">
                 Loading…
               </td>
             </tr>
           )}
           {!loading && data?.items.length === 0 && (
             <tr>
-              <td colSpan={8} className="py-6 text-ink-60">
+              <td colSpan={renderRowActions ? 9 : 8} className="py-6 text-ink-60">
                 No questions match.
               </td>
             </tr>
@@ -154,6 +159,7 @@ export default function QuestionsTable({
                 <td className="py-2">
                   {q.crop_source && <Badge tone={CROP_SOURCE_TONE[q.crop_source]}>{q.crop_source}</Badge>}
                 </td>
+                {renderRowActions && <td className="py-2 text-right">{renderRowActions(q)}</td>}
               </tr>
             ))}
         </tbody>

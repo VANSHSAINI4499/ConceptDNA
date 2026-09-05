@@ -1,12 +1,13 @@
 import hashlib
 import io
 import uuid
+from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from PIL import Image as PILImage, ImageDraw
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.admin.schemas import (
@@ -15,6 +16,7 @@ from app.admin.schemas import (
     AnswerKeyNotes,
     BulkApproveRequest,
     BulkApproveResponse,
+    ChapterCoverageItem,
     ClassificationJobCreate,
     ClassificationJobResponse,
     ConsentPendingItem,
@@ -26,6 +28,7 @@ from app.admin.schemas import (
     GeneratedDraftPreview,
     GeneratedOptionPreview,
     IntegrityReviewInfo,
+    QuestionAnalyticsItem,
     IntegrityReviewResolveRequest,
     JobReconcileResponse,
     OptionResponse,
@@ -35,6 +38,7 @@ from app.admin.schemas import (
     QuestionPaperIngestionJobResponse,
     QuestionRejectRequest,
     QuestionUpdate,
+    QuestionUsageResponse,
     SaveQuestionDraftRequest,
     UnifiedAIJobCreate,
     UnifiedAIJobResponse,
@@ -74,6 +78,9 @@ from app.questions.source_document_models import QuestionPaperIngestionJob, Sour
 from app.questions.unified_ai_models import UnifiedAIJob
 from app.questions.validation_models import ValidationJob
 from app.questions.verification_models import VerificationJob
+from app.tests.models import Attempt, AttemptAnswer, TestQuestion
+from app.content.models import Chapter, Subject
+from app.core.pagination import Page, PageParams
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -241,6 +248,8 @@ def _question_list_item(q: Question) -> QuestionListItem:
         integrity_review_severity=integrity_review.get("severity"),
         verification_status=q.verification_status,
         verification_confidence=q.verification_confidence,
+        is_retired=q.is_retired,
+        tags=q.tags or [],
         created_at=q.created_at,
     )
 
@@ -334,6 +343,8 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
         verification_confidence=q.verification_confidence,
         verification_version=q.verification_version,
         verified_at=q.verified_at,
+        is_retired=q.is_retired,
+        tags=q.tags or [],
         metadata=q.extra,
         created_at=q.created_at,
         updated_at=q.updated_at,
@@ -1011,6 +1022,11 @@ def list_questions(
     difficulty: str | None = Query(default=None),
     status: str | None = Query(default=None),
     search: str | None = Query(default=None),
+    tag: str | None = Query(default=None),
+    # Question Bank (Phase 6): hidden by default, same convention as every
+    # other soft-disable flag in this build — pass true to include retired
+    # questions in the result set too (never "only retired").
+    include_retired: bool = Query(default=False),
     # Filters to questions flagged by scripts/question_bank_integrity_audit.py
     # (seeded via scripts/seed_integrity_flags.py) — "flagged" or "resolved".
     # Not related to `status` above (approval workflow) — a question can be
@@ -1058,6 +1074,10 @@ def list_questions(
         query = query.filter(Question.status == status)
     if search is not None:
         query = query.filter(Question.stem_text.ilike(f"%{search}%"))
+    if tag is not None:
+        query = query.filter(Question.tags.any(tag))
+    if not include_retired:
+        query = query.filter(Question.is_retired.is_(False))
     if integrity_status is not None:
         query = query.filter(
             Question.extra["integrity_review"]["status"].astext == integrity_status
@@ -1329,6 +1349,164 @@ def submit_question_for_review(
     db.commit()
     db.refresh(question)
     return _question_detail_response(question)
+
+
+# --- Question Bank (Phase 6) ---
+
+
+@router.post("/questions/{question_id}/retire", response_model=QuestionDetailResponse)
+def retire_question(
+    question_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionDetailResponse:
+    """Soft-retirement only (Rules.md) — excluded from *new* test generation
+    (Phase 7); any test that already references this question is untouched."""
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such question."})
+    question.is_retired = True
+    log_admin_action(db, admin.id, "question.retire", "question", str(question.id))
+    db.commit()
+    db.refresh(question)
+    return _question_detail_response(question)
+
+
+@router.post("/questions/{question_id}/unretire", response_model=QuestionDetailResponse)
+def unretire_question(
+    question_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionDetailResponse:
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such question."})
+    question.is_retired = False
+    log_admin_action(db, admin.id, "question.unretire", "question", str(question.id))
+    db.commit()
+    db.refresh(question)
+    return _question_detail_response(question)
+
+
+@router.get("/questions/{question_id}/usage", response_model=QuestionUsageResponse)
+def get_question_usage(
+    question_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionUsageResponse:
+    """How many real tests/attempts this question is already part of — the
+    context an admin needs before retiring one that's still in active use
+    (retiring never breaks those tests; this is purely informational)."""
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such question."})
+    test_count = db.query(TestQuestion).filter(TestQuestion.question_id == question_id).count()
+    attempt_answer_count = (
+        db.query(AttemptAnswer).filter(AttemptAnswer.question_id == question_id).count()
+    )
+    return QuestionUsageResponse(test_count=test_count, attempt_answer_count=attempt_answer_count)
+
+
+def _compute_discrimination(scored: list[tuple[bool, float]]) -> float | None:
+    """Classic top-27%/bottom-27% item-discrimination index: how much
+    better high-overall-scorers do on this specific question than
+    low-overall-scorers. A well-discriminating question is one strong
+    students get right and weak students get wrong; near-zero or negative
+    means the question doesn't distinguish preparedness at all."""
+    if len(scored) < 10:
+        return None
+    ranked = sorted(scored, key=lambda pair: pair[1], reverse=True)
+    group_size = max(1, round(len(ranked) * 0.27))
+    top, bottom = ranked[:group_size], ranked[-group_size:]
+    top_accuracy = sum(1 for correct, _ in top if correct) / len(top)
+    bottom_accuracy = sum(1 for correct, _ in bottom if correct) / len(bottom)
+    return top_accuracy - bottom_accuracy
+
+
+@router.get("/question-analytics", response_model=Page[QuestionAnalyticsItem])
+def get_question_analytics(
+    subject: str | None = Query(default=None),
+    chapter: str | None = Query(default=None),
+    difficulty: str | None = Query(default=None),
+    params: PageParams = Depends(),
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> Page[QuestionAnalyticsItem]:
+    """Per-question stats over real submitted-attempt data: times served,
+    accuracy, average time, and a discrimination index. Only ever computed
+    from attempts with status="submitted" — an in-progress attempt's
+    partial answers would skew every one of these."""
+    query = db.query(Question).filter(Question.status == "approved")
+    if subject is not None:
+        query = query.filter(Question.subject == subject)
+    if chapter is not None:
+        query = query.filter(Question.chapter.ilike(f"%{chapter}%"))
+    if difficulty is not None:
+        query = query.filter(Question.difficulty == difficulty)
+
+    total = query.count()
+    questions = query.order_by(Question.created_at.desc()).offset(params.offset).limit(params.page_size).all()
+    question_ids = [q.id for q in questions]
+
+    rows = (
+        db.query(AttemptAnswer.question_id, AttemptAnswer.is_correct, AttemptAnswer.time_spent_seconds, Attempt.score)
+        .join(Attempt, Attempt.id == AttemptAnswer.attempt_id)
+        .filter(AttemptAnswer.question_id.in_(question_ids), Attempt.status == "submitted")
+        .all()
+        if question_ids
+        else []
+    )
+    by_question: dict[uuid.UUID, list[tuple]] = defaultdict(list)
+    for question_id, is_correct, time_spent, score in rows:
+        by_question[question_id].append((is_correct, time_spent, float(score) if score is not None else None))
+
+    items = []
+    for q in questions:
+        answers = by_question.get(q.id, [])
+        answered = [a for a in answers if a[0] is not None]
+        timed = [a[1] for a in answers if a[1] is not None]
+        scored = [(a[0], a[2]) for a in answers if a[0] is not None and a[2] is not None]
+        items.append(
+            QuestionAnalyticsItem(
+                id=str(q.id), stem_text=q.stem_text, subject=q.subject, chapter=q.chapter, difficulty=q.difficulty,
+                times_served=len(answers),
+                accuracy=(sum(1 for a in answered if a[0]) / len(answered)) if answered else None,
+                average_time_seconds=(sum(timed) / len(timed)) if timed else None,
+                discrimination=_compute_discrimination(scored),
+            )
+        )
+    return Page(items=items, total=total, page=params.page, page_size=params.page_size)
+
+
+@router.get("/question-analytics/coverage", response_model=list[ChapterCoverageItem])
+def get_chapter_coverage(
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> list[ChapterCoverageItem]:
+    """Which of Phase 3's managed chapters have too few approved questions.
+    Matched by exact chapter-name equality against Question.chapter (the AI
+    classification pipeline's free-text output) — a chapter whose approved
+    questions happen to use different chapter-name spelling won't match
+    here; that's the inherent limit of keeping the two systems separate
+    (see Phase 3's scoping note), not a bug in this query."""
+    chapters = db.query(Chapter).filter(Chapter.is_active.is_(True)).all()
+    subjects_by_id = {s.id: s for s in db.query(Subject).all()}
+    counts = dict(
+        db.query(Question.chapter, func.count(Question.id))
+        .filter(Question.status == "approved", Question.is_retired.is_(False))
+        .group_by(Question.chapter)
+        .all()
+    )
+    items = [
+        ChapterCoverageItem(
+            chapter_id=str(c.id), chapter_name=c.name,
+            subject_name=subjects_by_id[c.subject_id].name if c.subject_id in subjects_by_id else None,
+            approved_question_count=counts.get(c.name, 0),
+            is_gap=counts.get(c.name, 0) < 5,
+        )
+        for c in chapters
+    ]
+    return sorted(items, key=lambda i: i.approved_question_count)
 
 
 @router.post("/questions/{question_id}/options/{option_id}/crop-image", response_model=OptionResponse)

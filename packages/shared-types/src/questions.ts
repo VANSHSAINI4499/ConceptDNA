@@ -95,6 +95,10 @@ export interface QuestionListItem {
   crop_source: CropSource | null;
   integrity_review_status: IntegrityReviewStatus | null;
   integrity_review_severity: string | null;
+  verification_status: string;
+  verification_confidence: number | null;
+  is_retired: boolean;
+  tags: string[];
   created_at: string;
 }
 
@@ -195,6 +199,12 @@ export interface QuestionDetailResponse {
   answer_key_model: string | null;
   answer_key_notes: AnswerKeyNotes | null;
   integrity_review: IntegrityReviewInfo | null;
+  verification_status: string;
+  verification_confidence: number | null;
+  verification_version: string | null;
+  verified_at: string | null;
+  is_retired: boolean;
+  tags: string[];
   metadata: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
@@ -254,9 +264,38 @@ export interface QuestionListFilters {
   difficulty?: string;
   status?: string;
   search?: string;
+  tag?: string;
+  include_retired?: boolean;
   integrity_status?: string;
   sort_by?: QuestionSortField;
   sort_dir?: "asc" | "desc";
   page?: number;
   page_size?: number;
+}
+
+// --- Question Bank / Question Analytics (Phase 6) ---
+
+export interface QuestionUsageResponse {
+  test_count: number;
+  attempt_answer_count: number;
+}
+
+export interface QuestionAnalyticsItem {
+  id: string;
+  stem_text: string | null;
+  subject: string | null;
+  chapter: string | null;
+  difficulty: string | null;
+  times_served: number;
+  accuracy: number | null;
+  average_time_seconds: number | null;
+  discrimination: number | null;
+}
+
+export interface ChapterCoverageItem {
+  chapter_id: string;
+  chapter_name: string;
+  subject_name: string | null;
+  approved_question_count: number;
+  is_gap: boolean;
 }

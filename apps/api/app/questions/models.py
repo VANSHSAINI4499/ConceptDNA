@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -130,6 +130,14 @@ class Question(Base):
         UUID(as_uuid=True), ForeignKey("source_documents.id", ondelete="SET NULL"), nullable=True
     )
     answer_mapping_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # --- Question Bank (ADMIN_PANEL_BUILD.md Phase 6) ---
+    # Soft-retirement only — never DELETE (Rules.md). Excluded from *new*
+    # test generation (Phase 7); a test that already references a retired
+    # question is untouched. The old ~1,814-question bank was previously
+    # only implicitly distinguishable via standard IS NULL; this is the
+    # explicit flag CLAUDE.md's project facts describe.
+    is_retired: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

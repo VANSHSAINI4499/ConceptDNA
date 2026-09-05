@@ -327,6 +327,8 @@ class QuestionListItem(BaseModel):
     integrity_review_severity: str | None
     verification_status: str
     verification_confidence: float | None
+    is_retired: bool
+    tags: list[str]
     created_at: datetime
 
 
@@ -374,6 +376,8 @@ class QuestionDetailResponse(BaseModel):
     verification_confidence: float | None
     verification_version: str | None
     verified_at: datetime | None
+    is_retired: bool
+    tags: list[str]
     metadata: dict[str, Any] | None
     created_at: datetime
     updated_at: datetime
@@ -498,3 +502,35 @@ class SaveQuestionDraftRequest(BaseModel):
     # Which model produced the content being saved, if any — None for a
     # fully hand-written draft (Studio doesn't require generating first).
     generated_by_model: str | None = None
+
+
+# --- Question Bank (Phase 6) ---
+
+
+class QuestionUsageResponse(BaseModel):
+    test_count: int
+    attempt_answer_count: int
+
+
+class QuestionAnalyticsItem(BaseModel):
+    id: str
+    stem_text: str | None
+    subject: str | None
+    chapter: str | None
+    difficulty: str | None
+    times_served: int
+    # None when nobody has answered it yet — never fabricated as 0.
+    accuracy: float | None
+    average_time_seconds: float | None
+    # Top-27%/bottom-27% discrimination index (classic item-analysis
+    # technique) — None below a minimum sample size (10 scored answers),
+    # never guessed from too little data.
+    discrimination: float | None
+
+
+class ChapterCoverageItem(BaseModel):
+    chapter_id: str
+    chapter_name: str
+    subject_name: str | None
+    approved_question_count: int
+    is_gap: bool

@@ -1,15 +1,19 @@
-import AdminStubPage from "@/components/admin/AdminStubPage";
-import { BookOpenIcon } from "@/components/Icons";
+import { requireAdmin } from "@/lib/require-admin";
+import PageHeader from "@/components/admin/PageHeader";
+import QuestionBankClient from "./question-bank-client";
 
-export default function QuestionBankPage() {
+export default async function QuestionBankPage() {
+  const { accessToken } = await requireAdmin();
+
   return (
-    <AdminStubPage
-      title="Question Bank"
-      subtitle="Browse and search the published question bank."
-      icon={<BookOpenIcon size={22} />}
-      description="A searchable browser over approved questions — distinct from the pending-review queue — isn't wired to a real endpoint yet."
-      actionLabel="Open Review Queue"
-      actionHref="/admin/questions"
-    />
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-12">
+      <PageHeader
+        title="Question Bank"
+        subtitle="Browse and search the published question bank. Retired questions are hidden by default."
+      />
+      <div className="mt-8">
+        <QuestionBankClient accessToken={accessToken} />
+      </div>
+    </main>
   );
 }

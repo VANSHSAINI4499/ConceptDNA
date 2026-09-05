@@ -1,8 +1,11 @@
 import type {
   AnswerKeyJob,
   AttemptDetailResponse,
+  ChapterCoverageItem,
   GenerateQuestionDraftRequest,
   GeneratedDraftPreview,
+  QuestionAnalyticsItem,
+  QuestionUsageResponse,
   SaveQuestionDraftRequest,
   BatchCreate,
   BatchResponse,
@@ -1359,6 +1362,59 @@ export async function saveQuestionDraft(
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
     body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: Question Bank / Question Analytics (Phase 6) ---
+
+export async function retireQuestion(accessToken: string, questionId: string): Promise<QuestionDetailResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/questions/${questionId}/retire`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function unretireQuestion(accessToken: string, questionId: string): Promise<QuestionDetailResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/questions/${questionId}/unretire`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getQuestionUsage(accessToken: string, questionId: string): Promise<QuestionUsageResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/questions/${questionId}/usage`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listQuestionAnalytics(
+  accessToken: string,
+  params?: { subject?: string; chapter?: string; difficulty?: string; page?: number; page_size?: number },
+): Promise<Page<QuestionAnalyticsItem>> {
+  const url = new URL(`${API_BASE_URL}/admin/question-analytics`);
+  if (params?.subject) url.searchParams.set("subject", params.subject);
+  if (params?.chapter) url.searchParams.set("chapter", params.chapter);
+  if (params?.difficulty) url.searchParams.set("difficulty", params.difficulty);
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getChapterCoverage(accessToken: string): Promise<ChapterCoverageItem[]> {
+  const res = await fetch(`${API_BASE_URL}/admin/question-analytics/coverage`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
   });
   if (!res.ok) return parseError(res);
   return res.json();
