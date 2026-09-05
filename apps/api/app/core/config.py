@@ -230,6 +230,33 @@ class Settings(BaseSettings):
     # Gemini call on one item shouldn't false-positive as "stale" mid-run.
     stale_job_threshold_seconds: int = 300
 
+    # LOCAL_EXTRACTION_PIPELINE.md — which document-extraction engine the
+    # Celery task uses (app/ai_pipeline/engine.py's factory). "gemini" keeps
+    # today's behavior unchanged; "local" runs the PaddleOCR/PP-StructureV3/
+    # PP-FormulaNet + local-ML pipeline with no external AI API call at all.
+    document_extraction_engine: str = "gemini"
+
+    # All local-extraction devices default to CPU — this project's dev
+    # machine has no CUDA GPU (12GB RAM, AMD integrated graphics per the
+    # spec), and CPU must work as the default in every environment.
+    ocr_device: str = "cpu"
+    formula_device: str = "cpu"
+    layout_device: str = "cpu"
+
+    # No machine-specific hardcoded path — models download once here and
+    # every worker process reuses the same cache.
+    paddle_model_dir: str = "./.paddle_models"
+
+    pdf_render_dpi: int = 250
+    extraction_max_workers: int = 1
+    extraction_page_timeout_seconds: int = 120
+    ocr_min_confidence: float = 0.60
+    formula_min_confidence: float = 0.55
+    classification_min_confidence: float = 0.65
+    extraction_review_threshold: float = 0.75
+    ml_model_dir: str = "./.ml_models"
+    ml_min_training_samples: int = 200
+
     def effective_gemini_api_keys(self) -> list[str]:
         """The actual key pool to use: gemini_api_keys when set (rotation
         pool), otherwise a single-element list from gemini_api_key

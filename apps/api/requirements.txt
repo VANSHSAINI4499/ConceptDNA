@@ -34,3 +34,13 @@ razorpay>=2.0
 # on every platform this runs on (dev Windows, Docker/Linux on Render) —
 # no system-level dependency like weasyprint's Pango/Cairo would need.
 reportlab>=4.0
+
+# LOCAL_EXTRACTION_PIPELINE.md Phase 0 — local OCR/layout/formula/ML
+# extraction pipeline, replacing Gemini Vision for document extraction only.
+# CPU by default (see app/core/config.py's OCR_DEVICE/FORMULA_DEVICE/
+# LAYOUT_DEVICE) — no CUDA assumed, matches this project's dev hardware.
+paddlepaddle==3.3.1
+paddleocr==3.7.0
+paddlex[ocr]==3.7.2
+scikit-learn>=1.5
+joblib>=1.4

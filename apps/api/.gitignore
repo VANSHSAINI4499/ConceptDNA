@@ -3,3 +3,9 @@ __pycache__/
 *.pyc
 .env
 .dryrun_store/
+
+# LOCAL_EXTRACTION_PIPELINE.md — downloaded PaddleOCR/PaddleX model weights,
+# regenerated on first run per settings.paddle_model_dir; never committed.
+.paddle_models/
+.ml_models/
+scripts/_smoke_page.png
