@@ -1,13 +1,24 @@
-import AdminStubPage from "@/components/admin/AdminStubPage";
-import { ZapIcon } from "@/components/Icons";
+import { requireAdmin } from "@/lib/require-admin";
+import { getAdaptiveEngineConfig, listAdaptiveEngineVersions } from "@/lib/api";
+import PageHeader from "@/components/admin/PageHeader";
+import AdaptiveEngineClient from "./adaptive-engine-client";
 
-export default function AdaptiveEnginePage() {
+export default async function AdaptiveEnginePage() {
+  const { accessToken } = await requireAdmin();
+  const [config, versions] = await Promise.all([
+    getAdaptiveEngineConfig(accessToken),
+    listAdaptiveEngineVersions(accessToken),
+  ]);
+
   return (
-    <AdminStubPage
-      title="Adaptive Engine"
-      subtitle="Tune how question difficulty adapts to a student's live performance."
-      icon={<ZapIcon size={22} />}
-      description="Adaptive test generation isn't built yet — see Phases.md Phase 4 (Test Engine)."
-    />
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12">
+      <PageHeader
+        title="Adaptive Engine"
+        subtitle="Tune the real weights/thresholds behind 'AI Recommended' practice generation."
+      />
+      <div className="mt-8">
+        <AdaptiveEngineClient accessToken={accessToken} initialConfig={config} initialVersions={versions} />
+      </div>
+    </main>
   );
 }

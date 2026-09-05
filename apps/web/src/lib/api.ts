@@ -17,6 +17,8 @@ import type {
   QuestionAnalyticsItem,
   QuestionUsageResponse,
   SaveQuestionDraftRequest,
+  AdaptiveEngineConfigCreate,
+  AdaptiveEngineConfigResponse,
   AdminPaymentResponse,
   BatchCreate,
   BatchResponse,
@@ -29,9 +31,17 @@ import type {
   CouponResponse,
   CouponUpdate,
   ExtendSubscriptionRequest,
+  GenerateAnalysisRequest,
   GrantSubscriptionRequest,
+  PinRecommendationRequest,
+  RecommendationPinResponse,
   RefundPaymentRequest,
   ResetPasswordResponse,
+  SimulateRequest,
+  SimulateResponse,
+  StudentAiAnalysisDetail,
+  StudentAiAnalysisListItem,
+  StudentRecommendationsResponse,
   StudentDetailResponse,
   StudentListItem,
   StudentUpdate,
@@ -1748,4 +1758,123 @@ export async function getPlatformAnalytics(accessToken: string): Promise<Platfor
   });
   if (!res.ok) return parseError(res);
   return res.json();
+}
+
+// --- Admin: AI Analysis (Phase 10) — every generate call is a real,
+// billed Gemini request, never automatic. ---
+
+export async function listAiAnalyses(
+  accessToken: string,
+  params?: { student_id?: string; status?: string; page?: number; page_size?: number },
+): Promise<Page<StudentAiAnalysisListItem>> {
+  const url = new URL(`${API_BASE_URL}/admin/ai-analysis`);
+  if (params?.student_id) url.searchParams.set("student_id", params.student_id);
+  if (params?.status) url.searchParams.set("status", params.status);
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getAiAnalysis(accessToken: string, analysisId: string): Promise<StudentAiAnalysisDetail> {
+  const res = await fetch(`${API_BASE_URL}/admin/ai-analysis/${analysisId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function generateAiAnalysis(
+  accessToken: string,
+  body: GenerateAnalysisRequest,
+): Promise<StudentAiAnalysisDetail> {
+  const res = await fetch(`${API_BASE_URL}/admin/ai-analysis/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: Adaptive Engine (Phase 10) ---
+
+export async function getAdaptiveEngineConfig(accessToken: string): Promise<AdaptiveEngineConfigResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/adaptive-engine/config`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listAdaptiveEngineVersions(accessToken: string): Promise<AdaptiveEngineConfigResponse[]> {
+  const res = await fetch(`${API_BASE_URL}/admin/adaptive-engine/versions`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function saveAdaptiveEngineConfig(
+  accessToken: string,
+  body: AdaptiveEngineConfigCreate,
+): Promise<AdaptiveEngineConfigResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/adaptive-engine/config`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function simulateAdaptiveEngine(accessToken: string, body: SimulateRequest): Promise<SimulateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/adaptive-engine/simulate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: Recommendations (Phase 10) — real Recovery Engine output,
+// annotated with admin pins; never a substitute for the real algorithm. ---
+
+export async function getStudentRecommendations(
+  accessToken: string,
+  studentId: string,
+): Promise<StudentRecommendationsResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/recommendations/students/${studentId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function createRecommendationPin(
+  accessToken: string,
+  studentId: string,
+  body: PinRecommendationRequest,
+): Promise<RecommendationPinResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/recommendations/students/${studentId}/pins`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function unpinRecommendation(accessToken: string, pinId: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/admin/recommendations/pins/${pinId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
 }

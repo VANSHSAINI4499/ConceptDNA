@@ -108,7 +108,7 @@ export default function SubscriptionsClient({ accessToken, plans }: { accessToke
     {
       key: "expires",
       header: "Expires",
-      render: (s) => (s.plan_expires_at ? new Date(s.plan_expires_at).toLocaleDateString() : "—"),
+      render: (s) => (s.plan_expires_at ? new Date(s.plan_expires_at).toLocaleDateString("en-US") : "—"),
     },
   ];
 

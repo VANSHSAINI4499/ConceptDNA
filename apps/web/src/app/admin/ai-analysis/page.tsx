@@ -1,13 +1,19 @@
-import AdminStubPage from "@/components/admin/AdminStubPage";
-import { BrainIcon } from "@/components/Icons";
+import { requireAdmin } from "@/lib/require-admin";
+import PageHeader from "@/components/admin/PageHeader";
+import AiAnalysisClient from "./ai-analysis-client";
 
-export default function AiAnalysisPage() {
+export default async function AiAnalysisPage() {
+  const { accessToken } = await requireAdmin();
+
   return (
-    <AdminStubPage
-      title="AI Analysis"
-      subtitle="Cohort-wide mistake patterns and concept-gap trends surfaced by AI."
-      icon={<BrainIcon size={22} />}
-      description="Cohort-level AI analysis is Phase 5 work (Performance Intelligence, per Phases.md) — not built yet."
-    />
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12">
+      <PageHeader
+        title="AI Analysis"
+        subtitle="Real, admin-triggered Gemini performance analyses — each generation is a real, billed request."
+      />
+      <div className="mt-8">
+        <AiAnalysisClient accessToken={accessToken} />
+      </div>
+    </main>
   );
 }

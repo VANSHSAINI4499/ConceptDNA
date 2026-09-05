@@ -155,7 +155,7 @@ export default function CouponsClient({
     {
       key: "valid",
       header: "Valid until",
-      render: (c) => (c.valid_until ? new Date(c.valid_until).toLocaleDateString() : "No expiry"),
+      render: (c) => (c.valid_until ? new Date(c.valid_until).toLocaleDateString("en-US") : "No expiry"),
     },
     {
       key: "status",
@@ -268,7 +268,7 @@ export default function CouponsClient({
               {redemptions.map((r) => (
                 <tr key={r.id} className="border-b border-ink-60/10">
                   <td className="py-2">{r.student_name}</td>
-                  <td className="py-2 text-ink-60">{new Date(r.redeemed_at).toLocaleString()}</td>
+                  <td className="py-2 text-ink-60">{new Date(r.redeemed_at).toLocaleString("en-US")}</td>
                 </tr>
               ))}
             </tbody>

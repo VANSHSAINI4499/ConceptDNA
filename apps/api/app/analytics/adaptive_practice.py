@@ -131,6 +131,9 @@ def compute_topic_performance_profile(
     topic: str,
     chapter: str | None,
     seen_question_ids: set[uuid.UUID],
+    *,
+    recent_window: int = RECENT_ATTEMPTS_WINDOW,
+    min_topic_confidence: int = MIN_ATTEMPTS_FOR_TOPIC_CONFIDENCE,
 ) -> TopicPerformanceProfile:
     """Recent-vs-overall accuracy, difficulty-tier breakdown, time
     normalization, and exposure — all derived from real AttemptAnswer
@@ -185,8 +188,8 @@ def compute_topic_performance_profile(
         times = [r[1] for r in subset if r[1] and r[1] > 0]
         return sum(times) / len(times) if times else None
 
-    recent_rows = rows[:RECENT_ATTEMPTS_WINDOW]
-    older_rows = rows[RECENT_ATTEMPTS_WINDOW:]
+    recent_rows = rows[:recent_window]
+    older_rows = rows[recent_window:]
 
     total_correct = sum(1 for r in rows if r[0])
     overall_accuracy = round(total_correct / total_attempted * 100, 1)
@@ -212,12 +215,15 @@ def compute_topic_performance_profile(
         recent_mistake_count=sum(1 for r in recent_rows if not r[0]),
         last_attempted_at=rows[0][2],
         exposure_count=exposure_count,
-        has_sufficient_confidence=total_attempted >= MIN_ATTEMPTS_FOR_TOPIC_CONFIDENCE,
+        has_sufficient_confidence=total_attempted >= min_topic_confidence,
     )
 
 
 def score_weakness_priority(
-    profile: TopicPerformanceProfile, weights: dict[str, float] = WEAKNESS_SCORE_WEIGHTS
+    profile: TopicPerformanceProfile,
+    weights: dict[str, float] = WEAKNESS_SCORE_WEIGHTS,
+    *,
+    recent_window: int = RECENT_ATTEMPTS_WINDOW,
 ) -> float:
     """Higher = more in need of reinforcement. Every input normalized to
     0-1 before combining. Returns 0.0 for a topic with no attempts at all
@@ -234,7 +240,7 @@ def score_weakness_priority(
     recent_accuracy = profile.recent_accuracy if profile.recent_accuracy is not None else profile.overall_accuracy
     accuracy_component = 1.0 - (recent_accuracy / 100.0)
 
-    mistake_component = min(1.0, profile.recent_mistake_count / RECENT_ATTEMPTS_WINDOW)
+    mistake_component = min(1.0, profile.recent_mistake_count / recent_window)
 
     hard_tier_accuracies = [
         acc for diff, acc in profile.difficulty_accuracy.items() if diff in ("medium", "hard") and acc is not None
@@ -265,13 +271,16 @@ def score_weakness_priority(
     )
 
 
-def _has_sufficient_subject_evidence(profiles: dict[str, TopicPerformanceProfile]) -> bool:
+def _has_sufficient_subject_evidence(
+    profiles: dict[str, TopicPerformanceProfile],
+    min_adaptive_subject: int = MIN_ATTEMPTS_FOR_ADAPTIVE_SUBJECT,
+) -> bool:
     """The baseline-vs-adaptive guard (approved #5): summed across every
     topic in the subject, not per-topic — a student could be confident on
     one topic and clueless on the rest; the SUBJECT as a whole needs
     enough real attempts before strong personalization replaces the
     baseline strategy."""
-    return sum(p.total_attempted for p in profiles.values()) >= MIN_ATTEMPTS_FOR_ADAPTIVE_SUBJECT
+    return sum(p.total_attempted for p in profiles.values()) >= min_adaptive_subject
 
 
 def _reinforcement_difficulty_mix(profile: TopicPerformanceProfile) -> dict[str, float]:
@@ -312,22 +321,54 @@ def allocate_practice_pools(
     count: int,
     profiles: dict[str, TopicPerformanceProfile],
     topics_by_name: dict[str, str | None],
+    *,
+    adaptive_weights: dict[str, float] = ADAPTIVE_POOL_WEIGHTS,
+    baseline_weights: dict[str, float] = BASELINE_POOL_WEIGHTS,
+    weakness_weights: dict[str, float] = WEAKNESS_SCORE_WEIGHTS,
+    min_adaptive_subject: int = MIN_ATTEMPTS_FOR_ADAPTIVE_SUBJECT,
+    max_weak_topics: int = MAX_WEAK_TOPICS_PER_SET,
+    max_recent_mistake_topics: int = MAX_RECENT_MISTAKE_TOPICS,
+    max_exploration_topics: int = MAX_EXPLORATION_TOPICS,
+    max_maintenance_topics: int = MAX_MAINTENANCE_TOPICS,
 ) -> tuple[list[dict], str]:
     """Splits `count` into concrete draw instructions — WHICH topics/
     difficulty to draw from and how many, never which specific questions
     (that's _draw_with_fallback_expansion's job). Returns (slices,
     strategy) where strategy is "adaptive" or "baseline", so the caller
     can record which one actually ran.
+
+    Every weight/threshold defaults to this module's own shipped
+    constant — a caller that passes nothing behaves identically to before
+    the Adaptive Engine admin config (app/adaptive_engine) existed.
     """
-    if _has_sufficient_subject_evidence(profiles):
-        return _allocate_adaptive_pools(count, profiles, topics_by_name), "adaptive"
-    return _allocate_baseline_pools(count, profiles, topics_by_name), "baseline"
+    if _has_sufficient_subject_evidence(profiles, min_adaptive_subject):
+        return (
+            _allocate_adaptive_pools(
+                count, profiles, topics_by_name, weights=adaptive_weights, weakness_weights=weakness_weights,
+                max_weak_topics=max_weak_topics, max_recent_mistake_topics=max_recent_mistake_topics,
+                max_exploration_topics=max_exploration_topics, max_maintenance_topics=max_maintenance_topics,
+            ),
+            "adaptive",
+        )
+    return (
+        _allocate_baseline_pools(count, profiles, topics_by_name, weights=baseline_weights, weakness_weights=weakness_weights),
+        "baseline",
+    )
 
 
 def _allocate_adaptive_pools(
-    count: int, profiles: dict[str, TopicPerformanceProfile], topics_by_name: dict[str, str | None]
+    count: int,
+    profiles: dict[str, TopicPerformanceProfile],
+    topics_by_name: dict[str, str | None],
+    *,
+    weights: dict[str, float] = ADAPTIVE_POOL_WEIGHTS,
+    weakness_weights: dict[str, float] = WEAKNESS_SCORE_WEIGHTS,
+    max_weak_topics: int = MAX_WEAK_TOPICS_PER_SET,
+    max_recent_mistake_topics: int = MAX_RECENT_MISTAKE_TOPICS,
+    max_exploration_topics: int = MAX_EXPLORATION_TOPICS,
+    max_maintenance_topics: int = MAX_MAINTENANCE_TOPICS,
 ) -> list[dict]:
-    pool_counts = _bucket_counts(count, ADAPTIVE_POOL_WEIGHTS)
+    pool_counts = _bucket_counts(count, weights)
     confident = {t: p for t, p in profiles.items() if p.has_sufficient_confidence}
 
     slices: list[dict] = []
@@ -336,11 +377,16 @@ def _allocate_adaptive_pools(
     # WEAK — ranked by weakness score, proportional split, each topic's own
     # sub-count further split across difficulty tiers by where it
     # specifically struggles (Easy/Medium/Hard breakdown).
-    weak_ranked = sorted(confident.items(), key=lambda kv: score_weakness_priority(kv[1]), reverse=True)
-    weak_topics = [(t, p) for t, p in weak_ranked if score_weakness_priority(p) > 0][:MAX_WEAK_TOPICS_PER_SET]
+    weak_ranked = sorted(
+        confident.items(), key=lambda kv: score_weakness_priority(kv[1], weakness_weights), reverse=True
+    )
+    weak_topics = [
+        (t, p) for t, p in weak_ranked if score_weakness_priority(p, weakness_weights) > 0
+    ][:max_weak_topics]
     if weak_topics:
         weak_slices = _split_count_across_topics(
-            pool_counts["weak"], {t: score_weakness_priority(p) for t, p in weak_topics}, "weak", topics_by_name
+            pool_counts["weak"], {t: score_weakness_priority(p, weakness_weights) for t, p in weak_topics},
+            "weak", topics_by_name,
         )
         for s in weak_slices:
             topic_count = s.pop("count")
@@ -358,7 +404,7 @@ def _allocate_adaptive_pools(
     mistake_topics = sorted(
         ((t, p) for t, p in profiles.items() if p.recent_mistake_count > 0),
         key=lambda kv: kv[1].recent_mistake_count, reverse=True,
-    )[:MAX_RECENT_MISTAKE_TOPICS]
+    )[:max_recent_mistake_topics]
     if mistake_topics:
         slices += _split_count_across_topics(
             pool_counts["recent_mistakes"], {t: p.recent_mistake_count for t, p in mistake_topics},
@@ -372,7 +418,7 @@ def _allocate_adaptive_pools(
     # already been measured.
     under_explored = [t for t, p in profiles.items() if not p.has_sufficient_confidence]
     under_explored += [t for t in topics_by_name if t not in profiles]
-    under_explored = under_explored[:MAX_EXPLORATION_TOPICS] or list(topics_by_name)[:MAX_EXPLORATION_TOPICS]
+    under_explored = under_explored[:max_exploration_topics] or list(topics_by_name)[:max_exploration_topics]
     exploration_budget = pool_counts["exploration"] + leftover
     leftover = 0
     if under_explored:
@@ -388,7 +434,7 @@ def _allocate_adaptive_pools(
     strong_topics = [
         (t, p) for t, p in confident.items()
         if (p.recent_accuracy if p.recent_accuracy is not None else p.overall_accuracy) >= STRONG_ACCURACY_THRESHOLD
-    ][:MAX_MAINTENANCE_TOPICS]
+    ][:max_maintenance_topics]
     maintenance_budget = pool_counts["maintenance"] + leftover
     if strong_topics:
         maint_slices = _split_count_across_topics(
@@ -408,13 +454,18 @@ def _allocate_adaptive_pools(
 
 
 def _allocate_baseline_pools(
-    count: int, profiles: dict[str, TopicPerformanceProfile], topics_by_name: dict[str, str | None]
+    count: int,
+    profiles: dict[str, TopicPerformanceProfile],
+    topics_by_name: dict[str, str | None],
+    *,
+    weights: dict[str, float] = BASELINE_POOL_WEIGHTS,
+    weakness_weights: dict[str, float] = WEAKNESS_SCORE_WEIGHTS,
 ) -> list[dict]:
     """Insufficient subject-wide evidence (approved guard #5): genuinely
     random/unbiased coverage, with only a *light*, non-confident nudge
     from whatever thin signal exists — never a confident weak/strong
     label off a handful of attempts."""
-    pool_counts = _bucket_counts(count, BASELINE_POOL_WEIGHTS)
+    pool_counts = _bucket_counts(count, weights)
     all_topics = list(topics_by_name)
     if not all_topics:
         return []
@@ -423,7 +474,10 @@ def _allocate_baseline_pools(
     slices = _split_count_across_topics(pool_counts["exploration"], equal_weights, "exploration", topics_by_name)
     slices += _split_count_across_topics(pool_counts["coverage"], equal_weights, "coverage", topics_by_name)
 
-    thin_signal = {t: max(0.1, score_weakness_priority(p)) for t, p in profiles.items() if p.total_attempted > 0}
+    thin_signal = {
+        t: max(0.1, score_weakness_priority(p, weakness_weights))
+        for t, p in profiles.items() if p.total_attempted > 0
+    }
     light_targeting_weights = thin_signal or equal_weights
     slices += _split_count_across_topics(
         pool_counts["light_targeting"], light_targeting_weights, "light_targeting", topics_by_name
@@ -547,6 +601,8 @@ def select_adaptive_practice_questions(
     count: int,
     seen_question_ids: set[uuid.UUID],
     chapter: str | None = None,
+    *,
+    engine_config: dict | None = None,
 ) -> tuple[list[Question], dict]:
     """"AI Recommended" Practice selection — the top-level orchestrator.
     Only reached from app/tests/service.py's generate_test when the
@@ -556,20 +612,42 @@ def select_adaptive_practice_questions(
     re-fetching, since generate_test is the only real caller and already
     did that lookup.
 
+    engine_config (ADMIN_PANEL_BUILD.md Phase 10): the admin-tunable
+    override dict from app.adaptive_engine.service.get_active_config_values
+    — omitted (the default, and every existing caller/test before Phase
+    10), this behaves identically to the module's own hardcoded constants.
+
     Returns (selected_questions, debug_info); debug_info is persisted
     into Test.config["adaptive_selection"] by the caller so which
     strategy and pools actually ran is visible afterward — the same
     "personalization must be visible in what's persisted" principle
     Phase 8 already established, never applied silently.
     """
+    cfg = engine_config or {}
+    recent_window = cfg.get("recent_attempts_window", RECENT_ATTEMPTS_WINDOW)
+    min_topic_confidence = cfg.get("min_attempts_for_topic_confidence", MIN_ATTEMPTS_FOR_TOPIC_CONFIDENCE)
+
     topics_by_name = _list_approved_topics(db, standard, subject, chapter)
 
     profiles = {
-        topic: compute_topic_performance_profile(db, student_id, subject, topic, topic_chapter, seen_question_ids)
+        topic: compute_topic_performance_profile(
+            db, student_id, subject, topic, topic_chapter, seen_question_ids,
+            recent_window=recent_window, min_topic_confidence=min_topic_confidence,
+        )
         for topic, topic_chapter in topics_by_name.items()
     }
 
-    pool_plan, strategy = allocate_practice_pools(count, profiles, topics_by_name)
+    pool_plan, strategy = allocate_practice_pools(
+        count, profiles, topics_by_name,
+        adaptive_weights=cfg.get("adaptive_pool_weights", ADAPTIVE_POOL_WEIGHTS),
+        baseline_weights=cfg.get("baseline_pool_weights", BASELINE_POOL_WEIGHTS),
+        weakness_weights=cfg.get("weakness_score_weights", WEAKNESS_SCORE_WEIGHTS),
+        min_adaptive_subject=cfg.get("min_attempts_for_adaptive_subject", MIN_ATTEMPTS_FOR_ADAPTIVE_SUBJECT),
+        max_weak_topics=cfg.get("max_weak_topics_per_set", MAX_WEAK_TOPICS_PER_SET),
+        max_recent_mistake_topics=cfg.get("max_recent_mistake_topics", MAX_RECENT_MISTAKE_TOPICS),
+        max_exploration_topics=cfg.get("max_exploration_topics", MAX_EXPLORATION_TOPICS),
+        max_maintenance_topics=cfg.get("max_maintenance_topics", MAX_MAINTENANCE_TOPICS),
+    )
 
     selected: list[Question] = []
     already_selected_ids: list[uuid.UUID] = []

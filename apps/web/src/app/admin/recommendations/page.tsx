@@ -1,13 +1,19 @@
-import AdminStubPage from "@/components/admin/AdminStubPage";
-import { TargetIcon } from "@/components/Icons";
+import { requireAdmin } from "@/lib/require-admin";
+import PageHeader from "@/components/admin/PageHeader";
+import RecommendationsClient from "./recommendations-client";
 
-export default function RecommendationsPage() {
+export default async function RecommendationsPage() {
+  const { accessToken } = await requireAdmin();
+
   return (
-    <AdminStubPage
-      title="Recommendations"
-      subtitle="Review and tune the logic behind each student's Next Best Step."
-      icon={<TargetIcon size={22} />}
-      description="The Recovery Engine that drives per-student recommendations is Phase 6 work (per Phases.md) — not built yet."
-    />
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12">
+      <PageHeader
+        title="Recommendations"
+        subtitle="The real Recovery Engine output per student, with admin pins for follow-up."
+      />
+      <div className="mt-8">
+        <RecommendationsClient accessToken={accessToken} />
+      </div>
+    </main>
   );
 }

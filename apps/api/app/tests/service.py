@@ -367,10 +367,12 @@ def generate_test(
             # duplicated) which would otherwise be a circular import at
             # module load time; by the time generate_test actually runs,
             # both modules are already fully loaded, so this is safe.
+            from app.adaptive_engine.service import get_active_config_values
             from app.analytics.adaptive_practice import select_adaptive_practice_questions
 
             selected, adaptive_debug = select_adaptive_practice_questions(
                 db, student_id, standard, config.subject, config.count, seen_question_ids, chapter=config.chapter,
+                engine_config=get_active_config_values(db),
             )
             difficulty_mix = None
         else:

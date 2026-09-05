@@ -16,3 +16,6 @@ export * from "./ai-question-studio";
 export * from "./test-templates";
 export * from "./dashboard";
 export * from "./coupons";
+export * from "./ai-analysis";
+export * from "./adaptive-engine";
+export * from "./recommendations";

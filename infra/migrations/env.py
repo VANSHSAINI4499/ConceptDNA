@@ -10,6 +10,8 @@ from sqlalchemy import engine_from_config, pool
 # alembic.ini's prepend_sys_path (which is relative to the invocation cwd).
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "apps", "api"))
 
+from app.adaptive_engine import models as adaptive_engine_models  # noqa: F401,E402
+from app.ai_analysis import models as ai_analysis_models  # noqa: F401,E402
 from app.analytics import models as analytics_models  # noqa: F401,E402
 from app.ai_pipeline import usage_models as ai_pipeline_usage_models  # noqa: F401,E402
 from app.audit import models as audit_models  # noqa: F401,E402
@@ -21,6 +23,7 @@ from app.coupons import models as coupons_models  # noqa: F401,E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import Base  # noqa: E402
 from app.demo import models as demo_models  # noqa: F401,E402
+from app.recommendations import models as recommendations_models  # noqa: F401,E402
 from app.milestones import models as milestones_models  # noqa: F401,E402
 from app.questions import classification_models as questions_classification_models  # noqa: F401,E402
 from app.questions import ingestion_models as questions_ingestion_models  # noqa: F401,E402

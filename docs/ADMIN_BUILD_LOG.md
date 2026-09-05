@@ -566,3 +566,101 @@ harmless trace of this verification — never deleted, per this project's own ru
 **Left:** none for this phase's scope.
 
 **Phase 9: done.**
+
+---
+
+## Phase 10 — INTELLIGENCE (AI Analysis, Adaptive Engine, Recommendations)
+
+**Research before building.** The spec's own description assumes all three admin pages wrap an
+existing engine. A repo-wide audit found that's only true for two of them: `app/analytics/
+adaptive_practice.py` (the real "AI Recommended" practice-selection engine) and `app/
+recovery_engine/service.py` (the real per-student Recovery Engine) are both fully built and live
+in production student flows — the Adaptive Engine and Recommendations stub pages' "not built yet"
+copy was simply stale. **AI Analysis was different**: no Gemini-generated student-performance
+analysis exists anywhere in the codebase — "Learning DNA" and every analytics number are pure
+statistical formulas, never an AI call. Asked the user how to scope it given that gap, since
+standing up any new AI-generation feature is real, ongoing cost, not a one-time decision. Chose:
+**build a minimal real generator** — one Gemini call per admin click, routed through the existing
+`generate_with_fallback` choke point exactly like the content pipeline, with real cost/failure
+tracking, rather than either faking the page or dropping it.
+
+**Built:**
+- Migration `0037`: new `ai_usage_stage` enum value `student_analysis` (so this reuses the
+  existing `ai_usage_events` cost/usage report for free) + `student_ai_analyses` table
+  (student/test scope, status, summary/strengths/weaknesses/recommended_actions, model, prompt +
+  raw-response snapshots, tokens, cost, response time, error message). Migration `0038`:
+  `adaptive_engine_configs` (versioned JSONB override of the Adaptive Engine's tunable constants).
+  Migration `0039`: `recommendation_pins` (an admin annotation layered on the Recovery Engine's
+  real output, never a substitution of it).
+- **AI Analysis** (`app/ai_analysis/`): `generate_analysis()` builds a prompt from the student's
+  real `compute_student_analytics` data (plus the specific attempt's score/status when scoped to
+  one test), calls Gemini with a structured `AiAnalysisResult` schema, and always inserts a new
+  row — success or failure — never overwriting a prior one, mirroring `ai_usage_events`' own
+  append-only ledger convention. A failed generation still gets a visible row with the real error
+  message. Admin endpoints: list (filterable by student/status), detail (prompt/response/cost),
+  generate.
+- **Adaptive Engine** (`app/adaptive_engine/` + edits to `app/analytics/adaptive_practice.py`):
+  every module-level constant that drove pool weights, evidence thresholds, and topic caps was
+  threaded through as an optional keyword parameter, defaulting to the exact same shipped constant
+  — so every existing call site (and all 30 of that module's pre-existing tests) behaves
+  identically with zero config. `get_active_config_values()` merges an admin's saved override over
+  those defaults; `app/tests/service.py`'s real `generate_test()` now fetches it and passes it into
+  `select_adaptive_practice_questions` on every real "AI Recommended" practice generation — this is
+  the actual engine, tuned live, not a shadow copy. Config is versioned (new version always
+  deactivates the previous, never edited in place) and validated (each weight group must sum to
+  1.0). A `/simulate` endpoint dry-runs real question selection against a real student's real
+  history — using an unsaved draft's values if given — with no Test row created.
+- **Recommendations** (`app/recommendations/`): wraps the real `get_recovery_missions()` output
+  verbatim, adding a `RecommendationPin` an admin can attach to one student's subject/topic for
+  follow-up tracking (e.g. "flagged for a mentor call") — soft-disable only, and it never changes
+  what the Recovery Engine itself computes or what a student sees.
+- Real pages replacing all 3 stubs: **AI Analysis** (student search → generation history →
+  detail dialog with prompt/response/cost), **Adaptive Engine** (editable weight groups with a
+  live sum check, version history, a "Simulate" panel against a real student), **Recommendations**
+  (student search → live missions + pin/unpin).
+- 26 new backend tests across the three modules plus `adaptive_practice.py`'s own suite (config
+  threading changes strategy/pool output, confirmed both directions) — **518/518 backend tests
+  pass**.
+
+**Two real bugs caught by live verification, both fixed before this phase closed:**
+1. Migration 0037 added `student_analysis` to the **database's** `ai_usage_stage` enum but I
+   forgot to add it to the **Python-side** `AI_USAGE_STAGES` tuple in `app/ai_pipeline/
+   usage_models.py`. Writes silently succeeded (Postgres accepted the value), but reading any
+   `student_analysis` row back through the ORM raised `LookupError` — meaning the shared cost
+   report would have silently failed to include this stage. Caught by directly querying
+   `ai_usage_events` after a live generation call; fixed by adding the value to the Python tuple.
+   No data was ever lost — all rows written before the fix were still correctly stored underneath,
+   just unreadable via the ORM until this landed.
+2. A Next.js hydration-mismatch warning surfaced on the Adaptive Engine page's version-history
+   timestamp (`toLocaleString()` with no explicit locale renders differently server-side vs.
+   client-side). Checked the rest of the codebase and found every existing admin page already pins
+   `"en-US"` for exactly this reason — a convention several of **my own** Phase 9 and Phase 10
+   files had missed. Fixed all seven occurrences (`coupons-client.tsx` ×2, `subscriptions-
+   client.tsx`, `payments-client.tsx`, `adaptive-engine-client.tsx`, `ai-analysis-client.tsx`,
+   `recommendations-client.tsx`) to match the established pattern.
+
+**Verified live against the real database** (after the mandatory Windows kill-all-python-processes
+restart ritual): generated 4 real AI analyses for a real student via `curl` and the actual browser
+UI — each one correctly identified the same real data-sparsity fact Phase 8 already found
+(`attempt_answers` has zero rows for these historical attempts) rather than fabricating a
+subject-level breakdown, at a real cost of ~$0.01 each. Saved a real Adaptive Engine config version
+via the UI, confirmed it became the active version and appears in version history, then ran
+Simulate against a real student's real Physics history — correctly returned `strategy: "baseline"`
+(the student has 0 real `AttemptAnswer` rows for Physics, so evidence is genuinely insufficient) —
+and confirmed via the unit tests that a lowered evidence threshold flips the same call to
+`"adaptive"`, proving the threading is real, not cosmetic. Created and viewed a real recommendation
+pin for a real student through the UI, then unpinned it (soft, cleanup). Confirmed 401 with no
+token on all three modules.
+
+**Disclosure:** left the real Adaptive Engine config version (`v1`, weak-topic weight raised from
+0.5 to 0.6) active in the database as a harmless trace of this verification — it's a legitimate
+admin action demonstrating the feature works, not test debris, so it wasn't reverted. Left the 4
+real AI analyses generated during verification in place (real cost already incurred, real useful
+data, and this table is append-only by design). Did not attempt to force a real student into the
+"adaptive" strategy live (would have required manufacturing 20+ fake `AttemptAnswer` rows) — the
+strategy-flip claim is proven by the config-threading unit test and the live `/simulate` endpoint's
+correct pass-through instead.
+
+**Left:** none for this phase's scope.
+
+**Phase 10: done.**

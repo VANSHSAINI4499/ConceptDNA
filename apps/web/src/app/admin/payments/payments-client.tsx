@@ -106,7 +106,7 @@ export default function PaymentsClient({ accessToken }: { accessToken: string })
         </div>
       ),
     },
-    { key: "created", header: "Date", render: (p) => new Date(p.created_at).toLocaleDateString() },
+    { key: "created", header: "Date", render: (p) => new Date(p.created_at).toLocaleDateString("en-US") },
   ];
 
   return (

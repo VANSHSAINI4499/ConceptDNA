@@ -383,7 +383,7 @@ def test_select_adaptive_practice_questions_never_duplicates_across_pools(monkey
     )
     monkeypatch.setattr(
         "app.analytics.adaptive_practice.compute_topic_performance_profile",
-        lambda db, sid, subject, topic, chapter, seen: _profile(
+        lambda db, sid, subject, topic, chapter, seen, **kwargs: _profile(
             topic=topic, total_attempted=MIN_ATTEMPTS_FOR_ADAPTIVE_SUBJECT,
             recent_accuracy=30.0, recent_mistake_count=3,
         ),
@@ -416,7 +416,8 @@ def test_select_adaptive_practice_questions_tops_up_when_pools_underfill(monkeyp
         "app.analytics.adaptive_practice._list_approved_topics", lambda db, standard, subject, chapter: {}
     )
     monkeypatch.setattr(
-        "app.analytics.adaptive_practice.allocate_practice_pools", lambda count, profiles, topics: ([], "baseline")
+        "app.analytics.adaptive_practice.allocate_practice_pools",
+        lambda count, profiles, topics, **kwargs: ([], "baseline"),
     )
     topup_questions = [_question() for _ in range(5)]
     monkeypatch.setattr(
@@ -427,3 +428,62 @@ def test_select_adaptive_practice_questions_tops_up_when_pools_underfill(monkeyp
     selected, debug = select_adaptive_practice_questions(MagicMock(), uuid.uuid4(), "11th", "Physics", 5, set())
     assert len(selected) == 5
     assert any(p["pool"] == "topup" for p in debug["pools"])
+
+
+# ---------------------------------------------------------------------
+# Adaptive Engine config threading (ADMIN_PANEL_BUILD.md Phase 10): an
+# admin-supplied engine_config dict must actually change the outcome —
+# the spec's own "done when" bar for that phase.
+# ---------------------------------------------------------------------
+
+
+def test_allocate_practice_pools_uses_custom_weights_over_shipped_defaults():
+    profiles = {"Mechanics": _profile(total_attempted=MIN_ATTEMPTS_FOR_ADAPTIVE_SUBJECT)}
+    topics_by_name = {"Mechanics": "Physics I"}
+
+    default_slices, _ = allocate_practice_pools(100, profiles, topics_by_name)
+    custom_slices, _ = allocate_practice_pools(
+        100, profiles, topics_by_name,
+        adaptive_weights={"weak": 0.0, "recent_mistakes": 0.0, "exploration": 1.0, "maintenance": 0.0},
+    )
+
+    default_pools = {s["pool"] for s in default_slices}
+    custom_pools = {s["pool"] for s in custom_slices}
+    assert "weak" in default_pools  # shipped default sends most of the budget to "weak"
+    assert "weak" not in custom_pools  # custom weights zeroed it out entirely
+
+
+def test_has_sufficient_subject_evidence_respects_custom_threshold():
+    profiles = {"Mechanics": _profile(total_attempted=5)}
+    assert _has_sufficient_subject_evidence(profiles) is False  # below the shipped default of 20
+    assert _has_sufficient_subject_evidence(profiles, min_adaptive_subject=5) is True
+
+
+def test_select_adaptive_practice_questions_engine_config_changes_strategy(monkeypatch):
+    """A lower min_attempts_for_adaptive_subject in engine_config flips a
+    thin-evidence student from 'baseline' to 'adaptive' strategy —
+    measurably changing what generate_test would persist, matching the
+    Adaptive Engine phase's own 'done when' criterion."""
+    monkeypatch.setattr(
+        "app.analytics.adaptive_practice._list_approved_topics",
+        lambda db, standard, subject, chapter: {"Mechanics": "Physics I"},
+    )
+    monkeypatch.setattr(
+        "app.analytics.adaptive_practice.compute_topic_performance_profile",
+        lambda db, sid, subject, topic, chapter, seen, **kwargs: _profile(
+            topic=topic, total_attempted=5, has_sufficient_confidence=True,
+        ),
+    )
+    monkeypatch.setattr(
+        "app.analytics.adaptive_practice._draw_with_fallback_expansion",
+        lambda db, **kw: [_question() for _ in range(kw["count"])],
+    )
+
+    _, debug_default = select_adaptive_practice_questions(MagicMock(), uuid.uuid4(), "11th", "Physics", 10, set())
+    _, debug_custom = select_adaptive_practice_questions(
+        MagicMock(), uuid.uuid4(), "11th", "Physics", 10, set(),
+        engine_config={"min_attempts_for_adaptive_subject": 5},
+    )
+
+    assert debug_default["strategy"] == "baseline"  # 5 attempts < shipped default floor of 20
+    assert debug_custom["strategy"] == "adaptive"  # 5 attempts >= the admin-lowered floor of 5
