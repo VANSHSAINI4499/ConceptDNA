@@ -16,14 +16,18 @@ import pytest
 
 from app.billing.service import (
     DuplicatePlanCodeError,
+    PaymentNotFoundError,
+    PaymentNotRefundableError,
     PlanNotFoundError,
     _activate_plan,
     apply_webhook_event,
     create_order,
     create_plan,
+    mark_payment_refunded,
     update_plan,
     verify_and_parse_webhook,
 )
+from app.coupons.service import CouponError
 from app.services.email import EmailError
 
 
@@ -46,7 +50,7 @@ def _payment(student, plan, **overrides):
     defaults = dict(
         id=uuid.uuid4(), student_id=student.id, plan=plan, plan_id=plan.id,
         gateway_order_id="order_abc", gateway_payment_id=None, status="pending",
-        confirmation_email_sent_at=None,
+        confirmation_email_sent_at=None, coupon_id=None, refunded_at=None, refund_reason=None,
     )
     defaults.update(overrides)
     return SimpleNamespace(**defaults)
@@ -140,6 +144,67 @@ def test_create_order_rejects_unknown_plan_code():
 
     with pytest.raises(PlanNotFoundError):
         create_order(db, student, "nonexistent")
+
+
+# --- create_order: coupon discount (Phase 9) ---
+
+
+def test_create_order_applies_coupon_discount_to_both_gateway_and_payment():
+    plan = _plan(code="premium", price_inr=1000)
+    student = _student(plan_status="none")
+    db = MagicMock()
+    db.query.return_value.filter_by.return_value.one_or_none.return_value = plan
+    coupon = SimpleNamespace(id=uuid.uuid4(), discount_type="percent", discount_value=20)
+
+    fake_order = {"id": "order_xyz"}
+    with (
+        patch("app.billing.service._client") as mock_client_factory,
+        patch("app.coupons.service.validate_coupon", return_value=coupon) as mock_validate,
+        patch("app.coupons.service.apply_discount", return_value=800) as mock_apply,
+        patch("app.coupons.service.record_redemption") as mock_record,
+    ):
+        mock_client_factory.return_value.order.create.return_value = fake_order
+        payment = create_order(db, student, "premium", coupon_code="SAVE20")
+
+    mock_validate.assert_called_once_with(db, "SAVE20", student.id, plan)
+    mock_apply.assert_called_once_with(1000, coupon)
+    mock_record.assert_called_once_with(db, coupon, student.id, payment.id)
+    assert payment.amount_inr == 800
+    assert payment.coupon_id == coupon.id
+    # The gateway must be charged the *discounted* amount, never the sticker price.
+    call_kwargs = mock_client_factory.return_value.order.create.call_args.kwargs
+    assert call_kwargs["data"]["amount"] == 800 * 100
+
+
+def test_create_order_without_coupon_code_skips_coupon_logic_entirely():
+    plan = _plan(code="premium", price_inr=1000)
+    student = _student(plan_status="none")
+    db = MagicMock()
+    db.query.return_value.filter_by.return_value.one_or_none.return_value = plan
+
+    fake_order = {"id": "order_xyz"}
+    with patch("app.billing.service._client") as mock_client_factory:
+        mock_client_factory.return_value.order.create.return_value = fake_order
+        payment = create_order(db, student, "premium")
+
+    assert payment.amount_inr == 1000
+    assert payment.coupon_id is None
+
+
+def test_create_order_propagates_coupon_error_without_creating_a_payment():
+    plan = _plan(code="premium", price_inr=1000)
+    student = _student(plan_status="none")
+    db = MagicMock()
+    db.query.return_value.filter_by.return_value.one_or_none.return_value = plan
+
+    with (
+        patch("app.billing.service._client"),
+        patch("app.coupons.service.validate_coupon", side_effect=CouponError("This coupon has expired.")),
+    ):
+        with pytest.raises(CouponError):
+            create_order(db, student, "premium", coupon_code="EXPIRED")
+
+    db.add.assert_not_called()  # rejected before any Payment row is ever built
 
 
 # --- apply_webhook_event: idempotency + failure never touches an active
@@ -437,3 +502,52 @@ def test_update_plan_raises_for_unknown_code():
 
     with pytest.raises(PlanNotFoundError):
         update_plan(db, "nonexistent", name="New Name")
+
+
+# --- mark_payment_refunded: admin-recorded marker only (Phase 9), never a
+# live gateway call ---
+
+
+def test_mark_payment_refunded_sets_marker_fields():
+    plan = _plan()
+    student = _student()
+    payment = _payment(student, plan, status="successful")
+    db = MagicMock()
+    db.get.return_value = payment
+
+    result = mark_payment_refunded(db, payment.id, "Student requested a refund")
+
+    assert result.refunded_at is not None
+    assert result.refund_reason == "Student requested a refund"
+    assert result.status == "successful"  # marker only — status itself is untouched
+    db.commit.assert_called_once()
+
+
+def test_mark_payment_refunded_rejects_non_successful_payment():
+    plan = _plan()
+    student = _student()
+    payment = _payment(student, plan, status="pending")
+    db = MagicMock()
+    db.get.return_value = payment
+
+    with pytest.raises(PaymentNotRefundableError):
+        mark_payment_refunded(db, payment.id, "x")
+
+
+def test_mark_payment_refunded_rejects_already_refunded_payment():
+    plan = _plan()
+    student = _student()
+    payment = _payment(student, plan, status="successful", refunded_at=datetime.now(timezone.utc))
+    db = MagicMock()
+    db.get.return_value = payment
+
+    with pytest.raises(PaymentNotRefundableError):
+        mark_payment_refunded(db, payment.id, "x")
+
+
+def test_mark_payment_refunded_raises_for_unknown_payment():
+    db = MagicMock()
+    db.get.return_value = None
+
+    with pytest.raises(PaymentNotFoundError):
+        mark_payment_refunded(db, uuid.uuid4(), "x")

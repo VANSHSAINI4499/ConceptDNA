@@ -477,3 +477,92 @@ that no per-question answer data exists yet to break down by subject, not fabric
 attempts with real per-question `attempt_answers` rows accumulate — no further code change needed.
 
 **Phase 8: done.**
+
+---
+
+## Phase 9 — BUSINESS (Subscriptions, Payments, Coupons)
+
+**Scope decision (asked the user first).** Razorpay is already integrated (`app/billing`), but no
+gateway keys are configured in this environment (confirmed via `get_settings()` — all three
+`razorpay_*` settings are empty strings). Rules.md forbids adding a paid third-party integration
+without asking, and configuring/testing a live gateway from here would have crossed that line.
+Landed on: **admin visibility + manual overrides only** — Payments lists every real transaction and
+lets an admin mark one refunded (a record, never a live gateway call); Subscriptions is manual
+grant/extend/cancel for support cases (comped access, offline payment, goodwill), always with a
+required reason and full audit log; Coupons is a new admin-managed discount-code table, validated
+and priced entirely server-side at the existing `POST /billing/orders` before an order is ever sent
+to Razorpay. No new payment provider, no pricing-model change, no touch to the real checkout/webhook
+flow's activation logic.
+
+**Built:**
+- Migration `0036`: `coupons`, `coupon_redemptions` tables, and `payments.coupon_id` (SET NULL — a
+  coupon being deactivated must never corrupt an existing receipt) / `refunded_at` / `refund_reason`
+  (admin-recorded markers only, never a live gateway refund call).
+- `app/coupons/{models,schemas,service,router}.py`: `Coupon` (percent/flat, optional plan
+  restriction *by plan code* — same convention as every other plan reference in this codebase, never
+  a raw id — optional usage/per-student limits, `valid_from`/`valid_until`), `CouponRedemption` (one
+  row per applied order, recorded at checkout time before payment success is known).
+  `validate_coupon()` checks existence/active/date-window/plan-match/usage-limit/per-student-limit
+  and raises a specific human-readable `CouponError` per case — never a bare "invalid code".
+  `apply_discount()` is clamped `[0, original_amount]` both directions. Admin router: list/create/
+  deactivate (soft, `is_active` only — a coupon is never deleted since past redemptions must keep
+  referencing a real row) + a redemption-history endpoint per coupon.
+- `app/billing/service.py`'s `create_order()` gained an optional `coupon_code` param: when given, it
+  validates the coupon and computes the discounted amount **before** either the real
+  `client.order.create()` call or the `Payment` row — so the gateway is only ever asked to charge the
+  already-discounted amount, never the sticker price with a client-side discount applied after.
+  `POST /billing/orders` now accepts `coupon_code` and maps `CouponError` to a 422, same pattern as
+  the existing `PlanNotFoundError` → 404 immediately above it.
+- `app/billing/service.py`'s new `mark_payment_refunded()` (admin-only, via new `admin/payments`
+  router): only a `successful`, not-already-refunded payment can be marked; sets
+  `refunded_at`/`refund_reason` only — `status` itself is untouched, since this was never a real
+  gateway refund. `GET /admin/payments` lists every payment cross-student (filterable by
+  status/student), with the paying student's name/email and the coupon code (if any) joined in.
+- `app/students/router.py` gained three admin-only subscription-override endpoints:
+  `POST .../subscription/grant` (sets the exact same fields the real Razorpay webhook's
+  `_activate_plan` does, so every existing access check treats it identically to a real purchase —
+  requires an *active* plan code, mirroring real checkout), `.../extend` (extends from the current
+  expiry if still active, from now if lapsed — same math as a real renewal), `.../cancel` (expires
+  immediately by setting `plan_status="expired"`, never clears `plan_id` — soft, not a delete). All
+  three require a non-empty `reason` and are audit-logged before commit.
+- Real pages replacing all 3 stubs: **Coupons** (list/create/deactivate, a redemption-history dialog
+  per coupon, plan-restriction dropdown backed by real plan codes), **Payments** (cross-student list
+  with status filter and pagination, a refund-marker dialog with the "this does not call the gateway"
+  disclaimer inline), **Subscriptions** (student search, then Grant/Extend/Cancel row actions gated
+  on the student's current `plan_status`, each requiring a reason).
+- 36 new backend tests (`app/coupons/{test_service,test_router}.py`, `app/billing/test_service.py`
+  additions for the coupon-discount path and `mark_payment_refunded`, `app/students/test_students.py`
+  additions for grant/extend/cancel) — **492/492 backend tests pass**.
+
+**A real design bug caught before it shipped, not after:** the first pass of `CouponCreate`/
+`CouponResponse` referenced a plan by raw `plan_id` (a UUID) — inconsistent with literally every
+other plan reference in this codebase (`POST /billing/orders`, `PATCH /admin/plans/{code}`), which
+all use the human-typed `code`. Caught while wiring the frontend's plan-restriction dropdown (the
+public `GET /billing/plans` never exposes a plan's id at all, only its code) — fixed by renaming the
+field to `plan_code` end-to-end (schema, router, shared-types, frontend) before this ever reached a
+real endpoint.
+
+**Verified live against the real database** (after the mandatory Windows kill-all-python-processes/
+restart ritual): created a real coupon (`PHASE9TEST`, 15% off) via `curl`, confirmed duplicate-code
+rejection, listed real cross-student payments (a real successful ₹1799 "Pro" payment from a real
+student), confirmed both refund-marker error paths (unknown payment → 404, empty reason → 422 from
+the schema), and ran the full grant → extend → cancel cycle against the real, dedicated "QA Test
+Student Empty" account — each step returned the correct `plan_status`/`plan_name`/`plan_expires_at`,
+and the account was left back at `expired` (no active access) when done. Confirmed 401 with no token
+and 403 when a student token was used against the (admin-only) checkout coupon test. Repeated the
+full Coupons/Payments/Subscriptions flow through the actual browser UI logged in as the real
+`admin.test@…` account — coupon create/deactivate, the redemption-history dialog, the payments
+refund dialog (opened and inspected, not confirmed — a real customer's payment, deliberately left
+untouched), and the full grant/extend/cancel cycle all worked and matched the API-level results.
+Frontend: `tsc --noEmit` and `eslint` clean.
+
+**Disclosure:** did **not** attempt a real end-to-end checkout with a valid coupon — this environment
+has no configured Razorpay keys (by design, per the scope decision above), so `create_order()`'s
+`_client()` call would fail before reaching Razorpay regardless of the coupon path. The coupon-error
+path, the discount-math, and the full HTTP wiring are covered by both unit tests and a live 403/422
+check instead. Left one real coupon (`PHASE9TEST`) in the database in a deactivated state as a
+harmless trace of this verification — never deleted, per this project's own rule.
+
+**Left:** none for this phase's scope.
+
+**Phase 9: done.**

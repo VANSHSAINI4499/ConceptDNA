@@ -1,5 +1,6 @@
 import statistics
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
@@ -9,6 +10,7 @@ from supabase import create_client
 from app.audit.service import log_admin_action
 from app.auth.models import Profile
 from app.billing.models import Plan
+from app.billing.service import PlanNotFoundError, get_active_plan_by_code
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.pagination import Page, PageParams
@@ -20,11 +22,15 @@ from app.students.schemas import (
     BatchUpdate,
     BulkAssignBatchRequest,
     BulkAssignBatchResponse,
+    CancelSubscriptionRequest,
+    ExtendSubscriptionRequest,
+    GrantSubscriptionRequest,
     ResetPasswordResponse,
     StudentAttemptSummary,
     StudentDetailResponse,
     StudentListItem,
     StudentUpdate,
+    SubscriptionActionResponse,
 )
 from app.tests.models import Attempt
 
@@ -211,6 +217,115 @@ def bulk_assign_batch(
     )
     db.commit()
     return BulkAssignBatchResponse(count=len(students))
+
+
+# --- Subscriptions (Phase 9: manual admin overrides only — comped access,
+# offline payments, support goodwill. The real purchase flow is entirely
+# app/billing (checkout -> Razorpay webhook -> _activate_plan) and is
+# untouched by any of this.) ---
+
+
+def _subscription_response(profile: Profile, plan_name: str | None) -> SubscriptionActionResponse:
+    return SubscriptionActionResponse(
+        student_id=str(profile.id), plan_status=profile.plan_status, plan_name=plan_name,
+        plan_started_at=profile.plan_started_at, plan_expires_at=profile.plan_expires_at,
+    )
+
+
+@router.post("/students/{student_id}/subscription/grant", response_model=SubscriptionActionResponse)
+def grant_subscription(
+    student_id: uuid.UUID,
+    body: GrantSubscriptionRequest,
+    admin: Profile = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> SubscriptionActionResponse:
+    """Activates a plan without a real payment — sets the exact same fields
+    Razorpay's webhook does (app/billing/service.py's _activate_plan), so
+    every existing access check (require_active_plan, dashboard gating)
+    treats it identically to a real purchase. Never touches `payments` —
+    there is no order to record."""
+    profile = db.get(Profile, student_id)
+    if profile is None or profile.role != "student":
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such student."})
+    try:
+        plan = get_active_plan_by_code(db, body.plan_code)
+    except PlanNotFoundError as exc:
+        raise HTTPException(status_code=404, detail={"code": "plan_not_found", "message": str(exc)}) from exc
+
+    now = datetime.now(timezone.utc)
+    profile.plan_status = "active"
+    profile.plan_id = plan.id
+    profile.plan_started_at = now
+    profile.plan_expires_at = now + timedelta(days=plan.validity_days)
+    profile.active_payment_id = None
+
+    log_admin_action(
+        db, admin.id, "subscription.grant", "profile", str(profile.id),
+        {"plan_code": plan.code, "reason": body.reason},
+    )
+    db.commit()
+    db.refresh(profile)
+    return _subscription_response(profile, plan.name)
+
+
+@router.post("/students/{student_id}/subscription/extend", response_model=SubscriptionActionResponse)
+def extend_subscription(
+    student_id: uuid.UUID,
+    body: ExtendSubscriptionRequest,
+    admin: Profile = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> SubscriptionActionResponse:
+    profile = db.get(Profile, student_id)
+    if profile is None or profile.role != "student":
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such student."})
+    if profile.plan_id is None:
+        raise HTTPException(
+            status_code=422, detail={"code": "no_subscription", "message": "This student has no plan to extend."}
+        )
+
+    now = datetime.now(timezone.utc)
+    # Extending a lapsed plan starts the extension from now, not from the
+    # old expiry — same "never let a stacked extension imply free time
+    # already elapsed" reasoning as _activate_plan's renewal case.
+    base = profile.plan_expires_at if profile.plan_expires_at and profile.plan_expires_at > now else now
+    profile.plan_expires_at = base + timedelta(days=body.days)
+    profile.plan_status = "active"
+
+    log_admin_action(
+        db, admin.id, "subscription.extend", "profile", str(profile.id), {"days": body.days, "reason": body.reason},
+    )
+    db.commit()
+    db.refresh(profile)
+    plan = db.get(Plan, profile.plan_id)
+    return _subscription_response(profile, plan.name if plan else None)
+
+
+@router.post("/students/{student_id}/subscription/cancel", response_model=SubscriptionActionResponse)
+def cancel_subscription(
+    student_id: uuid.UUID,
+    body: CancelSubscriptionRequest,
+    admin: Profile = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> SubscriptionActionResponse:
+    """Revokes access immediately by expiring the plan — never clears
+    plan_id, so the student's plan history stays intact (Rules.md:
+    soft-disable, never delete)."""
+    profile = db.get(Profile, student_id)
+    if profile is None or profile.role != "student":
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such student."})
+    if profile.plan_status != "active":
+        raise HTTPException(
+            status_code=422, detail={"code": "not_active", "message": "This student has no active plan to cancel."}
+        )
+
+    profile.plan_status = "expired"
+    profile.plan_expires_at = datetime.now(timezone.utc)
+
+    log_admin_action(db, admin.id, "subscription.cancel", "profile", str(profile.id), {"reason": body.reason})
+    db.commit()
+    db.refresh(profile)
+    plan = db.get(Plan, profile.plan_id)
+    return _subscription_response(profile, plan.name if plan else None)
 
 
 # --- Batches ---

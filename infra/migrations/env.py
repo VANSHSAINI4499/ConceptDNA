@@ -17,6 +17,7 @@ from app.auth import models as auth_models  # noqa: F401,E402
 from app.billing import models as billing_models  # noqa: F401,E402
 from app.bookmarks import models as bookmarks_models  # noqa: F401,E402
 from app.content import models as content_models  # noqa: F401,E402
+from app.coupons import models as coupons_models  # noqa: F401,E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import Base  # noqa: E402
 from app.demo import models as demo_models  # noqa: F401,E402

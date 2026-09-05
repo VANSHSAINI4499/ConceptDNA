@@ -13,6 +13,7 @@ export interface PlanResponse {
 
 export interface CreateOrderRequest {
   plan_code: string;
+  coupon_code?: string | null;
 }
 
 export interface CreateOrderResponse {
@@ -39,4 +40,19 @@ export interface BillingStatusResponse {
   plan: PlanResponse | null;
   plan_started_at: string | null;
   plan_expires_at: string | null;
+}
+
+// --- Admin: Payments (Phase 9) ---
+
+export interface AdminPaymentResponse extends PaymentResponse {
+  student_id: string;
+  student_name: string;
+  student_email: string;
+  coupon_code: string | null;
+  refunded_at: string | null;
+  refund_reason: string | null;
+}
+
+export interface RefundPaymentRequest {
+  reason: string;
 }

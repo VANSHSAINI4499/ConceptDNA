@@ -17,15 +17,25 @@ import type {
   QuestionAnalyticsItem,
   QuestionUsageResponse,
   SaveQuestionDraftRequest,
+  AdminPaymentResponse,
   BatchCreate,
   BatchResponse,
   BatchUpdate,
   BulkAssignBatchRequest,
   BulkAssignBatchResponse,
+  CancelSubscriptionRequest,
+  CouponCreate,
+  CouponRedemptionItem,
+  CouponResponse,
+  CouponUpdate,
+  ExtendSubscriptionRequest,
+  GrantSubscriptionRequest,
+  RefundPaymentRequest,
   ResetPasswordResponse,
   StudentDetailResponse,
   StudentListItem,
   StudentUpdate,
+  SubscriptionActionResponse,
   AttemptReportResponse,
   AttemptResponse,
   AttemptResultResponse,
@@ -1051,14 +1061,18 @@ export async function listPlans(): Promise<PlanResponse[]> {
   return res.json();
 }
 
-export async function createOrder(accessToken: string, planCode: string): Promise<CreateOrderResponse> {
+export async function createOrder(
+  accessToken: string,
+  planCode: string,
+  couponCode?: string,
+): Promise<CreateOrderResponse> {
   const res = await fetch(`${API_BASE_URL}/billing/orders`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify({ plan_code: planCode }),
+    body: JSON.stringify({ plan_code: planCode, coupon_code: couponCode || null }),
   });
   if (!res.ok) return parseError(res);
   return res.json();
@@ -1080,6 +1094,134 @@ export async function listPayments(accessToken: string): Promise<PaymentResponse
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: Payments (Phase 9) — cross-student visibility + manual
+// refund-marking only, never a live gateway call. ---
+
+export async function adminListPayments(
+  accessToken: string,
+  params?: { status?: string; student_id?: string; page?: number; page_size?: number },
+): Promise<Page<AdminPaymentResponse>> {
+  const url = new URL(`${API_BASE_URL}/admin/payments`);
+  if (params?.status) url.searchParams.set("status", params.status);
+  if (params?.student_id) url.searchParams.set("student_id", params.student_id);
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function refundPayment(
+  accessToken: string,
+  paymentId: string,
+  body: RefundPaymentRequest,
+): Promise<AdminPaymentResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/payments/${paymentId}/refund`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: Subscriptions (Phase 9) — manual grant/extend/cancel, never a
+// substitute for the real checkout/webhook flow. ---
+
+export async function grantSubscription(
+  accessToken: string,
+  studentId: string,
+  body: GrantSubscriptionRequest,
+): Promise<SubscriptionActionResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/students/${studentId}/subscription/grant`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function extendSubscription(
+  accessToken: string,
+  studentId: string,
+  body: ExtendSubscriptionRequest,
+): Promise<SubscriptionActionResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/students/${studentId}/subscription/extend`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function cancelSubscription(
+  accessToken: string,
+  studentId: string,
+  body: CancelSubscriptionRequest,
+): Promise<SubscriptionActionResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/students/${studentId}/subscription/cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: Coupons (Phase 9) ---
+
+export async function listCoupons(
+  accessToken: string,
+  params?: { is_active?: boolean; page?: number; page_size?: number },
+): Promise<Page<CouponResponse>> {
+  const url = new URL(`${API_BASE_URL}/admin/coupons`);
+  if (params?.is_active !== undefined) url.searchParams.set("is_active", String(params.is_active));
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function createCoupon(accessToken: string, body: CouponCreate): Promise<CouponResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/coupons`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updateCoupon(
+  accessToken: string,
+  couponId: string,
+  body: CouponUpdate,
+): Promise<CouponResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/coupons/${couponId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listCouponRedemptions(
+  accessToken: string,
+  couponId: string,
+  params?: { page?: number; page_size?: number },
+): Promise<Page<CouponRedemptionItem>> {
+  const url = new URL(`${API_BASE_URL}/admin/coupons/${couponId}/redemptions`);
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
   if (!res.ok) return parseError(res);
   return res.json();
 }

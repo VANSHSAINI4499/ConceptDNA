@@ -81,3 +81,27 @@ export interface BatchResponse {
   created_at: string;
   updated_at: string;
 }
+
+// --- Subscriptions (Phase 9: manual admin overrides only) ---
+
+export interface GrantSubscriptionRequest {
+  plan_code: string;
+  reason: string;
+}
+
+export interface ExtendSubscriptionRequest {
+  days: number;
+  reason: string;
+}
+
+export interface CancelSubscriptionRequest {
+  reason: string;
+}
+
+export interface SubscriptionActionResponse {
+  student_id: string;
+  plan_status: "none" | "pending" | "active" | "expired";
+  plan_name: string | null;
+  plan_started_at: string | null;
+  plan_expires_at: string | null;
+}

@@ -9,10 +9,11 @@ from fastapi.responses import JSONResponse
 from app.admin.router import router as admin_router
 from app.analytics.router import router as analytics_router
 from app.auth.router import router as auth_router
-from app.billing.router import router as billing_router
+from app.billing.router import admin_router as billing_admin_router, router as billing_router
 from app.bookmarks.router import router as bookmarks_router
 from app.content.router import router as content_router
 from app.core.config import get_settings
+from app.coupons.router import router as coupons_router
 from app.dashboard.router import router as dashboard_router
 from app.demo.router import router as demo_router
 from app.milestones.router import router as milestones_router
@@ -81,6 +82,8 @@ app.include_router(recovery_router)
 app.include_router(milestones_router)
 app.include_router(demo_router)
 app.include_router(billing_router)
+app.include_router(billing_admin_router)
+app.include_router(coupons_router)
 
 
 @app.get("/health")

@@ -1,5 +1,6 @@
 import json
 import logging
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import razorpay
@@ -15,6 +16,14 @@ logger = logging.getLogger("billing")
 
 
 class PlanNotFoundError(Exception):
+    pass
+
+
+class PaymentNotFoundError(Exception):
+    pass
+
+
+class PaymentNotRefundableError(Exception):
     pass
 
 
@@ -107,19 +116,34 @@ def update_plan(
     return plan
 
 
-def create_order(db: Session, student: Profile, plan_code: str) -> Payment:
+def create_order(db: Session, student: Profile, plan_code: str, coupon_code: str | None = None) -> Payment:
     """Creates a Razorpay Order and a matching `pending` Payment row.
 
     The amount charged always comes from `plans.price_inr`, looked up here
     server-side — never from anything the client sends — so a tampered
-    request can't buy a plan below its real price.
+    request can't buy a plan below its real price. A coupon (Phase 9,
+    ADMIN_PANEL_BUILD.md) can only ever *reduce* that server-known price,
+    computed here after full server-side validation
+    (app/coupons/service.py) — never a client-supplied discount amount.
     """
     plan = get_active_plan_by_code(db, plan_code)
+
+    amount_inr = plan.price_inr
+    coupon = None
+    if coupon_code:
+        # Imported here, not at module level: app.coupons.service ->
+        # app.billing.models is a one-way dependency (coupons depend on
+        # billing's Plan), so importing it at billing/service.py's top
+        # would be circular.
+        from app.coupons.service import apply_discount, validate_coupon
+
+        coupon = validate_coupon(db, coupon_code, student.id, plan)
+        amount_inr = apply_discount(plan.price_inr, coupon)
 
     client = _client()
     order = client.order.create(
         data={
-            "amount": plan.price_inr * 100,  # Razorpay wants paise, not rupees
+            "amount": amount_inr * 100,  # Razorpay wants paise, not rupees
             "currency": "INR",
             "notes": {"student_id": str(student.id), "plan_code": plan.code},
         }
@@ -129,10 +153,17 @@ def create_order(db: Session, student: Profile, plan_code: str) -> Payment:
         student_id=student.id,
         plan_id=plan.id,
         gateway_order_id=order["id"],
-        amount_inr=plan.price_inr,
+        amount_inr=amount_inr,
         status="pending",
+        coupon_id=coupon.id if coupon else None,
     )
     db.add(payment)
+    db.flush()
+
+    if coupon:
+        from app.coupons.service import record_redemption
+
+        record_redemption(db, coupon, student.id, payment.id)
 
     # Never downgrade an already-active student to "pending" just because
     # they opened a new checkout (e.g. an early renewal/upgrade) — that
@@ -140,6 +171,27 @@ def create_order(db: Session, student: Profile, plan_code: str) -> Payment:
     if student.plan_status != "active":
         student.plan_status = "pending"
 
+    db.commit()
+    db.refresh(payment)
+    return payment
+
+
+def mark_payment_refunded(db: Session, payment_id: uuid.UUID, reason: str) -> Payment:
+    """Admin-recorded marker only (see Payment.refunded_at's docstring in
+    app/billing/models.py) — never calls Razorpay's refund API. Only a
+    `successful` payment can be marked this way, and only once; the actual
+    money movement, if any, happens outside this system and is reason this
+    exists as a record, not an action with a side effect."""
+    payment = db.get(Payment, payment_id)
+    if payment is None:
+        raise PaymentNotFoundError("No such payment.")
+    if payment.status != "successful":
+        raise PaymentNotRefundableError("Only a successful payment can be marked refunded.")
+    if payment.refunded_at is not None:
+        raise PaymentNotRefundableError("This payment is already marked refunded.")
+
+    payment.refunded_at = datetime.now(timezone.utc)
+    payment.refund_reason = reason
     db.commit()
     db.refresh(payment)
     return payment

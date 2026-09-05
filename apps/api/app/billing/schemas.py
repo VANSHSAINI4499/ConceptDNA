@@ -38,6 +38,7 @@ class UpdatePlanRequest(BaseModel):
 
 class CreateOrderRequest(BaseModel):
     plan_code: str
+    coupon_code: str | None = None
 
 
 class CreateOrderResponse(BaseModel):
@@ -64,3 +65,16 @@ class BillingStatusResponse(BaseModel):
     plan: PlanResponse | None
     plan_started_at: datetime | None
     plan_expires_at: datetime | None
+
+
+class AdminPaymentResponse(PaymentResponse):
+    student_id: str
+    student_name: str
+    student_email: str
+    coupon_code: str | None
+    refunded_at: datetime | None
+    refund_reason: str | None
+
+
+class RefundPaymentRequest(BaseModel):
+    reason: str = Field(min_length=1)

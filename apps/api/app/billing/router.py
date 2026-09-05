@@ -1,32 +1,48 @@
 import logging
+import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
 
 from app.auth.models import Profile
 from app.billing.models import Payment, Plan
 from app.billing.schemas import (
+    AdminPaymentResponse,
     BillingStatusResponse,
     CreateOrderRequest,
     CreateOrderResponse,
     PaymentResponse,
     PlanResponse,
+    RefundPaymentRequest,
 )
 from app.billing.service import (
+    PaymentNotFoundError,
+    PaymentNotRefundableError,
     PlanNotFoundError,
     apply_webhook_event,
     create_order,
     list_active_plans,
+    mark_payment_refunded,
     verify_and_parse_webhook,
 )
+from app.audit.service import log_admin_action
+from app.coupons.models import Coupon
+from app.coupons.service import CouponError
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.core.security import get_current_profile, require_role
+from app.core.pagination import Page, PageParams
+from app.core.security import get_current_profile, require_admin, require_role
 
 logger = logging.getLogger("billing")
 
 router = APIRouter(prefix="/billing", tags=["billing"])
+
+# Separate router (own prefix) rather than more routes on `router` above —
+# every other admin CRUD module (students, coupons) lives under /admin/...,
+# and these are admin-only cross-student views, not part of the
+# student-facing /billing surface.
+admin_router = APIRouter(prefix="/admin/payments", tags=["payments"])
 
 
 def _plan_response(plan: Plan) -> PlanResponse:
@@ -94,9 +110,11 @@ def create_order_endpoint(
     db: Session = Depends(get_db),
 ) -> CreateOrderResponse:
     try:
-        payment = create_order(db, profile, body.plan_code)
+        payment = create_order(db, profile, body.plan_code, coupon_code=body.coupon_code)
     except PlanNotFoundError as exc:
         raise HTTPException(status_code=404, detail={"code": "plan_not_found", "message": str(exc)}) from exc
+    except CouponError as exc:
+        raise HTTPException(status_code=422, detail={"code": "invalid_coupon", "message": str(exc)}) from exc
 
     settings = get_settings()
     return CreateOrderResponse(
@@ -145,3 +163,86 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)) -> d
             detail={"code": "email_pending", "message": "Payment processed; confirmation email will be retried."},
         )
     return {"status": "ok"}
+
+
+# --- Admin: Payments (Phase 9) — cross-student visibility and manual
+# refund-marking only. No live gateway refund call (Payment.refunded_at's
+# docstring in app/billing/models.py; Razorpay keys aren't configured here).
+
+
+def _admin_payment_response(payment: Payment, student: Profile, coupon_code: str | None) -> AdminPaymentResponse:
+    return AdminPaymentResponse(
+        id=str(payment.id),
+        plan=_plan_response(payment.plan),
+        status=payment.status,
+        amount_inr=payment.amount_inr,
+        confirmation_email_sent_at=payment.confirmation_email_sent_at,
+        created_at=payment.created_at,
+        updated_at=payment.updated_at,
+        student_id=str(student.id),
+        student_name=student.full_name,
+        student_email=student.email,
+        coupon_code=coupon_code,
+        refunded_at=payment.refunded_at,
+        refund_reason=payment.refund_reason,
+    )
+
+
+@admin_router.get("", response_model=Page[AdminPaymentResponse])
+def admin_list_payments(
+    status: str | None = Query(default=None),
+    student_id: uuid.UUID | None = Query(default=None),
+    params: PageParams = Depends(),
+    admin: Profile = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> Page[AdminPaymentResponse]:
+    query = db.query(Payment).options(selectinload(Payment.plan))
+    if status is not None:
+        query = query.filter(Payment.status == status)
+    if student_id is not None:
+        query = query.filter(Payment.student_id == student_id)
+
+    total = query.count()
+    rows = query.order_by(Payment.created_at.desc()).offset(params.offset).limit(params.page_size).all()
+
+    student_by_id = (
+        {p.id: p for p in db.query(Profile).filter(Profile.id.in_([r.student_id for r in rows])).all()}
+        if rows
+        else {}
+    )
+    coupon_ids = [r.coupon_id for r in rows if r.coupon_id]
+    coupon_code_by_id = (
+        {c.id: c.code for c in db.query(Coupon).filter(Coupon.id.in_(coupon_ids)).all()} if coupon_ids else {}
+    )
+    return Page(
+        items=[
+            _admin_payment_response(r, student_by_id[r.student_id], coupon_code_by_id.get(r.coupon_id))
+            for r in rows
+        ],
+        total=total, page=params.page, page_size=params.page_size,
+    )
+
+
+@admin_router.post("/{payment_id}/refund", response_model=AdminPaymentResponse)
+def admin_refund_payment(
+    payment_id: uuid.UUID,
+    body: RefundPaymentRequest,
+    admin: Profile = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AdminPaymentResponse:
+    try:
+        payment = mark_payment_refunded(db, payment_id, body.reason)
+    except PaymentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": str(exc)}) from exc
+    except PaymentNotRefundableError as exc:
+        raise HTTPException(status_code=422, detail={"code": "not_refundable", "message": str(exc)}) from exc
+
+    log_admin_action(db, admin.id, "payment.refund", "payment", str(payment.id), {"reason": body.reason})
+    db.commit()
+
+    student = db.get(Profile, payment.student_id)
+    coupon_code = None
+    if payment.coupon_id:
+        coupon = db.get(Coupon, payment.coupon_id)
+        coupon_code = coupon.code if coupon else None
+    return _admin_payment_response(payment, student, coupon_code)

@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class StudentListItem(BaseModel):
@@ -60,6 +60,32 @@ class BulkAssignBatchRequest(BaseModel):
 
 class BulkAssignBatchResponse(BaseModel):
     count: int
+
+
+# --- Subscriptions (Phase 9: manual admin overrides only — never a
+# replacement for the real checkout/webhook flow in app/billing) ---
+
+
+class GrantSubscriptionRequest(BaseModel):
+    plan_code: str
+    reason: str = Field(min_length=1)
+
+
+class ExtendSubscriptionRequest(BaseModel):
+    days: int = Field(gt=0)
+    reason: str = Field(min_length=1)
+
+
+class CancelSubscriptionRequest(BaseModel):
+    reason: str = Field(min_length=1)
+
+
+class SubscriptionActionResponse(BaseModel):
+    student_id: str
+    plan_status: str
+    plan_name: str | None
+    plan_started_at: datetime | None
+    plan_expires_at: datetime | None
 
 
 # --- Batches ---
