@@ -19,6 +19,8 @@ import {
   LogOutIcon,
   MenuIcon,
   XIcon,
+  TicketIcon,
+  BellIcon,
 } from "@/components/Icons";
 
 interface SidebarProps {
@@ -38,6 +40,8 @@ const NAV_ITEMS = [
   { href: "/student/bookmarks", label: "Bookmarks", icon: BookmarkIcon },
   { href: "/student/achievements", label: "Achievements", icon: TrophyIcon },
   { href: "/student/my-plan", label: "My Plan", icon: CreditCardIcon },
+  { href: "/student/notifications", label: "Notifications", icon: BellIcon },
+  { href: "/student/support", label: "Support", icon: TicketIcon },
 ];
 
 // "Settings" reuses the existing real Profile page — the reference sidebar has no

@@ -1,13 +1,16 @@
-import AdminStubPage from "@/components/admin/AdminStubPage";
-import { TicketIcon } from "@/components/Icons";
+import { requireAdmin } from "@/lib/require-admin";
+import PageHeader from "@/components/admin/PageHeader";
+import SupportTicketsClient from "./support-tickets-client";
 
-export default function SupportTicketsPage() {
+export default async function SupportTicketsPage() {
+  const { accessToken } = await requireAdmin();
+
   return (
-    <AdminStubPage
-      title="Support Tickets"
-      subtitle="Student-reported issues and questions awaiting a reply."
-      icon={<TicketIcon size={22} />}
-      description="A support-ticket system isn't built yet."
-    />
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12">
+      <PageHeader title="Support Tickets" subtitle="Student-reported issues and questions awaiting a reply." />
+      <div className="mt-8">
+        <SupportTicketsClient accessToken={accessToken} />
+      </div>
+    </main>
   );
 }

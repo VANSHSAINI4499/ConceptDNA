@@ -20,6 +20,9 @@ import type {
   AdaptiveEngineConfigCreate,
   AdaptiveEngineConfigResponse,
   AdminPaymentResponse,
+  AnnouncementCreate,
+  AnnouncementResponse,
+  AnnouncementUpdate,
   BatchCreate,
   BatchResponse,
   BatchUpdate,
@@ -30,22 +33,35 @@ import type {
   CouponRedemptionItem,
   CouponResponse,
   CouponUpdate,
+  CreateTicketRequest,
   ExtendSubscriptionRequest,
   GenerateAnalysisRequest,
   GrantSubscriptionRequest,
+  NotificationDetail,
+  NotificationListItem,
+  NotificationTemplateCreate,
+  NotificationTemplateResponse,
+  NotificationTemplateUpdate,
   PinRecommendationRequest,
   RecommendationPinResponse,
   RefundPaymentRequest,
+  ReplyRequest,
   ResetPasswordResponse,
+  SendNotificationRequest,
   SimulateRequest,
   SimulateResponse,
   StudentAiAnalysisDetail,
   StudentAiAnalysisListItem,
+  StudentAnnouncementItem,
+  StudentNotificationItem,
   StudentRecommendationsResponse,
   StudentDetailResponse,
   StudentListItem,
   StudentUpdate,
   SubscriptionActionResponse,
+  TicketDetail,
+  TicketListItem,
+  UpdateTicketRequest,
   AttemptReportResponse,
   AttemptResponse,
   AttemptResultResponse,
@@ -1877,4 +1893,235 @@ export async function unpinRecommendation(accessToken: string, pinId: string): P
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) return parseError(res);
+}
+
+// --- Admin: Notifications (Phase 11) — real email sends via the existing
+// Resend integration; never a new provider. ---
+
+export async function listNotificationTemplates(accessToken: string): Promise<NotificationTemplateResponse[]> {
+  const res = await fetch(`${API_BASE_URL}/admin/notifications/templates`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function createNotificationTemplate(
+  accessToken: string,
+  body: NotificationTemplateCreate,
+): Promise<NotificationTemplateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/notifications/templates`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updateNotificationTemplate(
+  accessToken: string,
+  templateId: string,
+  body: NotificationTemplateUpdate,
+): Promise<NotificationTemplateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/notifications/templates/${templateId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listNotifications(
+  accessToken: string,
+  params?: { page?: number; page_size?: number },
+): Promise<Page<NotificationListItem>> {
+  const url = new URL(`${API_BASE_URL}/admin/notifications`);
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getNotification(accessToken: string, notificationId: string): Promise<NotificationDetail> {
+  const res = await fetch(`${API_BASE_URL}/admin/notifications/${notificationId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function sendNotification(accessToken: string, body: SendNotificationRequest): Promise<NotificationDetail> {
+  const res = await fetch(`${API_BASE_URL}/admin/notifications/send`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listMyNotifications(accessToken: string): Promise<StudentNotificationItem[]> {
+  const res = await fetch(`${API_BASE_URL}/notifications/mine`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function markNotificationRead(accessToken: string, deliveryId: string): Promise<StudentNotificationItem> {
+  const res = await fetch(`${API_BASE_URL}/notifications/${deliveryId}/read`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: Announcements (Phase 11) ---
+
+export async function listAnnouncements(
+  accessToken: string,
+  params?: { page?: number; page_size?: number },
+): Promise<Page<AnnouncementResponse>> {
+  const url = new URL(`${API_BASE_URL}/admin/announcements`);
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function createAnnouncement(accessToken: string, body: AnnouncementCreate): Promise<AnnouncementResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/announcements`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updateAnnouncement(
+  accessToken: string,
+  announcementId: string,
+  body: AnnouncementUpdate,
+): Promise<AnnouncementResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/announcements/${announcementId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function archiveAnnouncement(accessToken: string, announcementId: string): Promise<AnnouncementResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/announcements/${announcementId}/archive`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getMyActiveAnnouncements(accessToken: string): Promise<StudentAnnouncementItem[]> {
+  const res = await fetch(`${API_BASE_URL}/announcements/active`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin + Student: Support Tickets (Phase 11) ---
+
+export async function adminListTickets(
+  accessToken: string,
+  params?: { status?: string; priority?: string; page?: number; page_size?: number },
+): Promise<Page<TicketListItem>> {
+  const url = new URL(`${API_BASE_URL}/admin/support-tickets`);
+  if (params?.status) url.searchParams.set("status", params.status);
+  if (params?.priority) url.searchParams.set("priority", params.priority);
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function adminGetTicket(accessToken: string, ticketId: string): Promise<TicketDetail> {
+  const res = await fetch(`${API_BASE_URL}/admin/support-tickets/${ticketId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function adminReplyToTicket(accessToken: string, ticketId: string, body: ReplyRequest): Promise<TicketDetail> {
+  const res = await fetch(`${API_BASE_URL}/admin/support-tickets/${ticketId}/reply`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function adminUpdateTicket(
+  accessToken: string,
+  ticketId: string,
+  body: UpdateTicketRequest,
+): Promise<TicketDetail> {
+  const res = await fetch(`${API_BASE_URL}/admin/support-tickets/${ticketId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listMyTickets(accessToken: string): Promise<TicketListItem[]> {
+  const res = await fetch(`${API_BASE_URL}/support-tickets/mine`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getMyTicket(accessToken: string, ticketId: string): Promise<TicketDetail> {
+  const res = await fetch(`${API_BASE_URL}/support-tickets/${ticketId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function createMyTicket(accessToken: string, body: CreateTicketRequest): Promise<TicketDetail> {
+  const res = await fetch(`${API_BASE_URL}/support-tickets`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function replyToMyTicket(accessToken: string, ticketId: string, body: ReplyRequest): Promise<TicketDetail> {
+  const res = await fetch(`${API_BASE_URL}/support-tickets/${ticketId}/reply`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
 }

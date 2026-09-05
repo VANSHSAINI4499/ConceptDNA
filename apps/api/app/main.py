@@ -10,6 +10,7 @@ from app.adaptive_engine.router import router as adaptive_engine_router
 from app.admin.router import router as admin_router
 from app.ai_analysis.router import router as ai_analysis_router
 from app.analytics.router import router as analytics_router
+from app.announcements.router import router as announcements_router, student_router as announcements_student_router
 from app.auth.router import router as auth_router
 from app.billing.router import admin_router as billing_admin_router, router as billing_router
 from app.bookmarks.router import router as bookmarks_router
@@ -19,9 +20,11 @@ from app.coupons.router import router as coupons_router
 from app.dashboard.router import router as dashboard_router
 from app.demo.router import router as demo_router
 from app.milestones.router import router as milestones_router
+from app.notifications.router import router as notifications_router, student_router as notifications_student_router
 from app.recommendations.router import router as recommendations_router
 from app.recovery_engine.router import router as recovery_router
 from app.students.router import router as students_router
+from app.support_tickets.router import router as support_tickets_router, student_router as support_tickets_student_router
 from app.test_templates.router import router as test_templates_router
 from app.tests.router import attempts_router, mistakes_router, router as tests_router
 
@@ -90,6 +93,12 @@ app.include_router(coupons_router)
 app.include_router(ai_analysis_router)
 app.include_router(adaptive_engine_router)
 app.include_router(recommendations_router)
+app.include_router(notifications_router)
+app.include_router(notifications_student_router)
+app.include_router(announcements_router)
+app.include_router(announcements_student_router)
+app.include_router(support_tickets_router)
+app.include_router(support_tickets_student_router)
 
 
 @app.get("/health")

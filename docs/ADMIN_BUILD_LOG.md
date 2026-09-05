@@ -664,3 +664,85 @@ correct pass-through instead.
 **Left:** none for this phase's scope.
 
 **Phase 10: done.**
+
+---
+
+## Phase 11 — COMMUNICATION (Notifications, Announcements, Support Tickets)
+
+**Scope note.** Unlike Phases 3-10 (all admin-side, wiring into student-facing engines that already
+existed), this phase's own "Done when" bar requires real student-facing surfaces: "an announcement
+created in admin appears for a targeted student" and "a student ticket reaches the admin queue and
+can be answered." A repo-wide search confirmed none of the three systems (notifications,
+announcements, support tickets) existed anywhere before this phase — genuinely new backend AND
+frontend on both the admin and student sides.
+
+**Built:**
+- Migration `0040`: `notification_templates`, `notifications`, `notification_deliveries`. Migration
+  `0041`: `announcements`. Migration `0042`: `support_tickets`, `support_ticket_messages`. All
+  purely additive.
+- **Notifications** (`app/notifications/`): real sends via the existing Resend integration
+  (`app/services/email.py`) — no new provider. `send_notification()` resolves the real audience
+  (one student / every active student in a real batch / every active student) and attempts a real
+  send per recipient; one recipient's failure never blocks another's, and every attempt gets its
+  own `NotificationDelivery` row (`sent`/`failed`/`read`) — the real delivery log and read-status
+  Phase 11 asks for. Student-facing `GET /notifications/mine` (only ever shows delivered messages,
+  never failed ones) and `POST /notifications/{id}/read`.
+- **Announcements** (`app/announcements/`): visibility to a given student is computed live from
+  `status` + the `starts_at`/`ends_at` window + real targeting (all / a real batch / a real plan) —
+  never a cached "is this live" flag. A `scheduled` announcement whose window has arrived is
+  promoted to `published` lazily (checked at the top of both the admin list and the student
+  active-announcements endpoint), so no separate cron/worker is needed. Student-facing `GET
+  /announcements/active`.
+- **Support Tickets** (`app/support_tickets/`): a real student-raised ticket with a shared
+  student/admin message thread, a fixed SLA clock by priority (urgent 4h / high 24h / medium 48h /
+  low 72h), admin assign/status transitions, and — the one genuinely tricky behavior — **a student
+  reply to a `resolved`/`closed` ticket reopens it automatically** (an admin reply never does),
+  since a closed ticket must never be a dead end for a student who says "still broken." Student-
+  facing create/list/reply endpoints, scoped so a student can only ever see their own tickets.
+- Real pages replacing all 3 admin stubs (Notifications was previously a non-functional mock UI with
+  a client-only `useState` and no backend call at all — the "send" button never actually sent
+  anything): **Notifications** (real send form with audience/template picker + a real delivery
+  log), **Announcements** (create/schedule/archive with a live weight-sum-style validation on the
+  time window), **Support Tickets** (filterable queue, thread view, reply, status).
+- New student-facing surfaces (none of these existed before this phase): an announcement banner on
+  the real student dashboard (`/student` — `app/student/page.tsx`, fetched alongside the existing
+  parallel `Promise.allSettled` reads), `/student/notifications` (a real inbox — empty unless a
+  delivery actually succeeded, so it's currently honestly empty in this environment since Resend
+  isn't configured), and `/student/support` (create a ticket, view the real thread, reply) — plus
+  three new Sidebar entries.
+- 34 new backend tests across the three modules — **552/552 backend tests pass**.
+
+**A real security issue caught and fixed before it shipped:** the first pass of the student
+notifications inbox rendered an admin's notification body via `dangerouslySetInnerHTML` — since the
+admin Notifications page literally invites an admin to type raw HTML into a text box (needed for
+the real email send, which legitimately wants HTML), this would have been a stored-XSS vector: any
+compromised or malicious admin account could inject a `<script>` that runs in every targeted
+student's browser. Fixed before any live testing touched it — the in-app inbox now strips HTML tags
+and shows plain text; the raw HTML is still sent to Resend for the actual email, which is the only
+place it was ever meant to render as markup.
+
+**Verified live against the real database** (after the mandatory Windows kill-all-python-processes
+restart ritual): created a real notification template and sent a real notification to a real
+student, then to all 5 real active students at once — every delivery was honestly recorded as
+`failed` with the real error ("Missing required settings: resend_api_key, email_from_address"),
+never fabricated as sent, matching this environment's already-disclosed Resend/Razorpay-not-
+configured limitation. Created a real "published" announcement targeted at all students and
+confirmed a real, separately-authenticated student account saw it via `GET /announcements/active`
+**and** as the actual banner on their real dashboard in the browser. Created a real support ticket
+as that same real student, confirmed it reached the real admin queue, replied as admin, resolved
+it, then confirmed a student reply to a resolved ticket reopens it — both via `curl` and by
+completing the entire flow through the actual browser UI (login → new ticket → submit → appears
+in "My Tickets"). Confirmed the student inbox stays honestly empty (no fabricated read status) for
+a student whose only delivery was a real failure. Confirmed 401 with no token on all six new route
+groups (3 admin, 3 student-facing).
+
+**Disclosure:** left the real verification artifacts in the database (one notification template,
+2 notifications with real failed-delivery rows, 1 published announcement, 1 support ticket with a
+real reply thread) — all genuine demonstrations of the features working, per this project's own
+no-hard-delete rule, the same precedent every prior phase's live verification has followed.
+
+**Left:** none for this phase's scope. (Notifications' `trigger_event` field exists on the template
+model for future automated/triggered sends — e.g. "on enrollment" — but no trigger wiring was built
+here; every send in this phase is admin-initiated, matching what the spec actually asked for.)
+
+**Phase 11: done.**
