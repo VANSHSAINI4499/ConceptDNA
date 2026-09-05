@@ -41,6 +41,7 @@ from app.admin.schemas import (
     VerificationJobCreate,
     VerificationJobResponse,
 )
+from app.audit.service import log_admin_action
 from app.auth.consent import build_verification_link, generate_token, log_verification_link
 from app.auth.models import ConsentRecord, Profile
 from app.billing.schemas import AdminPlanResponse, CreatePlanRequest, UpdatePlanRequest
@@ -1177,6 +1178,7 @@ def update_question(
         }
         question.extra = extra
 
+    log_admin_action(db, admin.id, "question.update", "question", str(question.id))
     db.commit()
     db.refresh(question)
     return _question_detail_response(question)
@@ -1230,6 +1232,7 @@ def crop_option_image(
     storage.put_bytes(key, buffer.getvalue(), "image/png")
 
     option.image_url = key
+    log_admin_action(db, admin.id, "question.crop_option_image", "question", str(question.id), {"option_id": str(option.id)})
     db.commit()
     db.refresh(option)
     return _option_response(option)
@@ -1278,6 +1281,10 @@ def resolve_integrity_review(
     extra["integrity_review"] = integrity_review
     question.extra = extra
 
+    log_admin_action(
+        db, admin.id, "question.integrity_review.resolve", "question", str(question.id),
+        {"resolution": body.resolution},
+    )
     db.commit()
     db.refresh(question)
     return _question_detail_response(question)
@@ -1347,6 +1354,7 @@ def approve_question(
             },
         )
     question.status = "approved"
+    log_admin_action(db, admin.id, "question.approve", "question", str(question.id))
     db.commit()
     db.refresh(question)
     return _question_detail_response(question)
@@ -1369,6 +1377,7 @@ def reject_question(
         extra = dict(question.extra or {})
         extra["rejection_reason"] = body.reason
         question.extra = extra
+    log_admin_action(db, admin.id, "question.reject", "question", str(question.id), {"reason": body.reason})
     db.commit()
     db.refresh(question)
     return _question_detail_response(question)
@@ -1424,6 +1433,10 @@ def bulk_approve_questions(
 
     for q in approvable:
         q.status = "approved"
+    log_admin_action(
+        db, admin.id, "question.bulk_approve", "upload", str(upload_id) if upload_id else None,
+        {"confidence_threshold": body.confidence_threshold, "count": len(approvable)},
+    )
     db.commit()
 
     return BulkApproveResponse(
@@ -1489,6 +1502,7 @@ def resend_consent_link(
     consent.token_hash = token_hash
     consent.token_expires_at = expires_at
     consent.method = "email_link"
+    log_admin_action(db, admin.id, "consent.resend", "consent_record", str(consent.id))
     db.commit()
 
     link = build_verification_link(raw_token)
@@ -1534,6 +1548,10 @@ def admin_create_plan(
         )
     except DuplicatePlanCodeError as exc:
         raise HTTPException(status_code=409, detail={"code": "duplicate_plan_code", "message": str(exc)}) from exc
+    # create_plan already committed (billing/service.py) — this is a
+    # separate, immediately-following transaction, not atomic with it.
+    log_admin_action(db, admin.id, "plan.create", "plan", plan.code)
+    db.commit()
     return _admin_plan_response(plan)
 
 
@@ -1551,4 +1569,8 @@ def admin_update_plan(
         )
     except PlanNotFoundError as exc:
         raise HTTPException(status_code=404, detail={"code": "plan_not_found", "message": str(exc)}) from exc
+    # update_plan already committed (billing/service.py) — same caveat as
+    # admin_create_plan above.
+    log_admin_action(db, admin.id, "plan.update", "plan", plan.code)
+    db.commit()
     return _admin_plan_response(plan)

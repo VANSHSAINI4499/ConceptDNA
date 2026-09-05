@@ -98,3 +98,57 @@ crash" and are rebuilt for real in their own phase (4, 7, 7, 11, 12, 12) rather 
 to a throwaway stub now and a real page later.
 
 **Phase 1: done.**
+
+---
+
+## Phase 2 — Shared admin foundations
+
+**Backend:**
+- `require_admin` — added as a thin alias for the existing `require_role("admin")` in
+  `app/core/security.py`, for new endpoints to depend on; the ~34 existing call sites are untouched.
+- `app/core/pagination.py` — generic `Page[T]` response envelope (`items/total/page/page_size`,
+  already `PaginatedQuestions`'s shape) and a `PageParams` query-param dependency (`page`, `page_size`,
+  same bounds `list_questions` already used) for new list endpoints to depend on instead of
+  redeclaring both.
+- Consistent error shape/exception handlers — already existed in `app/main.py` (HTTPException,
+  RequestValidationError, and a catch-all handler, all returning `{code, message, field?}`); nothing
+  to build.
+- `audit_logs` table (migration `0030_audit_logs.py`) + `AdminAuditLog` model
+  (`app/audit/models.py`) + `log_admin_action(db, actor_id, action, entity_type, entity_id, metadata)`
+  helper (`app/audit/service.py`). Wired into 9 existing mutating admin endpoints ahead of their own
+  `db.commit()` so the audit row lands in the same transaction: question approve/reject/update/
+  crop-image, bulk-approve, integrity-review resolve, consent resend, and plan create/update (the
+  latter two commit separately since `create_plan`/`update_plan` already commit internally in
+  `billing/service.py`).
+- Found and fixed a pre-existing gap while verifying: `infra/migrations/env.py` never imported
+  `bookmarks`, `milestones`, `ai_pipeline.usage_models`, or three of `questions`'s newer model modules
+  (`source_document_models`, `unified_ai_models`, `verification_models`) — `alembic check` crashed
+  outright (`NoReferencedTableError`) without them. Registered all six. `alembic check` still reports
+  a large pre-existing drift after that fix (missing `index=True` on many hand-migrated indexes,
+  `auth.users`'s schema exclusion) — none of it introduced by this build, and not a signal this repo
+  has ever relied on; verified the new table directly against Postgres instead (see below).
+
+**Frontend:**
+- One API client: already `apps/web/src/lib/api.ts`, used as-is.
+- Reused rather than rebuilt: `Dialog` (=Modal), `Toast`, `Loading`, `ErrorState`, `EmptyState`,
+  `Pagination`, `Badge`, `Card`, `Button`, `Select`/`FormControls` all already existed and match the
+  spec's asks — rebuilding them would have violated "no second styling system."
+- Added `components/admin/PageHeader.tsx` (title/subtitle/actions row), `ConfirmDialog.tsx` (thin
+  wrapper over `Dialog` for yes/no confirms), `FilterBar.tsx` (generic filter-row layout wrapper —
+  domain-specific fields still live per-page, e.g. `questions/filter-bar.tsx`), and
+  `AdminDataTable.tsx` (column config, row actions, server pagination via the existing `Pagination`
+  component, loading/error/empty states via the existing `Loading`/`ErrorState`/`EmptyState`).
+- Added `lib/useAdminQuery.ts` — a small fetch/loading/error/refetch hook for client components that
+  need to refetch without a full navigation (most admin pages are server components and don't need
+  it — they just `await` an `api.ts` call directly).
+
+**Verified:** migrated `/admin/uploads` (built in Phase 1) to `PageHeader` + `AdminDataTable` — same
+data, same behavior. `npx tsc --noEmit` clean, `eslint` clean on every new/changed file, dev server
+compiles with no errors, `/admin/uploads` still returns 200 and renders the same table. Backend:
+`import app.main` clean, **393/393 existing pytest tests still pass** (full suite, not just
+admin-scoped), migration applies cleanly (`alembic upgrade head` → `0030 (head)`), new table's columns/
+indexes/FK verified directly via `sqlalchemy.inspect` against Postgres.
+
+**Left:** none for this phase's scope.
+
+**Phase 2: done.**

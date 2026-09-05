@@ -44,8 +44,9 @@ export type AdminModule =
  * role (Rules.md / PRD.md — no mentor or super-admin tier), so every module
  * is visible to any admin today. Phase 12 (Roles & Permissions) swaps the
  * body of this function for a real role_permissions lookup without any
- * caller needing to change.
+ * caller needing to change. `module` is unused today for that reason.
  */
-export function canAccess(role: ProfileResponse["role"] | undefined | null, _module: AdminModule): boolean {
+export function canAccess(role: ProfileResponse["role"] | undefined | null, module: AdminModule): boolean {
+  void module;
   return role === "admin";
 }

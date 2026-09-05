@@ -96,6 +96,13 @@ def require_role(*roles: str):
     return _dependency
 
 
+# Every admin route's auth dependency (ADMIN_PANEL_BUILD.md Phase 2). Kept as
+# a thin alias rather than replacing require_role("admin") at its ~34
+# existing call sites — same dependency, same enforcement, just the name new
+# admin endpoints should use going forward.
+require_admin = require_role("admin")
+
+
 def require_active_plan(profile: Profile = Depends(require_role("student"))) -> Profile:
     """Backend gate for paid content (Phase 3) — layered on top of
     require_role("student"), never a replacement for it. Hiding a button on
