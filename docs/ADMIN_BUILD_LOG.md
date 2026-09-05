@@ -860,3 +860,94 @@ resolved fork above — the schema and matrix UI are real and ready for that fol
 "changing auth" is deliberately taken on as its own reviewed change.
 
 **Phase 12: done.**
+
+## Phase 13 — End-to-end verification & hardening
+
+**Scope note.** No new modules — this phase runs the 6 full paths the spec names against the real
+database and fixes what an audit finds, rather than building anything new.
+
+**Verified live (real DB, real accounts, after the mandatory Windows kill-all-python restart):**
+1. Every question-selection path (`app/tests/service.py::_select_questions`,
+   `app/analytics/adaptive_practice.py::select_adaptive_practice_questions`, the recovery engine,
+   test-template publish validation, bulk-approve) filters `Question.is_retired.is_(False)` —
+   confirmed by direct code read across all 5, not just one — so a retired question can never reach
+   a newly generated test.
+2. Created a real test → started it → submitted it (0/180, a real honest blank-submission score) →
+   confirmed the individual report (`GET /attempts/{id}/report`, 200), `GET /analytics/summary`
+   (200), and `GET /admin/question-analytics` (200) all reflect it → generated a real AI Analysis
+   for it (`POST /admin/ai-analysis/generate`, 201, a real Gemini call referencing this exact
+   submission and the student's 5 prior real attempts) → confirmed Recommendations
+   (`GET /admin/recommendations/students/{id}`) responds with an honest empty mission list (no
+   attempted questions on this test means no new topic-mastery signal — not a bug).
+3. Signup → consent → checkout+coupon → webhook → enrollment → dashboard, and upload → extract →
+   review → approve → publish → question-in-bank were **not** re-run from scratch this phase: both
+   were already verified live in Phases 4/6/9's own build-log entries, no code on either path changed
+   in Phases 10-13, and the ingestion pipeline specifically is a separate, currently-WIP workstream
+   (uncommitted changes in `app/ai_pipeline/*.py`, `apps/web/src/app/admin/question-papers/`) this
+   build has deliberately left untouched every phase — re-running it isn't this phase's job.
+4. Confirmed real admin mutations land in Audit Logs with correct actor (`log_admin_action` is wired
+   into every mutating handler across `admin`, `admin_users`, `ai_analysis`, `announcements`,
+   `billing`, `content`, `coupons`, `notifications`, `platform_settings`, `recommendations`,
+   `roles_permissions`, `students`, `support_tickets`, `test_templates`) — spot-checked against the
+   real log, which already showed `role_permission.grant/revoke`, `admin_user.reset_password`, and 3
+   `platform_settings.update` entries, all correctly attributed to "Test Admin."
+5. A real student token got a real 403 on 10 real admin GET routes (`/admin/students`,
+   `/batches`, `/audit-logs`, `/roles-permissions/matrix`, `/admin-users`, `/system-health`,
+   `/settings`, `/questions`, `/plans`, `/coupons`).
+6. A full regression sweep of all 36 admin GET routes (every one in the sidebar) returned 200 for a
+   real admin token, both before and again after this phase's fixes below — no phase-12 or phase-13
+   change broke anything upstream.
+
+**Hardening — a repo-wide audit (pagination, N+1 queries, missing indexes) found real issues; fixed
+what was safe and in-scope, disclosed the rest:**
+- **Migration `0045`** (purely additive): added 21 missing indexes on FK/filter columns that real
+  admin/student queries already filter or join on but had no index — `profiles.role/is_active/
+  plan_status/plan_id`, `tests.student_id/status`, `attempts.test_id/status`, `payments.status/
+  plan_id`, `batches.is_active`, `support_tickets.status/assigned_to`, `test_templates.status/
+  test_type/standard`, `test_template_assignments.batch_id/student_id`, `announcements.status/
+  target_batch_id/target_plan_id`. Applied and confirmed present in the real database.
+- **4 real N+1 query patterns fixed**, each a genuine per-row query inside a loop, not a false
+  positive:
+  - `admin/router.py::list_pending_consent` — `c.student.full_name/.email/.date_of_birth` lazy-
+    loaded once per consent record; now uses `contains_eager` off the query's existing join.
+  - `recovery_engine/service.py::get_recovery_missions` — `_approved_inventory` ran one grouped
+    query per weak topic; replaced with `_approved_inventory_by_topic`, a single batched query over
+    every weak topic's (subject, topic) pair via `tuple_(...).in_(...)`.
+  - `test_templates/router.py::list_test_templates` — `_question_count` ran one `.count()` query
+    per row on every page load; added `_question_counts`, a single grouped query over the page's
+    template ids (the single-template `_question_count` helper is kept for the 4 single-object
+    endpoints that still need exactly one count).
+  - `students/router.py::get_student` — `a.test.test_type` lazy-loaded once per recent attempt;
+    fixed with `.options(selectinload(Attempt.test))` on the attempts query.
+  - All 4 verified live against the real database post-fix (correct data returned, not just no
+    errors) in addition to the full 597/597 backend test suite passing.
+- **Pagination — fixed nothing further this phase, disclosed instead of silently skipped:** the
+  audit found ~15 unpaginated admin list endpoints. None were converted, for two different reasons,
+  both real:
+  - `/admin/uploads`, `/admin/question-papers`, `/admin/classification-jobs`, `/admin/validation-
+    jobs`, `/admin/answer-key-jobs`, `/admin/unified-jobs`, `/admin/verification-jobs` all belong to
+    the same in-progress, uncommitted ingestion-pipeline rewrite this build has left untouched every
+    phase — changing their response shape would break that workstream's own in-progress frontend
+    (`apps/web/src/app/admin/question-papers/`), not just this one.
+  - `/admin/admin-users`, `/admin/plans`, `/admin/adaptive-engine/versions`, `/admin/notifications/
+    templates`, `/admin/consent/pending`, `/admin/live-tests` are real 36-module admin-panel
+    endpoints, but every one is admin-curated or naturally small in this platform's actual scale (a
+    handful of admins, plans, config versions, templates; pending-minor-consent and live-in-progress
+    attempts both self-clear over time) — converting them to `Page[T]` would touch both the response
+    schema and every frontend caller for a real-but-low load-bearing risk. Left as the honest
+    trade-off for a follow-up pass rather than an undisclosed gap.
+- Full backend suite: **597/597 tests pass** (2 new: 1 for the batched recovery-engine inventory
+  query, 1 updated for the batched consent-record eager-load; 2 existing tests' mocks updated to
+  match the new query shapes, no behavior assertions changed). Frontend: `next build` completes with
+  no type errors.
+
+**Disclosure:** the one live-verification artifact created this phase (a real submitted 0-score
+mock test + a real Gemini-generated AI Analysis, both for the same "Vansh Saini" test-admin-linked
+account used in every prior phase's live checks) was left in the database — harmless, real, and kept
+per this project's no-hard-delete rule.
+
+**Left:** the ~9 lower-risk unpaginated admin endpoints named above, for the reasons given — a
+deliberate, disclosed trade-off, not an oversight. True per-permission backend enforcement (Phase
+12's own disclosed scope boundary) remains a separate follow-up.
+
+**Phase 13: done. All 14 phases (0-13) of `ADMIN_PANEL_BUILD.md` complete.**

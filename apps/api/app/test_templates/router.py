@@ -2,6 +2,7 @@ import uuid
 from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.audit.service import log_admin_action
@@ -42,6 +43,20 @@ def _question_count(db: Session, template_id: uuid.UUID) -> int:
     return db.query(TestTemplateQuestion).filter(TestTemplateQuestion.template_id == template_id).count()
 
 
+def _question_counts(db: Session, template_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """Batched form of a per-template question count — one grouped query
+    for a page of templates instead of one .count() query per row."""
+    if not template_ids:
+        return {}
+    rows = (
+        db.query(TestTemplateQuestion.template_id, func.count(TestTemplateQuestion.id))
+        .filter(TestTemplateQuestion.template_id.in_(template_ids))
+        .group_by(TestTemplateQuestion.template_id)
+        .all()
+    )
+    return dict(rows)
+
+
 @router.get("/test-templates", response_model=Page[TestTemplateResponse])
 def list_test_templates(
     status: str | None = Query(default=None),
@@ -60,8 +75,9 @@ def list_test_templates(
         query = query.filter(TestTemplate.standard == standard)
     total = query.count()
     rows = query.order_by(TestTemplate.created_at.desc()).offset(params.offset).limit(params.page_size).all()
+    counts = _question_counts(db, [t.id for t in rows])
     return Page(
-        items=[_template_response(t, _question_count(db, t.id)) for t in rows],
+        items=[_template_response(t, counts.get(t.id, 0)) for t in rows],
         total=total, page=params.page, page_size=params.page_size,
     )
 

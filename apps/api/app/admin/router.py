@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from PIL import Image as PILImage, ImageDraw
 from sqlalchemy import func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager
 
 from app.admin.schemas import (
     AnswerKeyJobCreate,
@@ -1785,6 +1785,7 @@ def list_pending_consent(
     records = (
         db.query(ConsentRecord)
         .join(Profile, Profile.id == ConsentRecord.student_id)
+        .options(contains_eager(ConsentRecord.student))
         .order_by(ConsentRecord.status.asc(), ConsentRecord.created_at.desc())
         .all()
     )

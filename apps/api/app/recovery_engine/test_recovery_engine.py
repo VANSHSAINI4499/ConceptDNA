@@ -11,7 +11,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.recovery_engine.router import list_recovery_missions
-from app.recovery_engine.service import _approved_inventory, get_recovery_missions
+from app.recovery_engine.service import _approved_inventory_by_topic, get_recovery_missions
 from app.tests.service import StudentStandardNotSetError
 
 
@@ -23,13 +23,23 @@ def test_approved_inventory_query_includes_a_standard_filter():
     db = MagicMock()
     db.query.return_value.filter.return_value.group_by.return_value.all.return_value = []
 
-    _approved_inventory(db, "11th", "Physics", "Kinematics")
+    _approved_inventory_by_topic(db, "11th", [("Physics", "Kinematics")])
 
     filter_call = db.query.return_value.filter.call_args
-    col_names = {getattr(getattr(c, "left", None), "name", None) for c in filter_call.args}
-    values = {getattr(getattr(c, "right", None), "value", None) for c in filter_call.args}
-    assert "standard" in col_names
-    assert "11th" in values
+    standard_clauses = [
+        c for c in filter_call.args if getattr(getattr(c, "left", None), "name", None) == "standard"
+    ]
+    assert len(standard_clauses) == 1
+    assert getattr(standard_clauses[0].right, "value", None) == "11th"
+
+
+def test_approved_inventory_by_topic_returns_empty_without_a_db_round_trip():
+    db = MagicMock()
+
+    result = _approved_inventory_by_topic(db, "11th", [])
+
+    assert result == {}
+    db.query.assert_not_called()
 
 
 def test_get_recovery_missions_raises_when_student_standard_is_none():

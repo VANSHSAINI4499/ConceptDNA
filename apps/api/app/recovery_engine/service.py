@@ -7,7 +7,7 @@ existing "Next Best Step").
 
 import uuid
 
-from sqlalchemy import func
+from sqlalchemy import func, tuple_
 from sqlalchemy.orm import Session
 
 from app.analytics.models import TopicMastery
@@ -39,18 +39,30 @@ def _reason(m: TopicMastery) -> str:
     return f"{round(m.accuracy_mastery)}% accuracy across {m.questions_attempted} attempted questions"
 
 
-def _approved_inventory(db: Session, standard: str, subject: str, topic: str) -> dict[str, int]:
+def _approved_inventory_by_topic(
+    db: Session, standard: str, subjects_and_topics: list[tuple[str, str]]
+) -> dict[tuple[str, str], dict[str, int]]:
+    """Batched form of a per-(subject, topic) approved-question count —
+    one grouped query for every weak topic instead of one query each,
+    since a student can have many weak topics per request."""
+    if not subjects_and_topics:
+        return {}
     rows = (
-        db.query(Question.difficulty, func.count(Question.id))
+        db.query(Question.subject, Question.topic, Question.difficulty, func.count(Question.id))
         .filter(
             Question.status == "approved", Question.is_retired.is_(False),
-            Question.standard == standard, Question.subject == subject,
-            Question.topic == topic,
+            Question.standard == standard,
+            tuple_(Question.subject, Question.topic).in_(subjects_and_topics),
         )
-        .group_by(Question.difficulty)
+        .group_by(Question.subject, Question.topic, Question.difficulty)
         .all()
     )
-    return {d: c for d, c in rows if d}
+    inventory: dict[tuple[str, str], dict[str, int]] = {}
+    for subject, topic, difficulty, count in rows:
+        if not difficulty:
+            continue
+        inventory.setdefault((subject, topic), {})[difficulty] = count
+    return inventory
 
 
 def _suggested_session(inventory: dict[str, int]) -> tuple[int, dict[str, float]] | None:
@@ -90,11 +102,13 @@ def get_recovery_missions(db: Session, student_id: uuid.UUID) -> RecoveryMission
     ]
     weak.sort(key=lambda m: (m.accuracy_mastery, -m.confidence))
 
+    inventory_by_topic = _approved_inventory_by_topic(db, standard, [(m.subject, m.topic) for m in weak])
+
     missions: list[RecoveryMission] = []
     for m in weak:
         if len(missions) >= MAX_MISSIONS:
             break
-        session = _suggested_session(_approved_inventory(db, standard, m.subject, m.topic))
+        session = _suggested_session(inventory_by_topic.get((m.subject, m.topic), {}))
         if session is None:
             # Genuinely weak, but not enough approved question inventory
             # yet to build a real practice session — skip rather than

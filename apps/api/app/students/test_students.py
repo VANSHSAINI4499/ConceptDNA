@@ -119,7 +119,7 @@ def test_get_student_computes_average_score_from_submitted_attempts_only():
         SimpleNamespace(id=uuid.uuid4(), status="submitted", score=60.0, started_at=datetime(2026, 1, 2, tzinfo=timezone.utc), submitted_at=datetime(2026, 1, 2, tzinfo=timezone.utc), test=test_b),
         SimpleNamespace(id=uuid.uuid4(), status="in_progress", score=None, started_at=datetime(2026, 1, 1, tzinfo=timezone.utc), submitted_at=None, test=test_a),
     ]
-    db.query.return_value.filter.return_value.order_by.return_value.all.return_value = attempts
+    db.query.return_value.options.return_value.filter.return_value.order_by.return_value.all.return_value = attempts
 
     response = get_student(profile.id, admin=_admin(), db=db)
 

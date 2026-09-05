@@ -110,7 +110,11 @@ def get_student(
 
     batch_name_by_id, plan_name_by_id = _lookup_maps(db, [profile])
     attempts = (
-        db.query(Attempt).filter(Attempt.student_id == profile.id).order_by(Attempt.started_at.desc()).all()
+        db.query(Attempt)
+        .options(selectinload(Attempt.test))
+        .filter(Attempt.student_id == profile.id)
+        .order_by(Attempt.started_at.desc())
+        .all()
     )
     submitted = [a for a in attempts if a.status == "submitted"]
     scores = [float(a.score) for a in submitted if a.score is not None]
