@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from PIL import Image as PILImage
+from PIL import Image as PILImage, ImageDraw
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,9 @@ from app.admin.schemas import (
     ConsentResendResponse,
     CropOptionImageRequest,
     ExtractionJobResponse,
+    GenerateQuestionDraftRequest,
+    GeneratedDraftPreview,
+    GeneratedOptionPreview,
     IntegrityReviewInfo,
     IntegrityReviewResolveRequest,
     JobReconcileResponse,
@@ -32,6 +35,7 @@ from app.admin.schemas import (
     QuestionPaperIngestionJobResponse,
     QuestionRejectRequest,
     QuestionUpdate,
+    SaveQuestionDraftRequest,
     UnifiedAIJobCreate,
     UnifiedAIJobResponse,
     UploadResponse,
@@ -55,6 +59,7 @@ from app.billing.service import (
 from app.ai_pipeline.pdf_ingest.ingestion_job_service import staging_key
 from app.ai_pipeline.pdf_ingest.pairing import PairingOutcome, pair_documents
 from app.ai_pipeline.pdf_ingest.persistence import check_duplicate_source_documents
+from app.ai_pipeline.question_generation import generate_question_draft
 from app.ai_pipeline.renderer import extract_text_layer
 from app.core import storage
 from app.core.config import get_settings
@@ -1153,16 +1158,22 @@ def update_question(
                 )
             )
 
-    # A pdf_ingest-origin question has no AI verification stage: its answer
-    # comes from the deterministic question<->answer-key mapping, not an
-    # independent solve. An Admin reviewing + saving one here IS the human
-    # verification step, so record it as such — this satisfies approve's
-    # verification gate WITHOUT running a solver, and stays permanently
-    # distinguishable from an AI-verified question (verification_version
-    # "manual-v1", extra.verification.method "manual_admin_review").
-    # Old vision-pipeline questions are untouched — they keep going through
+    # A pdf_ingest-origin or AI-Question-Studio-origin question has no AI
+    # verification stage: pdf_ingest's answer comes from the deterministic
+    # question<->answer-key mapping, and Studio's from the generation call
+    # itself — neither goes through an independent solve. An Admin
+    # reviewing + saving one here IS the human verification step, so record
+    # it as such — this satisfies approve's verification gate WITHOUT
+    # running a solver, and stays permanently distinguishable from an
+    # AI-verified question (verification_version "manual-v1", extra.
+    # verification.method "manual_admin_review"). Old vision-pipeline
+    # questions are untouched — they keep going through
     # POST /admin/verification-jobs as before.
-    if "pdf_ingest" in (question.extra or {}) and question.status == "pending_review":
+    extra_for_origin = question.extra or {}
+    if (
+        ("pdf_ingest" in extra_for_origin or "ai_question_studio" in extra_for_origin)
+        and question.status in ("extracted", "draft", "pending_review")
+    ):
         question.verification_status = "verified"
         question.verification_confidence = None
         question.verification_version = "manual-v1"
@@ -1174,11 +1185,147 @@ def update_question(
             "method": "manual_admin_review",
             "verified_by": str(admin.id),
             "verified_at": datetime.now(timezone.utc).isoformat(),
-            "reason": "Admin manually reviewed and confirmed this pdf_ingest question in the review editor.",
+            "reason": "Admin manually reviewed and confirmed this question in the review editor.",
         }
         question.extra = extra
+        # Editing a not-yet-submitted Studio question is exactly the review
+        # step — reuse "draft" here (rather than adding a third status) as
+        # Phase 5's "admin has touched this" marker; still requires an
+        # explicit submit-for-review to actually enter the pending_review
+        # queue.
+        if question.status == "extracted":
+            question.status = "draft"
 
     log_admin_action(db, admin.id, "question.update", "question", str(question.id))
+    db.commit()
+    db.refresh(question)
+    return _question_detail_response(question)
+
+
+# --- AI Question Studio (Phase 5) ---
+
+
+def _ai_question_studio_placeholder_image(question_id: uuid.UUID) -> str:
+    """AI Question Studio questions have no source PDF page.
+    Question.source_page_image_url is NOT NULL — 5 other pipeline services
+    (classification/answer-key/validation/verification/unified) assume
+    it's always a real, fetchable image, so this generates a small,
+    clearly-labeled placeholder rather than loosening that constraint."""
+    img = PILImage.new("RGB", (900, 220), color=(245, 245, 245))
+    draw = ImageDraw.Draw(img)
+    draw.text((24, 90), "AI Question Studio — no source page image", fill=(90, 90, 90))
+    buffer = io.BytesIO()
+    img.save(buffer, format="PNG")
+    key = storage.ai_question_studio_placeholder_key(str(question_id))
+    storage.put_bytes(key, buffer.getvalue(), "image/png")
+    return key
+
+
+@router.post("/ai-question-studio/generate", response_model=GeneratedDraftPreview)
+def generate_ai_question_draft(
+    body: GenerateQuestionDraftRequest,
+    admin: Profile = Depends(require_role("admin")),
+) -> GeneratedDraftPreview:
+    """Generates a candidate question — not persisted. The admin edits it
+    client-side, then POSTs the (possibly edited) result to
+    /ai-question-studio/drafts to actually save it."""
+    if body.standard not in STANDARDS:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "invalid_standard", "message": f"standard must be one of {STANDARDS}.", "field": "standard"},
+        )
+    draft, model = generate_question_draft(body.standard, body.subject, body.chapter, body.difficulty, body.topic)
+    return GeneratedDraftPreview(
+        stem_text=draft.stem_text,
+        options=[GeneratedOptionPreview(content=o.content, is_correct=o.is_correct) for o in draft.options],
+        explanation=draft.explanation,
+        difficulty=draft.difficulty,
+        model=model,
+    )
+
+
+@router.post("/ai-question-studio/drafts", response_model=QuestionDetailResponse, status_code=201)
+def save_ai_question_draft(
+    body: SaveQuestionDraftRequest,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionDetailResponse:
+    """Persists a Studio draft as a real Question, status="extracted" —
+    editing it afterward (PATCH /questions/{id}) flips it to "draft" and
+    marks it manually verified (see update_question). Never auto-published:
+    an explicit POST /questions/{id}/submit-for-review is still required to
+    enter the real pending_review queue."""
+    if body.standard not in STANDARDS:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "invalid_standard", "message": f"standard must be one of {STANDARDS}.", "field": "standard"},
+        )
+    if sum(1 for o in body.options if o.is_correct) != 1:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "invalid_options", "message": "Exactly one option must be marked correct.", "field": "options"},
+        )
+
+    question_id = uuid.uuid4()
+    placeholder_key = _ai_question_studio_placeholder_image(question_id)
+    question = Question(
+        id=question_id,
+        question_type="single_correct",
+        subject=body.subject,
+        chapter=body.chapter,
+        topic=body.topic,
+        difficulty=body.difficulty,
+        standard=body.standard,
+        stem_text=body.stem_text,
+        source_page_image_url=placeholder_key,
+        status="extracted",
+        verification_status="unverified",
+        extra={
+            "ai_question_studio": {
+                "generated_by_model": body.generated_by_model,
+                "created_by": str(admin.id),
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+            "answer_key": {"explanation": body.explanation},
+        },
+    )
+    db.add(question)
+    db.flush()
+    for i, opt in enumerate(body.options):
+        db.add(
+            Option(
+                question_id=question.id, option_type="text", content=opt.content,
+                is_correct=opt.is_correct, order_index=i,
+            )
+        )
+    log_admin_action(db, admin.id, "question.ai_studio_create", "question", str(question.id))
+    db.commit()
+    db.refresh(question)
+    return _question_detail_response(question)
+
+
+@router.post("/questions/{question_id}/submit-for-review", response_model=QuestionDetailResponse)
+def submit_question_for_review(
+    question_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionDetailResponse:
+    """Moves an AI Question Studio question from extracted/draft into the
+    real, existing pending_review queue — the same queue every
+    pipeline-extracted question already goes through. Never automatic."""
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such question."})
+    if question.status not in ("extracted", "draft"):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "invalid_status",
+                "message": f"Only an extracted/draft question can be submitted for review (current: {question.status}).",
+            },
+        )
+    question.status = "pending_review"
+    log_admin_action(db, admin.id, "question.submit_for_review", "question", str(question.id))
     db.commit()
     db.refresh(question)
     return _question_detail_response(question)

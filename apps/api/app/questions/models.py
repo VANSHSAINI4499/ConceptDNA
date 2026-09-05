@@ -18,8 +18,12 @@ QUESTION_TYPES = (
     "image_dependent",
 )
 OPTION_TYPES = ("text", "image", "latex")
-# Never auto-published — see Rules.md. Students may only ever be served "approved".
-QUESTION_STATUSES = ("pending_review", "approved", "rejected")
+# Never auto-published — see Rules.md. Students may only ever be served
+# "approved" — that gate is unchanged by adding "extracted"/"draft" below
+# (ADMIN_PANEL_BUILD.md Phase 5, admin-decided scoping: these are new
+# PRE-review states for AI Question Studio only, ahead of pending_review;
+# nothing about the approve/reject/bulk-approve pipeline changes).
+QUESTION_STATUSES = ("draft", "extracted", "pending_review", "approved", "rejected")
 # "Not flagged" must never mean "verified" (see the integrity-architecture
 # audit in Memory.md) — every question starts unverified and stays that way
 # until an independent solver + deterministic/AI verifier positively confirm

@@ -10,6 +10,8 @@ import Badge from "./Badge";
 import Pagination from "./Pagination";
 
 const STATUS_TONE = {
+  draft: "neutral",
+  extracted: "neutral",
   pending_review: "signal",
   approved: "helix",
   rejected: "neutral",

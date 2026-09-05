@@ -194,7 +194,10 @@ QuestionTypeLiteral = Literal[
     "image_dependent",
 ]
 OptionTypeLiteral = Literal["text", "image", "latex"]
-QuestionStatusLiteral = Literal["pending_review", "approved", "rejected"]
+# "extracted"/"draft" are AI Question Studio's pre-review states (Phase 5,
+# admin-decided scoping) — "approved" stays the one and only
+# student-eligibility gate everywhere it's already checked.
+QuestionStatusLiteral = Literal["draft", "extracted", "pending_review", "approved", "rejected"]
 # "manual": an admin/assistant hand-corrected the crop after automated
 # embedded-image matching assigned the wrong region (or fell back to the
 # whole page) — see app/ai_pipeline/crop_provider.py's docstring for when
@@ -454,3 +457,44 @@ class ConsentResendResponse(BaseModel):
     verification_link: str
     parent_email: str | None
     expires_at: datetime
+
+
+# --- AI Question Studio (Phase 5) ---
+
+
+class GenerateQuestionDraftRequest(BaseModel):
+    standard: str
+    subject: str
+    chapter: str
+    difficulty: str
+    topic: str | None = None
+
+
+class GeneratedOptionPreview(BaseModel):
+    content: str
+    is_correct: bool
+
+
+class GeneratedDraftPreview(BaseModel):
+    """Not persisted — the admin edits this, then POSTs it (or an edited
+    version of it) to /ai-question-studio/drafts to actually save it."""
+
+    stem_text: str
+    options: list[GeneratedOptionPreview]
+    explanation: str
+    difficulty: str
+    model: str
+
+
+class SaveQuestionDraftRequest(BaseModel):
+    standard: str
+    subject: str
+    chapter: str
+    difficulty: str
+    topic: str | None = None
+    stem_text: str
+    options: list[GeneratedOptionPreview]
+    explanation: str
+    # Which model produced the content being saved, if any — None for a
+    # fully hand-written draft (Studio doesn't require generating first).
+    generated_by_model: str | None = None

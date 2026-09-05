@@ -1,15 +1,19 @@
-import AdminStubPage from "@/components/admin/AdminStubPage";
-import { SparklesIcon } from "@/components/Icons";
+import { requireAdmin } from "@/lib/require-admin";
+import PageHeader from "@/components/admin/PageHeader";
+import AiQuestionStudioClient from "./studio-client";
 
-export default function AiQuestionStudioPage() {
+export default async function AiQuestionStudioPage() {
+  const { accessToken } = await requireAdmin();
+
   return (
-    <AdminStubPage
-      title="AI Question Studio"
-      subtitle="Generate new questions on demand with AI."
-      icon={<SparklesIcon size={22} />}
-      description="On-demand AI question generation isn't built — question supply currently comes only from PDF extraction (Upload → Review Queue)."
-      actionLabel="Upload a Paper"
-      actionHref="/admin/upload"
-    />
+    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-12">
+      <PageHeader
+        title="AI Question Studio"
+        subtitle="Generate a new question with AI, edit it, then save it into the review pipeline."
+      />
+      <div className="mt-8">
+        <AiQuestionStudioClient accessToken={accessToken} />
+      </div>
+    </main>
   );
 }

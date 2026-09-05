@@ -11,7 +11,10 @@ export type QuestionType =
 export type OptionType = "text" | "image" | "latex";
 
 // Never auto-published — see Rules.md. approved is the only status a Student may see.
-export type QuestionStatus = "pending_review" | "approved" | "rejected";
+// "extracted"/"draft" are AI Question Studio's pre-review states (Phase 5)
+// — "approved" stays the one and only student-eligibility gate everywhere
+// it's already checked; these are additive, not a replacement for it.
+export type QuestionStatus = "draft" | "extracted" | "pending_review" | "approved" | "rejected";
 
 // Which crop-provider produced source_page_image_url/image_url — "embedded"
 // (extracted from the PDF's own embedded images), "yolo" (reserved for a

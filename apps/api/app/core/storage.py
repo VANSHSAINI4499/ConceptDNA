@@ -100,6 +100,10 @@ def study_material_key(material_id: str, filename: str) -> str:
     return f"study-materials/{material_id}/{filename}"
 
 
+def ai_question_studio_placeholder_key(question_id: str) -> str:
+    return f"ai-question-studio/{question_id}/placeholder.png"
+
+
 def option_image_key(question_id: str, option_id: str) -> str:
     """Admin-cropped option image (app/admin/router.py's crop-image
     endpoint) — keyed by question/option id rather than upload/page like

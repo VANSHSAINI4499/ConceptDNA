@@ -1,6 +1,9 @@
 import type {
   AnswerKeyJob,
   AttemptDetailResponse,
+  GenerateQuestionDraftRequest,
+  GeneratedDraftPreview,
+  SaveQuestionDraftRequest,
   BatchCreate,
   BatchResponse,
   BatchUpdate,
@@ -704,6 +707,20 @@ export async function approveQuestion(
   return res.json();
 }
 
+// Moves an AI Question Studio question from extracted/draft into the real
+// pending_review queue (see app/admin/router.py's submit_question_for_review).
+export async function submitQuestionForReview(
+  accessToken: string,
+  questionId: string,
+): Promise<QuestionDetailResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/questions/${questionId}/submit-for-review`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
 export async function rejectQuestion(
   accessToken: string,
   questionId: string,
@@ -1317,4 +1334,32 @@ export async function deactivateBatch(accessToken: string, batchId: string): Pro
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) return parseError(res);
+}
+
+// --- Admin: AI Question Studio (Phase 5) ---
+
+export async function generateQuestionDraft(
+  accessToken: string,
+  body: GenerateQuestionDraftRequest,
+): Promise<GeneratedDraftPreview> {
+  const res = await fetch(`${API_BASE_URL}/admin/ai-question-studio/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function saveQuestionDraft(
+  accessToken: string,
+  body: SaveQuestionDraftRequest,
+): Promise<QuestionDetailResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/ai-question-studio/drafts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
 }

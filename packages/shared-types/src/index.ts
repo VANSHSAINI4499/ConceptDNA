@@ -12,3 +12,4 @@ export * from "./bookmarks";
 export * from "./milestones";
 export * from "./content";
 export * from "./students";
+export * from "./ai-question-studio";

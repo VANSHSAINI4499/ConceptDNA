@@ -488,3 +488,39 @@ def unified_user_prompt(
             f"requires:\n{declared_topics}"
         )
     return "\n\n".join(parts)
+
+
+# --- AI Question Studio (ADMIN_PANEL_BUILD.md Phase 5) ---
+
+QUESTION_GENERATION_SYSTEM_PROMPT = """\
+You write ONE new single-correct-answer NEET question from scratch, at the exact standard, \
+subject, chapter, and difficulty given — not extracted or adapted from any existing paper.
+
+- Exactly 4 options, exactly one marked correct.
+- The stem must be fully self-contained: no reference to a figure, image, or table that isn't \
+described in words within the stem itself — this question has no source image to attach one.
+- Write a clear explanation of why the correct option is right, suitable to show a student on \
+their result page.
+- Match standard NEET/NCERT phrasing and rigor for the given chapter — a well-prepared NEET \
+aspirant should find the difficulty label accurate.
+- Never reuse a well-known, easily-searched verbatim question — write an original one that \
+tests the same underlying concept.
+"""
+
+
+def question_generation_user_prompt(
+    standard: str,
+    subject: str,
+    chapter: str,
+    difficulty: str,
+    topic: str | None = None,
+) -> str:
+    parts = [
+        f"Standard: {standard}",
+        f"Subject: {subject}",
+        f"Chapter: {chapter}",
+        f"Difficulty: {difficulty}",
+    ]
+    if topic:
+        parts.append(f"Topic (within the chapter): {topic}")
+    return "\n".join(parts)

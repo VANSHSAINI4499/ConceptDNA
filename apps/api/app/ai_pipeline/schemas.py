@@ -9,7 +9,7 @@ The correct option is supplied by an Admin during review.
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 QuestionType = Literal[
     "single_correct",
@@ -287,3 +287,42 @@ class UnifiedAIResult(BaseModel):
     classification: QuestionClassification
     answer_key: AnswerKeyResult
     self_validation: QuestionValidationResult
+
+
+class GeneratedOption(BaseModel):
+    """One option of an AI Question Studio-generated question. Always
+    text — image/latex options aren't generated (nothing to crop a source
+    image from; see admin/router.py's crop_option_image for why that's an
+    admin-driven, source-image-dependent action for extracted questions)."""
+
+    content: str
+    is_correct: bool
+
+
+class GeneratedQuestionDraft(BaseModel):
+    """Structured output for AI Question Studio's generate step
+    (ADMIN_PANEL_BUILD.md Phase 5). Deliberately single_correct only for
+    this first version — the other question_types (assertion_reason,
+    match_following, etc.) each need type-specific structured data
+    (Question.extra) that a first generation pass doesn't attempt.
+    """
+
+    stem_text: str
+    options: list[GeneratedOption]
+    explanation: str = Field(description="Shown to the student on their result page once approved.")
+    difficulty: Difficulty
+
+    # Checked post-parse, not as a JSON-schema list-length constraint —
+    # Gemini's Developer-API schema converter has already rejected other
+    # constraint kinds (exclusiveMinimum, additionalProperties; see
+    # QuestionClassification/UnifiedAIResult above), so exactly-4/
+    # exactly-one-correct are enforced here instead of risking a similar
+    # rejection for minItems/maxItems.
+    @model_validator(mode="after")
+    def _exactly_four_options_one_correct(self) -> "GeneratedQuestionDraft":
+        if len(self.options) != 4:
+            raise ValueError(f"Exactly 4 options required, got {len(self.options)}.")
+        correct_count = sum(1 for o in self.options if o.is_correct)
+        if correct_count != 1:
+            raise ValueError(f"Exactly one option must be marked correct, got {correct_count}.")
+        return self

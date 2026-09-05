@@ -13,6 +13,7 @@ import {
   cropOptionImage,
   rejectQuestion,
   resolveIntegrityReview,
+  submitQuestionForReview,
   updateQuestion,
 } from "@/lib/api";
 import Badge from "@/components/Badge";
@@ -29,6 +30,8 @@ const inputClass =
   "w-full rounded border border-ink-60/30 bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-helix";
 
 const STATUS_TONE = {
+  draft: "neutral",
+  extracted: "neutral",
   pending_review: "signal",
   approved: "helix",
   rejected: "neutral",
@@ -198,6 +201,25 @@ export default function QuestionEditor({
       setQuestion(rejected);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not reject.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // AI Question Studio questions start extracted/draft — approve/reject
+  // only make sense once a question is actually in the pending_review
+  // queue (see app/admin/router.py's submit_question_for_review).
+  const isPreReview = question.status === "extracted" || question.status === "draft";
+
+  async function handleSubmitForReview() {
+    setError(null);
+    setSaving(true);
+    try {
+      await saveQuestion();
+      const submitted = await submitQuestionForReview(accessToken, question.id);
+      setQuestion(submitted);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not submit for review.");
     } finally {
       setSaving(false);
     }
@@ -644,12 +666,20 @@ export default function QuestionEditor({
           <Button variant="secondary" onClick={handleSave} loading={saving}>
             Save changes
           </Button>
-          <Button variant="primary" onClick={handleApprove} loading={saving}>
-            Approve
-          </Button>
-          <Button variant="danger" onClick={handleReject} loading={saving}>
-            Reject
-          </Button>
+          {isPreReview ? (
+            <Button variant="primary" onClick={handleSubmitForReview} loading={saving}>
+              Submit for Review
+            </Button>
+          ) : (
+            <>
+              <Button variant="primary" onClick={handleApprove} loading={saving}>
+                Approve
+              </Button>
+              <Button variant="danger" onClick={handleReject} loading={saving}>
+                Reject
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </div>

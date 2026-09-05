@@ -10,7 +10,7 @@ from app.questions import ingestion_models as _ingestion_models  # noqa: F401 - 
 
 AI_USAGE_STAGES = (
     "extraction", "classification", "answer_key", "validation", "unified", "classification_batch",
-    "solver", "verifier",
+    "solver", "verifier", "question_generation",
 )
 
 

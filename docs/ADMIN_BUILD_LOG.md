@@ -260,3 +260,70 @@ token. Frontend: `tsc --noEmit` and `eslint` clean; all pages compile and return
 **Left:** none for this phase's scope.
 
 **Phase 4: done.**
+
+---
+
+## Phase 5 — QUESTIONS pipeline part 1 (Uploads, Question Paper + Answer Key, AI Question Studio)
+
+**Scoping decision — asked the user first, per the build spec's own rule.** The spec's status enum
+(`draft → extracted → pending_review → approved → published` + `rejected, flagged`) would have made
+`published` the new student-eligibility gate and folded integrity-review's existing JSON-based
+`flagged` state into the main column — both would have required auditing every existing consumer of
+`status == "approved"` (review queue, bulk-approve, and future test generation). Asked the user;
+chose the narrower option: **`approved` stays the one and only gate everywhere it's already checked**;
+`extracted`/`draft` are added as new PRE-review states used only by AI Question Studio.
+`extracted` = AI generated it, untouched; `draft` = an admin has edited it. Both require an explicit
+submit-for-review to enter the real, unchanged `pending_review` queue.
+
+**Built:**
+- **Uploads / Question Paper + Answer Key** — already real from before this build (confirmed WORKS in
+  Phase 0's audit); nothing to build, just re-confirmed live in this phase's verification pass.
+- **AI Question Studio** (previously a stub) — the one genuinely new capability:
+  - `question_status` enum gains `extracted`/`draft`, `ai_usage_stage` gains `question_generation`
+    (migration `0033`, `ALTER TYPE ... ADD VALUE` in an autocommit block — same pattern this repo
+    already used for `paused`/`cancelled`/`milestone` etc.).
+  - `app/ai_pipeline/question_generation.py` + a new prompt pair (`prompts.py`) + `GeneratedQuestionDraft`
+    schema (`ai_pipeline/schemas.py`) — reuses the *existing* `generate_with_fallback` (model-fallback,
+    key rotation, usage tracking) rather than a new Gemini client. Text-only (no source image — this is
+    generation, not extraction), `single_correct` only for this first version.
+  - Three new admin endpoints: `POST /admin/ai-question-studio/generate` (not persisted — a preview
+    the admin edits), `POST /admin/ai-question-studio/drafts` (persists as `status="extracted"`),
+    `POST /admin/questions/{id}/submit-for-review` (extracted/draft → pending_review).
+  - `Question.source_page_image_url` is `NOT NULL` and 5 other pipeline services
+    (classification/answer-key/validation/verification/unified) assume it's always a real, fetchable
+    image — rather than loosening that constraint, Studio generates and uploads a small labeled
+    placeholder PNG per question (`storage.ai_question_studio_placeholder_key`). Zero risk to those
+    five existing services.
+  - `update_question`'s existing "pdf_ingest-origin question editing IS the human verification step"
+    logic (which already existed for pdf_ingest questions) now also covers `ai_question_studio`-origin
+    questions, and flips `extracted → draft` on first edit — reused, not duplicated.
+  - Frontend: real `/admin/ai-question-studio` page (generate → edit stem/options/explanation inline →
+    save as draft → link into the existing Review Queue detail page). Extended the *existing* Review
+    Queue editor (`question-editor.tsx`) with a "Submit for Review" button shown instead of Approve/
+    Reject whenever a question is extracted/draft.
+  - `QuestionStatus`/`STATUS_TONE` maps (frontend) and `QuestionStatusLiteral` (backend Pydantic
+    schema) updated for the two new values — caught one real gap in `QuestionDetailResponse` via live
+    verification (see below), not by inspection.
+
+**Verified — caught a real bug live.** 428/428 backend tests pass (8 new, `test_ai_question_studio.py`).
+Live end-to-end against the real database and a real admin session: saved a hand-crafted draft (no
+real Gemini call made — that would cost money; the generate step's *logic* is covered by mocked unit
+tests instead) → got a real 500. Traceback: `QuestionDetailResponse.status` was still a Pydantic
+`Literal["pending_review","approved","rejected"]` — I'd updated the SQLAlchemy enum and the Python
+tuple but missed this one Pydantic response-schema declaration. Fixed (`QuestionStatusLiteral`),
+confirmed live: save → edit (flipped `extracted→draft`, `verification_status` correctly became
+`verified`/`manual-v1`) → submit-for-review (confirmed `status="pending_review"` and a real total
+count of 2,132 pending-review questions in this database) → rejected with an explicit
+"verification test, safe to ignore" reason, leaving the real database in an unambiguous, clearly-
+labeled end state rather than lingering as an untouched draft.
+
+**Environment note, reinforced from Phase 4:** hit the exact same stale-worker-process symptom again
+mid-verification (identical fix — kill everything actually bound to port 8000, not just the reloader
+PID, then start once). Worth setting up a proper process-management convention before Phase 6 if this
+keeps recurring.
+
+**Left:** none for this phase's scope. Question types other than `single_correct` (assertion_reason,
+match_following, etc.) aren't generated yet — each needs type-specific structured data Studio's first
+version doesn't attempt.
+
+**Phase 5: done.**
