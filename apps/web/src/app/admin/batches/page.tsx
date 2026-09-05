@@ -1,15 +1,18 @@
-import AdminStubPage from "@/components/admin/AdminStubPage";
-import { LayersIcon } from "@/components/Icons";
+import { requireAdmin } from "@/lib/require-admin";
+import { listBatches } from "@/lib/api";
+import PageHeader from "@/components/admin/PageHeader";
+import BatchesClient from "./batches-client";
 
-export default function BatchesPage() {
+export default async function BatchesPage() {
+  const { accessToken } = await requireAdmin();
+  const batches = await listBatches(accessToken, { page_size: 100 });
+
   return (
-    <AdminStubPage
-      title="Batches"
-      subtitle="Group students into cohorts and track batch-level performance."
-      icon={<LayersIcon size={22} />}
-      description="Batch/cohort grouping isn't wired to a real data model yet — students exist individually today."
-      actionLabel="View Students"
-      actionHref="/admin/students"
-    />
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12">
+      <PageHeader title="Batches" subtitle="Group students into cohorts and track batch-level headcount." />
+      <div className="mt-8">
+        <BatchesClient accessToken={accessToken} initialBatches={batches.items} />
+      </div>
+    </main>
   );
 }

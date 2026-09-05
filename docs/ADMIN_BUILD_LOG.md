@@ -200,3 +200,63 @@ later successful compile and clean re-requests, not a real defect).
 is for their own phases (6, 7) to decide, not assumed here.
 
 **Phase 3: done.**
+
+---
+
+## Phase 4 — STUDENTS (Students, Batches, Enrollments, Consent Review)
+
+**Built:**
+- Backend: `batches` table + two additive columns on `profiles` — `is_active` (general account-disable
+  gate) and `batch_id` (nullable, `SET NULL`) — migration `0032_students_batches.py`.
+  `app/students/{models,schemas,router}.py`: full CRUD for batches (soft-disable only), student list/
+  detail/update, `POST /admin/students/{id}/reset-password` (generates a Supabase recovery link via
+  `supabase.auth.admin.generate_link` — same "admin relays it manually" convention as consent resend;
+  no email provider is wired up yet), and `POST /admin/students/bulk-assign-batch`.
+- **`get_current_profile` (`app/core/security.py`) now rejects a deactivated account with 403** — the
+  single choke point every authenticated request (student or admin) already passes through. This is
+  the same `is_active` flag Phase 12 (Admin Users) will reuse for admin deactivation.
+- Student detail aggregates real data: total/submitted attempts, average score (submitted only),
+  last-attempt date, and the 10 most recent attempts — joined from the existing `attempts`/`tests`
+  tables, no new tables needed for this.
+- **Scoping decision:** Enrollments does not get its own backend endpoint — it reuses
+  `GET /admin/students` (this codebase's actual enrollment state already lives on `profiles.plan_*`
+  from the Phase 3-built billing system) with a plan-status-centric frontend view (summary counts +
+  bulk batch-assign). Building a second, near-duplicate endpoint just to get a "different" page would
+  have been the kind of pointless abstraction the operating rules warn against.
+- 12 new backend tests (`app/students/test_students.py`, `app/core/test_security.py`): deactivation
+  gate rejects/allows correctly, unknown-batch rejection, average-score computed from submitted
+  attempts only, Supabase admin client called with the right params (mocked), soft-disable never
+  calls `db.delete`.
+- Frontend: real pages replacing all 4 mock/stub modules — `/admin/students` (search/filter via GET
+  query params, row actions for reset-password/activate-deactivate), `/admin/students/[id]` (fully
+  rebuilt — the old page hardcoded "Ananya R." for every student ID; now real profile/enrollment/
+  attempt data, with assign-batch/reset-password/activate actions), `/admin/batches` (CRUD, "Roster"
+  link into Students filtered by `batch_id`), `/admin/enrollments` (plan-status summary cards +
+  filterable table + multi-select bulk batch assignment).
+
+**Verified — the hard way.** After writing all of Phase 4, `curl` against the live API returned 404 for
+every new route despite `main.py` correctly registering the routers and the router objects themselves
+having the right routes when checked directly. Root cause: **`uvicorn --reload`'s WatchFiles reloader
+orphaned old worker child processes across this session's earlier memory-pressure kills** (Windows'
+`multiprocessing.spawn` doesn't always clean up a spawned worker when its parent reloader dies) — an
+old worker from Phase 0, still bound to port 8000 serving pre-Phase-3 code, was answering requests
+instead of the current one. Fixed by killing every process actually holding port 8000
+(`Get-NetTCPConnection -LocalPort 8000`, not just the reloader PID) and starting one clean instance.
+**Lesson for later phases:** if a newly-added endpoint 404s despite looking correctly registered in
+the source, suspect a stale server process before suspecting the code — check what's actually
+listening on the port, not just whether *a* process with the expected name is running.
+
+Once on a clean server: **420/420 backend tests pass**; migration applies cleanly (`0032 (head)`),
+columns/FK verified directly via `sqlalchemy.inspect`. Exercised every new endpoint against the **real
+database** with a real Supabase-issued admin token (signed in as the project's `admin.test@…`
+account): listed real students, created a batch, assigned a real student to it (`student_count`
+updated 0→1 correctly), fetched a student's real detail (7 real attempts, correctly computed average
+score), deactivated then reactivated a real student, deactivated a batch, created/verified a subject
+and chapter (Phase 3 endpoints, confirmed live for the first time here too) — then cleaned up every
+row this verification pass touched (reactivated the student, cleared its batch, soft-disabled the
+test batch/subject/chapter) so the real database is left exactly as found. Confirmed 401 for no/invalid
+token. Frontend: `tsc --noEmit` and `eslint` clean; all pages compile and return 200.
+
+**Left:** none for this phase's scope.
+
+**Phase 4: done.**

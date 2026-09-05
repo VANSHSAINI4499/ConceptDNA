@@ -81,6 +81,15 @@ def get_current_profile(
             status_code=404,
             detail={"code": "profile_not_found", "message": "No profile exists for this account yet."},
         )
+    # Phase 4 (ADMIN_PANEL_BUILD.md): a deactivated account (Student via
+    # Students, Admin via Admin Users in Phase 12) is rejected here — the
+    # single choke point every authenticated request already passes through
+    # — never just a hidden button on the frontend.
+    if not profile.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "account_deactivated", "message": "This account has been deactivated."},
+        )
     return _sync_plan_status(db, profile)
 
 

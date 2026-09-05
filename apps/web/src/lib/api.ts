@@ -1,6 +1,15 @@
 import type {
   AnswerKeyJob,
   AttemptDetailResponse,
+  BatchCreate,
+  BatchResponse,
+  BatchUpdate,
+  BulkAssignBatchRequest,
+  BulkAssignBatchResponse,
+  ResetPasswordResponse,
+  StudentDetailResponse,
+  StudentListItem,
+  StudentUpdate,
   AttemptReportResponse,
   AttemptResponse,
   AttemptResultResponse,
@@ -1200,6 +1209,110 @@ export async function updateStudyMaterial(
 
 export async function unpublishStudyMaterial(accessToken: string, materialId: string): Promise<void> {
   const res = await fetch(`${API_BASE_URL}/admin/study-material/${materialId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+}
+
+// --- Admin: students & batches (Phase 4) ---
+
+export async function listStudents(
+  accessToken: string,
+  params?: { search?: string; is_active?: boolean; batch_id?: string; plan_status?: string; page?: number; page_size?: number },
+): Promise<Page<StudentListItem>> {
+  const url = new URL(`${API_BASE_URL}/admin/students`);
+  if (params?.search) url.searchParams.set("search", params.search);
+  if (params?.is_active !== undefined) url.searchParams.set("is_active", String(params.is_active));
+  if (params?.batch_id) url.searchParams.set("batch_id", params.batch_id);
+  if (params?.plan_status) url.searchParams.set("plan_status", params.plan_status);
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getStudent(accessToken: string, studentId: string): Promise<StudentDetailResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/students/${studentId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updateStudent(
+  accessToken: string,
+  studentId: string,
+  body: StudentUpdate,
+): Promise<StudentListItem> {
+  const res = await fetch(`${API_BASE_URL}/admin/students/${studentId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function resetStudentPassword(accessToken: string, studentId: string): Promise<ResetPasswordResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/students/${studentId}/reset-password`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function bulkAssignBatch(
+  accessToken: string,
+  body: BulkAssignBatchRequest,
+): Promise<BulkAssignBatchResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/students/bulk-assign-batch`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listBatches(
+  accessToken: string,
+  params?: { is_active?: boolean; page?: number; page_size?: number },
+): Promise<Page<BatchResponse>> {
+  const url = new URL(`${API_BASE_URL}/admin/batches`);
+  if (params?.is_active !== undefined) url.searchParams.set("is_active", String(params.is_active));
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function createBatch(accessToken: string, body: BatchCreate): Promise<BatchResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/batches`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updateBatch(accessToken: string, batchId: string, body: BatchUpdate): Promise<BatchResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/batches/${batchId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function deactivateBatch(accessToken: string, batchId: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/admin/batches/${batchId}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${accessToken}` },
   });

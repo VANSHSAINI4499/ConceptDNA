@@ -1,94 +1,138 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
-import { Card } from "@/components/Card";
+import { requireAdmin } from "@/lib/require-admin";
+import { listBatches, listStudents } from "@/lib/api";
+import PageHeader from "@/components/admin/PageHeader";
+import AdminDataTable, { type AdminDataTableColumn } from "@/components/admin/AdminDataTable";
 import Badge from "@/components/Badge";
-import { FilterChips } from "@/components/forms/FormControls";
+import type { StudentListItem } from "@conceptdna/shared-types";
+import { UsersIcon } from "@/components/Icons";
+import StudentRowActions from "./student-row-actions";
 
-interface StudentRow {
-  id: string;
-  code: string;
-  name: string;
-  course: string;
-  accuracy: number;
-  predictedScore: number;
-  status: "active" | "at_risk" | "inactive";
-}
+const PLAN_TONE = { none: "neutral", pending: "signal", active: "helix", expired: "signal" } as const;
 
-const MOCK_STUDENTS: StudentRow[] = [
-  { id: "1", code: "NEET-0412", name: "Ananya R.", course: "NEET-UG 2026", accuracy: 78, predictedScore: 612, status: "active" },
-  { id: "2", code: "NEET-0413", name: "Rohan K.", course: "NEET-UG 2026", accuracy: 54, predictedScore: 441, status: "at_risk" },
-  { id: "3", code: "NEET-0414", name: "Priya S.", course: "NEET-UG 2026", accuracy: 88, predictedScore: 655, status: "active" },
-  { id: "4", code: "NEET-0415", name: "Vikram T.", course: "NEET-UG 2026", accuracy: 39, predictedScore: 310, status: "at_risk" },
-  { id: "5", code: "NEET-0416", name: "Meera N.", course: "NEET-UG 2026", accuracy: 71, predictedScore: 588, status: "active" },
-  { id: "6", code: "NEET-0417", name: "Arjun D.", course: "NEET-UG 2026", accuracy: 0, predictedScore: 0, status: "inactive" },
-];
+export default async function StudentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ search?: string; is_active?: string; batch_id?: string; plan_status?: string; page?: string }>;
+}) {
+  const { accessToken } = await requireAdmin();
+  const sp = await searchParams;
+  const page = Number(sp.page) || 1;
 
-const STATUS_TONE = { active: "helix", at_risk: "signal", inactive: "neutral" } as const;
-const STATUS_LABEL = { active: "Active", at_risk: "At Risk", inactive: "Inactive" };
+  const [students, batches] = await Promise.all([
+    listStudents(accessToken, {
+      search: sp.search || undefined,
+      is_active: sp.is_active ? sp.is_active === "true" : undefined,
+      batch_id: sp.batch_id || undefined,
+      plan_status: sp.plan_status || undefined,
+      page,
+      page_size: 20,
+    }),
+    listBatches(accessToken, { is_active: true, page_size: 100 }),
+  ]);
 
-export default function AdminStudentsPage() {
-  const [filter, setFilter] = useState("all");
+  const columns: AdminDataTableColumn<StudentListItem>[] = [
+    {
+      key: "name",
+      header: "Name",
+      render: (s) => (
+        <Link href={`/admin/students/${s.id}`} className="font-medium text-ink hover:text-helix transition-colors">
+          {s.full_name}
+        </Link>
+      ),
+    },
+    { key: "email", header: "Email", render: (s) => <span className="text-ink-60">{s.email}</span> },
+    { key: "standard", header: "Standard", render: (s) => s.standard ?? "—" },
+    { key: "batch", header: "Batch", render: (s) => s.batch_name ?? "—" },
+    { key: "plan", header: "Plan", render: (s) => <Badge tone={PLAN_TONE[s.plan_status]}>{s.plan_status}</Badge> },
+    {
+      key: "status",
+      header: "Account",
+      render: (s) => <Badge tone={s.is_active ? "helix" : "neutral"}>{s.is_active ? "Active" : "Deactivated"}</Badge>,
+    },
+  ];
 
-  const filtered = filter === "all" ? MOCK_STUDENTS : MOCK_STUDENTS.filter((s) => s.status === filter);
+  function qs(overrides: Record<string, string | undefined>) {
+    const params = new URLSearchParams();
+    const merged = { search: sp.search, is_active: sp.is_active, batch_id: sp.batch_id, plan_status: sp.plan_status, ...overrides };
+    for (const [k, v] of Object.entries(merged)) if (v) params.set(k, v);
+    return `?${params.toString()}`;
+  }
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-12">
-      <div className="flex items-center justify-between mb-2">
-        <div>
-          <h1 className="font-serif text-xl text-ink">Students</h1>
-          <p className="mt-1 text-sm text-ink-60">Directory of enrolled students. Data shown is illustrative preview data.</p>
-        </div>
-      </div>
+      <PageHeader title="Students" subtitle="Directory of enrolled students." />
 
-      <div className="mt-6 mb-4">
-        <FilterChips
-          selected={filter}
-          onChange={setFilter}
-          options={[
-            { label: "All", value: "all" },
-            { label: "Active", value: "active" },
-            { label: "At Risk", value: "at_risk" },
-            { label: "Inactive", value: "inactive" },
-          ]}
+      <form method="GET" className="mt-6 flex flex-wrap gap-3">
+        <input
+          type="text"
+          name="search"
+          placeholder="Search name or email…"
+          defaultValue={sp.search ?? ""}
+          className="rounded border border-ink-60/30 bg-paper px-3 py-1.5 text-sm text-ink outline-none focus:border-helix min-w-[14rem]"
         />
-      </div>
+        <select
+          name="batch_id"
+          defaultValue={sp.batch_id ?? ""}
+          className="rounded border border-ink-60/30 bg-paper px-2 py-1.5 text-sm text-ink outline-none focus:border-helix"
+        >
+          <option value="">All batches</option>
+          {batches.items.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+        <select
+          name="plan_status"
+          defaultValue={sp.plan_status ?? ""}
+          className="rounded border border-ink-60/30 bg-paper px-2 py-1.5 text-sm text-ink outline-none focus:border-helix"
+        >
+          <option value="">All plan statuses</option>
+          <option value="none">None</option>
+          <option value="pending">Pending</option>
+          <option value="active">Active</option>
+          <option value="expired">Expired</option>
+        </select>
+        <select
+          name="is_active"
+          defaultValue={sp.is_active ?? ""}
+          className="rounded border border-ink-60/30 bg-paper px-2 py-1.5 text-sm text-ink outline-none focus:border-helix"
+        >
+          <option value="">All accounts</option>
+          <option value="true">Active</option>
+          <option value="false">Deactivated</option>
+        </select>
+        <button type="submit" className="rounded-md bg-helix px-4 py-1.5 text-sm font-medium text-paper">
+          Filter
+        </button>
+      </form>
 
-      <Card padding="none" className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-ink-60/15 bg-paper-muted/50 text-ink-60 font-mono text-xs">
-                <th className="py-3 px-5 font-normal">Code</th>
-                <th className="py-3 px-4 font-normal">Name</th>
-                <th className="py-3 px-4 font-normal">Course</th>
-                <th className="py-3 px-4 font-normal">Accuracy</th>
-                <th className="py-3 px-4 font-normal">Predicted Score</th>
-                <th className="py-3 px-4 font-normal">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-60/10">
-              {filtered.map((s) => (
-                <tr key={s.id} className="hover:bg-ink-60/5 transition-colors">
-                  <td className="py-3.5 px-5 font-mono text-xs text-ink-60">{s.code}</td>
-                  <td className="py-3.5 px-4 font-medium text-ink">
-                    <Link href={`/admin/students/${s.id}`} className="hover:text-helix transition-colors">
-                      {s.name}
-                    </Link>
-                  </td>
-                  <td className="py-3.5 px-4 text-ink-60">{s.course}</td>
-                  <td className="py-3.5 px-4 font-mono text-ink">{s.accuracy}%</td>
-                  <td className="py-3.5 px-4 font-mono text-ink">{s.predictedScore || "—"}</td>
-                  <td className="py-3.5 px-4">
-                    <Badge tone={STATUS_TONE[s.status]} size="xs">{STATUS_LABEL[s.status]}</Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      <div className="mt-6">
+        <AdminDataTable
+          columns={columns}
+          rows={students.items}
+          rowKey={(s) => s.id}
+          emptyTitle="No students found"
+          emptyDescription="Try a different search or filter."
+          emptyIcon={<UsersIcon size={24} />}
+          rowActions={(s) => <StudentRowActions accessToken={accessToken} student={s} />}
+        />
+        {students.total > students.page_size && (
+          <div className="mt-4 flex justify-center gap-3 text-sm">
+            {page > 1 && (
+              <Link href={qs({ page: String(page - 1) })} className="text-helix hover:underline">
+                ← Previous
+              </Link>
+            )}
+            {page * students.page_size < students.total && (
+              <Link href={qs({ page: String(page + 1) })} className="text-helix hover:underline">
+                Next →
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
     </main>
   );
 }

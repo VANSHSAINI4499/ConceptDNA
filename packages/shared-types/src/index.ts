@@ -11,3 +11,4 @@ export * from "./mistakes";
 export * from "./bookmarks";
 export * from "./milestones";
 export * from "./content";
+export * from "./students";

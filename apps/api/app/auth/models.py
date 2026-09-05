@@ -57,6 +57,16 @@ class Profile(Base):
     standard: Mapped[str | None] = mapped_column(Enum(*STANDARDS, name="academic_standard"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+    # Phase 4 (ADMIN_PANEL_BUILD.md): general account-disable gate, enforced
+    # in app/core/security.py's get_current_profile — never just hidden in
+    # the UI. Reused as-is for Admin Users in Phase 12, not a second flag.
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # SET NULL: a batch being deactivated must never block a student's own
+    # account, and a student not yet assigned to one is a normal state.
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("batches.id", ondelete="SET NULL"), nullable=True
+    )
+
     # Purely cosmetic student preferences (paper theme / font size) plus the
     # exam-target year used for analytics/AIR-scaling context — null means
     # "use the frontend's own default", never enforced server-side.
