@@ -13,6 +13,7 @@ from app.billing.router import router as billing_router
 from app.bookmarks.router import router as bookmarks_router
 from app.content.router import router as content_router
 from app.core.config import get_settings
+from app.dashboard.router import router as dashboard_router
 from app.demo.router import router as demo_router
 from app.milestones.router import router as milestones_router
 from app.recovery_engine.router import router as recovery_router
@@ -68,6 +69,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(content_router)
+app.include_router(dashboard_router)
 app.include_router(students_router)
 app.include_router(test_templates_router)
 app.include_router(bookmarks_router)

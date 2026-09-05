@@ -14,3 +14,4 @@ export * from "./content";
 export * from "./students";
 export * from "./ai-question-studio";
 export * from "./test-templates";
+export * from "./dashboard";

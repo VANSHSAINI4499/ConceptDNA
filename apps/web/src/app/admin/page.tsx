@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/require-admin";
-import { listUploads, listQuestions, listFailedJobs } from "@/lib/api";
+import { listUploads, listQuestions, listFailedJobs, getDashboardSummary } from "@/lib/api";
 import Badge from "@/components/Badge";
 import Button from "@/components/Button";
 import { Card, CardHeader, CardTitle } from "@/components/Card";
@@ -26,6 +26,7 @@ const QUICK_ACTIONS = [
   { label: "View All Question Bank", href: "/admin/questions" },
   { label: "Add New Student", href: "/admin/students" },
   { label: "Upload Study Material", href: "/admin/upload" },
+  { label: "Upload Question Paper + Answer Key", href: "/admin/question-papers" },
   { label: "Send Announcement", href: "/admin/notifications" },
   { label: "View Test Analytics", href: "/admin/analytics" },
 ];
@@ -46,10 +47,11 @@ export default async function AdminHomePage() {
   const uploads = await listUploads(accessToken);
 
   // page_size:1 — only .total is needed, not the rows themselves.
-  const [approvedQuestions, pendingQuestions, failedJobs] = await Promise.all([
+  const [approvedQuestions, pendingQuestions, failedJobs, summary] = await Promise.all([
     listQuestions(accessToken, { status: "approved", page_size: 1 }),
     listQuestions(accessToken, { status: "pending_review", page_size: 1 }),
     listFailedJobs(accessToken),
+    getDashboardSummary(accessToken),
   ]);
 
   const processingUploads = uploads.filter((u) => u.status === "processing").length;
@@ -85,8 +87,8 @@ export default async function AdminHomePage() {
           tone={failedJobs.length > 0 ? "signal" : "helix"}
           icon={<AlertTriangleIcon size={16} />}
         />
-        <StatCard label="Active Students" value="—" tone="rank" icon={<UserIcon size={16} />} preview />
-        <StatCard label="New Enrollments" value="—" tone="rank" icon={<TrendingUpIcon size={16} />} preview />
+        <StatCard label="Active Students" value={summary.active_students} tone="rank" icon={<UserIcon size={16} />} />
+        <StatCard label="New Enrollments (7d)" value={summary.new_enrollments_7d} tone="rank" icon={<TrendingUpIcon size={16} />} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
@@ -142,9 +144,19 @@ export default async function AdminHomePage() {
           <CardHeader>
             <CardTitle as="h3" className="text-base">Batches</CardTitle>
           </CardHeader>
-          <p className="text-xs text-ink-60 leading-relaxed">
-            Batch/cohort grouping isn&apos;t wired to a real data model yet — students exist individually today.
-          </p>
+          <div className="space-y-2 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-ink-60">Active batches</span>
+              <span className="font-mono text-ink">{summary.active_batches}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-ink-60">Total batches</span>
+              <span className="font-mono text-ink-60">{summary.total_batches}</span>
+            </div>
+          </div>
+          <Link href="/admin/batches" className="mt-3 block text-xs text-helix font-medium hover:underline">
+            Manage batches →
+          </Link>
         </Card>
         <Card>
           <CardHeader>
@@ -152,10 +164,22 @@ export default async function AdminHomePage() {
               <BrainIcon size={14} className="text-signal" /> Weakest Topics (All Students)
             </CardTitle>
           </CardHeader>
-          <p className="text-xs text-ink-60 leading-relaxed">
-            Needs a cross-student topic-performance rollup, which doesn&apos;t exist yet — today&apos;s per-topic
-            accuracy is only computed per individual student.
-          </p>
+          {summary.weakest_topics.length === 0 ? (
+            <p className="text-xs text-ink-60 leading-relaxed">
+              Not enough submitted attempts yet to compute a reliable cross-student rollup.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {summary.weakest_topics.map((t) => (
+                <li key={`${t.subject}-${t.topic}`} className="flex items-center justify-between text-xs">
+                  <span className="text-ink-60 truncate">
+                    {t.topic} <span className="text-ink-60/70">({t.subject})</span>
+                  </span>
+                  <span className="font-mono text-signal shrink-0">{Math.round(t.average_accuracy_mastery)}%</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
         <Card>
           <CardHeader>

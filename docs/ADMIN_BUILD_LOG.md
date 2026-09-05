@@ -439,3 +439,41 @@ completely normal state for a real account to be in.
 **Left:** none for this phase's scope beyond the above.
 
 **Phase 7: done.**
+
+---
+
+## Phase 8 — OVERVIEW (Dashboard, Analytics)
+
+Built after the data existed (per the spec's own instruction) — Phases 4/6/7 are exactly what made
+these numbers real instead of placeholders.
+
+**Built:**
+- `app/dashboard/{schemas,router}.py`: `GET /admin/dashboard/summary` (active students, new
+  enrollments in the last 7 days, batch counts, and a real cross-student "weakest topics" rollup from
+  `topic_mastery` — excluded below a minimum combined sample size of 5 answers so a single low-
+  confidence data point can't dominate the list) and `GET /admin/overview/summary` (30-day signup/
+  submitted-attempt trends, total attempts, average score, subject-wise accuracy, and a real signup →
+  enrolled → first-test → repeat-test funnel).
+- Dashboard's two `"—"`/`preview` stat cards (Active Students, New Enrollments) and the "Batches"/
+  "Weakest Topics" cards that previously stated outright "isn't wired to a real data model yet" now
+  show real numbers.
+- Real Analytics (`/admin/overview`) page replacing the stub — funnel stat cards, two 30-day trend
+  charts (reusing the existing `MetricChart`), platform averages, and subject-wise performance.
+- 3 new backend tests, **456/456 backend tests pass**.
+
+**Verified live against the real database — found a genuine data-sparsity fact, not a bug:**
+dashboard summary returned 5 real active students, 1 batch (0 active — the Phase 7 verification batch
+I archived), and 5 real weakest topics with real subject/topic names and student counts (e.g. "Physics
+— Refraction at Spherical Surfaces and Lenses" at 33.3% average mastery across 3 students). Platform
+analytics returned 25 real total attempts, average score 3.44, a real day-by-day signup/attempt trend,
+and a real funnel (5 signups, 2 enrolled, 5 took a first test, 5 are repeat takers) — but
+`subject_performance` came back empty. Checked directly: **`attempt_answers` has zero rows in this
+database despite 25 submitted attempts** — those particular historical attempts were evidently seeded
+with a score directly rather than through the normal per-question answer flow. Confirmed the query
+itself is correct (a manual join reproduces the same empty result) — the endpoint is honestly reporting
+that no per-question answer data exists yet to break down by subject, not fabricating a breakdown.
+
+**Left:** none for this phase's scope. Subject-wise performance will populate itself automatically once
+attempts with real per-question `attempt_answers` rows accumulate — no further code change needed.
+
+**Phase 8: done.**

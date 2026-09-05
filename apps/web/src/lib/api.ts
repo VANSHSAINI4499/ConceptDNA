@@ -4,6 +4,8 @@ import type {
   AssignTemplateResponse,
   AttemptDetailResponse,
   ChapterCoverageItem,
+  DashboardSummary,
+  PlatformAnalytics,
   LiveAttemptItem,
   TemplateAnalyticsItem,
   TemplateAssignmentItem,
@@ -1579,6 +1581,26 @@ export async function forceSubmitAttempt(accessToken: string, attemptId: string)
 
 export async function getTemplateAnalytics(accessToken: string, templateId: string): Promise<TemplateAnalyticsItem> {
   const res = await fetch(`${API_BASE_URL}/admin/test-templates/${templateId}/analytics`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: Dashboard / Platform Analytics (Phase 8) ---
+
+export async function getDashboardSummary(accessToken: string): Promise<DashboardSummary> {
+  const res = await fetch(`${API_BASE_URL}/admin/dashboard/summary`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getPlatformAnalytics(accessToken: string): Promise<PlatformAnalytics> {
+  const res = await fetch(`${API_BASE_URL}/admin/overview/summary`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });
