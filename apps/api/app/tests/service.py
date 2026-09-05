@@ -124,7 +124,10 @@ def _candidates(
     (Phase 7) applied by default rather than opted into per-request.
     """
     query = db.query(Question).filter(
-        Question.status == "approved", Question.standard == standard, Question.subject == subject
+        Question.status == "approved",
+        Question.is_retired.is_(False),
+        Question.standard == standard,
+        Question.subject == subject,
     )
     if chapter:
         query = query.filter(Question.chapter == chapter)

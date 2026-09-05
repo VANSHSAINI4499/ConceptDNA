@@ -1,13 +1,18 @@
-import AdminStubPage from "@/components/admin/AdminStubPage";
-import { ZapIcon } from "@/components/Icons";
+import { requireAdmin } from "@/lib/require-admin";
+import { listLiveTests } from "@/lib/api";
+import PageHeader from "@/components/admin/PageHeader";
+import LiveTestsClient from "./live-tests-client";
 
-export default function LiveTestsPage() {
+export default async function LiveTestsPage() {
+  const { accessToken } = await requireAdmin();
+  const attempts = await listLiveTests(accessToken);
+
   return (
-    <AdminStubPage
-      title="Live Tests"
-      subtitle="Tests currently open and being attempted right now."
-      icon={<ZapIcon size={22} />}
-      description="Real-time in-progress-attempt tracking isn't wired to a live endpoint yet."
-    />
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12">
+      <PageHeader title="Live Tests" subtitle="Admin-assigned tests currently open and being attempted." />
+      <div className="mt-8">
+        <LiveTestsClient accessToken={accessToken} initialAttempts={attempts} />
+      </div>
+    </main>
   );
 }

@@ -30,6 +30,7 @@ from app.questions import verification_models as questions_verification_models  
 from app.questions import validation_models as questions_validation_models  # noqa: F401,E402
 from app.questions import answer_key_models as questions_answer_key_models  # noqa: F401,E402
 from app.students import models as students_models  # noqa: F401,E402
+from app.test_templates import models as test_templates_models  # noqa: F401,E402
 from app.tests import models as tests_models  # noqa: F401,E402
 
 config = context.config

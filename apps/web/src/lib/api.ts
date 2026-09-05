@@ -1,7 +1,15 @@
 import type {
   AnswerKeyJob,
+  AssignTemplateRequest,
+  AssignTemplateResponse,
   AttemptDetailResponse,
   ChapterCoverageItem,
+  LiveAttemptItem,
+  TemplateAnalyticsItem,
+  TemplateAssignmentItem,
+  TestTemplateCreate,
+  TestTemplateResponse,
+  TestTemplateUpdate,
   GenerateQuestionDraftRequest,
   GeneratedDraftPreview,
   QuestionAnalyticsItem,
@@ -1413,6 +1421,164 @@ export async function listQuestionAnalytics(
 
 export async function getChapterCoverage(accessToken: string): Promise<ChapterCoverageItem[]> {
   const res = await fetch(`${API_BASE_URL}/admin/question-analytics/coverage`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// --- Admin: Test Templates / Test Library / Live Tests / Test Analytics (Phase 7) ---
+
+export async function listTestTemplates(
+  accessToken: string,
+  params?: { status?: string; test_type?: string; standard?: string; page?: number; page_size?: number },
+): Promise<Page<TestTemplateResponse>> {
+  const url = new URL(`${API_BASE_URL}/admin/test-templates`);
+  if (params?.status) url.searchParams.set("status", params.status);
+  if (params?.test_type) url.searchParams.set("test_type", params.test_type);
+  if (params?.standard) url.searchParams.set("standard", params.standard);
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function createTestTemplate(accessToken: string, body: TestTemplateCreate): Promise<TestTemplateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/test-templates`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getTestTemplate(accessToken: string, templateId: string): Promise<TestTemplateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/test-templates/${templateId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updateTestTemplate(
+  accessToken: string,
+  templateId: string,
+  body: TestTemplateUpdate,
+): Promise<TestTemplateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/test-templates/${templateId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function setTestTemplateQuestions(
+  accessToken: string,
+  templateId: string,
+  questionIds: string[],
+): Promise<TestTemplateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/test-templates/${templateId}/questions`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ question_ids: questionIds }),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function publishTestTemplate(accessToken: string, templateId: string): Promise<TestTemplateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/test-templates/${templateId}/publish`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function archiveTestTemplate(accessToken: string, templateId: string): Promise<TestTemplateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/test-templates/${templateId}/archive`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function duplicateTestTemplate(accessToken: string, templateId: string): Promise<TestTemplateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/test-templates/${templateId}/duplicate`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function assignTestTemplate(
+  accessToken: string,
+  templateId: string,
+  body: AssignTemplateRequest,
+): Promise<AssignTemplateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/test-templates/${templateId}/assign`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listTemplateAssignments(
+  accessToken: string,
+  templateId: string,
+): Promise<TemplateAssignmentItem[]> {
+  const res = await fetch(`${API_BASE_URL}/admin/test-templates/${templateId}/assignments`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function extendTemplateWindow(
+  accessToken: string,
+  templateId: string,
+  availableUntil: string,
+): Promise<TestTemplateResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/test-templates/${templateId}/extend-window`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ available_until: availableUntil }),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function listLiveTests(accessToken: string): Promise<LiveAttemptItem[]> {
+  const res = await fetch(`${API_BASE_URL}/admin/live-tests`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function forceSubmitAttempt(accessToken: string, attemptId: string): Promise<{ status: string; score: number | null }> {
+  const res = await fetch(`${API_BASE_URL}/admin/live-tests/${attemptId}/force-submit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getTemplateAnalytics(accessToken: string, templateId: string): Promise<TemplateAnalyticsItem> {
+  const res = await fetch(`${API_BASE_URL}/admin/test-templates/${templateId}/analytics`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });

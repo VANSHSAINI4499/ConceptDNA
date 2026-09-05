@@ -258,6 +258,7 @@ export type QuestionSortField =
 
 export interface QuestionListFilters {
   upload_id?: string;
+  standard?: string;
   subject?: string;
   chapter?: string;
   topic?: string;

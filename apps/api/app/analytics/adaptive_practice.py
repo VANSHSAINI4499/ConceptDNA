@@ -159,7 +159,12 @@ def compute_topic_performance_profile(
     topic_question_ids = {
         row[0]
         for row in db.query(Question.id)
-        .filter(Question.status == "approved", Question.subject == subject, Question.topic == topic)
+        .filter(
+            Question.status == "approved",
+            Question.is_retired.is_(False),
+            Question.subject == subject,
+            Question.topic == topic,
+        )
         .all()
     }
     exposure_count = len(topic_question_ids & seen_question_ids)
@@ -434,7 +439,8 @@ def _list_approved_topics(db: Session, standard: str, subject: str, chapter: str
     that has coverage in the bank overall but none for their own standard,
     then hit "insufficient questions" the moment they picked it."""
     query = db.query(Question.topic, Question.chapter).filter(
-        Question.status == "approved", Question.standard == standard, Question.subject == subject,
+        Question.status == "approved", Question.is_retired.is_(False),
+        Question.standard == standard, Question.subject == subject,
         Question.topic.isnot(None),
     )
     if chapter:

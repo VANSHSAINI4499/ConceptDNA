@@ -17,6 +17,7 @@ from app.demo.router import router as demo_router
 from app.milestones.router import router as milestones_router
 from app.recovery_engine.router import router as recovery_router
 from app.students.router import router as students_router
+from app.test_templates.router import router as test_templates_router
 from app.tests.router import attempts_router, mistakes_router, router as tests_router
 
 logger = logging.getLogger("conceptdna")
@@ -68,6 +69,7 @@ app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(content_router)
 app.include_router(students_router)
+app.include_router(test_templates_router)
 app.include_router(bookmarks_router)
 app.include_router(tests_router)
 app.include_router(attempts_router)

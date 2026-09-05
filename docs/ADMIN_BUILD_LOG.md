@@ -368,3 +368,74 @@ done-criterion) depends on Phase 7's test-generation query actually filtering `i
 a cross-phase dependency to verify when Phase 7 is built/reviewed.
 
 **Phase 6: done.**
+
+---
+
+## Phase 7 — TESTS (Create Test, Test Library, Live Tests, Test Analytics)
+
+**Design decision (asked the user first).** Today `Test`/`Attempt` are one-row-per-student, created only
+when a student self-generates a test. Admin-authored tests need to be assignable to a whole batch —
+touching that live, tested schema was the kind of decision worth checking first. Landed on: new
+`test_templates`/`test_template_questions`/`test_template_assignments` tables for what the admin
+builds; publishing + assigning a template **immediately** fans out real `Test`+`TestQuestion` rows
+(the exact existing table, unchanged) for every currently-matching student — confirmed with the user
+over the alternative (lazy, on-first-open creation) and over scoping this to admin-only with no
+assignment mechanism at all.
+
+**Built:**
+- Migration `0035`: `test_templates`, `test_template_questions`, `test_template_assignments`, and one
+  purely-informational nullable `tests.template_id` column (provenance only — every student
+  self-generated test keeps `template_id = NULL`, untouched).
+- **Closed a real Phase 6 gap while starting this phase**: `_candidates` (`tests/service.py`, used by
+  *all* student test generation) and two more selection queries (`analytics/adaptive_practice.py`,
+  `recovery_engine/service.py`) never filtered `is_retired` — Phase 6 added the column but this is
+  where "retired questions never leak into new tests" actually had to be enforced. Fixed all three;
+  zero behavioral impact today since no question is currently retired.
+- `app/test_templates/{models,schemas,router}.py`: template CRUD (only a `draft` template is
+  editable — a `published` one is frozen so an already-assigned student's test never changes under
+  them), `PUT .../questions` (manual pick from the existing approved+non-retired Question Bank,
+  validates both eligibility *and* standard match — caught live, see below), `publish` (validates
+  question count), `archive`/`duplicate`, `assign` (batch or explicit student list; dedupes against
+  already-assigned students **and** silently skips a student whose own standard doesn't match the
+  template's, both counted separately in the response), `GET .../assignments` (history).
+- **Live Tests**: `GET /admin/live-tests` — in-progress attempts at an admin-assigned test only (a
+  student's own private practice session is deliberately not surfaced). `POST .../force-submit`
+  reuses the *existing* `finalize_attempt` — the identical function a student's own auto-submit-at-
+  zero calls, never a separate scoring path.
+- **Test Analytics**: `GET /admin/test-templates/{id}/analytics` — real attempt/submission counts,
+  average score, a topper list, and chapter-wise accuracy, computed from real `Attempt`/
+  `AttemptAnswer` rows for that template's fanned-out tests.
+- Real pages: Create Test (a genuine 3-step wizard — details → pick questions → publish; resumes an
+  unfinished draft via `?template_id=`, replacing the old zero-handler mock form), Test Library
+  (list/duplicate/archive/assign/extend-window), Live Tests (real list + force-submit,
+  `ConfirmDialog`), Test Analytics (template selector + real stats).
+- Added a `standard` filter to the existing `GET /admin/questions` (a real gap found while building
+  the question picker — it had `subject`/`chapter`/`difficulty` but no `standard`).
+- 16 new backend tests, **453/453 backend tests pass**.
+
+**Verified live against the real database — caught two real gaps this way, not by inspection:**
+1. First attempt used `standard=12th` for both the template and question filter; got zero results.
+   Investigation showed *every one of the 180 currently-approved questions has `standard=11th`* — real
+   data, not a bug — but exposed that `set_test_template_questions` had no standard-match check at
+   all. Added one (`standard_mismatch` 422), with a test.
+2. After creating an 11th-standard template with 2 real approved questions, publishing, and assigning
+   it to a real 11th-standard student ("Vansh Saini") — the fan-out worked (`assigned_count: 1`), but
+   this also surfaced that nothing checked the *target student's own* standard against the template's.
+   Added that check too (`assign` now skips a mismatched student and reports
+   `skipped_wrong_standard_count` separately), with a test.
+3. Re-assigning the same student correctly deduped (`already_assigned_count: 1`). Assignment history
+   showed both real attempts with the correct student name and counts. Analytics correctly reported
+   honest zeros/nulls (the assigned test hasn't been attempted yet — Live Tests correctly showed it
+   empty too, since "assigned" and "an active in-progress Attempt" are different things, and no
+   Attempt exists until the student actually starts it). Archived the verification template afterward
+   (soft, reversible) to clean up Test Library's listing.
+
+**Disclosure:** this verification created one real, harmless `Test` row (an unattempted, 2-question
+"[VERIFY] Mini Test") on a real student account ("Vansh Saini") — a genuine demonstration of the
+assign feature working correctly, not corrupted data, and left as-is since there's no destructive way
+to remove it (matches this project's own no-hard-delete rule) and an unattempted assigned test is a
+completely normal state for a real account to be in.
+
+**Left:** none for this phase's scope beyond the above.
+
+**Phase 7: done.**

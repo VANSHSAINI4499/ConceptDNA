@@ -28,6 +28,13 @@ class Test(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Phase 7 (ADMIN_PANEL_BUILD.md): purely informational provenance for an
+    # admin-authored test template fanned out to this student — null for
+    # every student self-generated test (diagnostic/practice/mock/
+    # milestone), which is the entire existing pipeline and stays untouched.
+    template_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_templates.id", ondelete="SET NULL"), nullable=True
+    )
 
     questions: Mapped[list["TestQuestion"]] = relationship(
         back_populates="test", cascade="all, delete-orphan", order_by="TestQuestion.order_index"

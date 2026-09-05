@@ -1016,6 +1016,7 @@ QUESTION_SORT_COLUMNS = {
 @router.get("/questions", response_model=PaginatedQuestions)
 def list_questions(
     upload_id: uuid.UUID | None = Query(default=None),
+    standard: str | None = Query(default=None),
     subject: str | None = Query(default=None),
     chapter: str | None = Query(default=None),
     topic: str | None = Query(default=None),
@@ -1062,6 +1063,8 @@ def list_questions(
     query = db.query(Question)
     if upload_id is not None:
         query = query.filter(Question.upload_id == upload_id)
+    if standard is not None:
+        query = query.filter(Question.standard == standard)
     if subject is not None:
         query = query.filter(Question.subject == subject)
     if chapter is not None:

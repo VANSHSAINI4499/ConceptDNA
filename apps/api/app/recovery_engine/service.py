@@ -43,7 +43,8 @@ def _approved_inventory(db: Session, standard: str, subject: str, topic: str) ->
     rows = (
         db.query(Question.difficulty, func.count(Question.id))
         .filter(
-            Question.status == "approved", Question.standard == standard, Question.subject == subject,
+            Question.status == "approved", Question.is_retired.is_(False),
+            Question.standard == standard, Question.subject == subject,
             Question.topic == topic,
         )
         .group_by(Question.difficulty)
