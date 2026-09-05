@@ -36,11 +36,35 @@ inference, correct but without oneDNN's fusion speedup.
   honest headline result of this phase, and it directly affects whether `EXTRACTION_MAX_WORKERS=1`
   CPU inference is viable for this project's actual dev machine at all.
 
-**Exit:** partially met. Text detection/recognition (PP-OCRv6) verified working with real output.
-`PPStructureV3` verified *initializing and executing* (real model downloads, real inference started,
-no crash) but not verified *complete* within this session — left running in the background; will be
-confirmed in a follow-up entry once it finishes, per this phase's own exit bar ("no theory, prove it
-ran"). Not claiming this phase fully done until that number exists.
+**Follow-up — the `PPStructureV3` run above was killed, not slow:** the background process was
+terminated by the OS ("system is running low on memory") after 35+ minutes of CPU time, never
+completing one page. Retried with `use_table_recognition=False, use_formula_recognition=False,
+use_seal_recognition=False` (layout+OCR only) — still loads 7 models simultaneously (doc
+orientation, unwarping, doc-block-layout, doc-layout, textline-orientation, OCR det, OCR rec) and
+was **also silently killed** during initialization, before any prediction ran. This machine has
+~10 GB total RAM with only ~4-5 GB free at any given check (other processes — the API dev server,
+editor, browser — already using the rest).
+
+**Isolated the real cause with one more test:** loading and running a **single** model directly
+(`LayoutDetection(model_name="PP-DocLayout_plus-L")`, bypassing the `PPStructureV3` convenience
+wrapper entirely) — real, measured result: init 3.95s, 518 MB RSS after init, predict 6.15s, 587 MB
+RSS after predict, **56 real layout boxes detected** on the real sample page. This works cleanly and
+fast. So a single model is not the problem — `PPStructureV3`'s pipeline loading many sub-models into
+memory *simultaneously* is what exceeds this machine's headroom, not any one model being too large.
+
+**Conclusion for Phase 3 onward:** do not use the `PPStructureV3` (or full `PaddleOCR`) convenience
+pipelines as single objects. Build the local pipeline from the **individual** model classes
+(`LayoutDetection`, `TextDetection`, `TextRecognition`, `TableStructureRecognition`,
+`FormulaRecognition`, ...) called sequentially — load one, run it over the page(s) that need it,
+release it, load the next — bounding peak memory to roughly one model's footprint (~500 MB-1 GB)
+plus the current image, instead of the sum of every sub-model at once. This is a real, measured
+architectural conclusion, not a guess, and it changes Phase 3/4's design: page classification decides
+*which* individual models a given page actually needs (e.g. a page with no tables never loads the
+table-structure model), rather than always running one all-in-one pipeline object per page.
+
+**Exit:** met, with a materially different design conclusion than assumed at phase start — text
+detection/recognition and single-model layout detection both verified working with real, measured
+output; the monolithic multi-model pipeline does not fit this machine's memory and will not be used.
 
 ## Phase 1 — Inventory of the current pipeline
 
@@ -101,9 +125,11 @@ Phases 3-15 (PDF ingestion-layer page classification, OCR+layout→Blocks, table
 question segmentation, answer-key+solution mapping, local ML classification, confidence+validation,
 orchestration+persistence, frontend, tests, benchmark, parity+cutover, final verification) are **not
 built yet**. This is a genuinely large, multi-phase build (the spec itself scopes 15 phases with real
-ML training and a full OCR/layout/formula stack) — Phase 0's CPU-inference-speed finding above is a
-real, material input to how the remaining phases should even be paced (e.g. `EXTRACTION_MAX_WORKERS`,
-whether `PPStructureV3`'s full pipeline is used per-page or only its cheaper sub-pipelines are used
-selectively). Resuming: **Phase 0, step: confirm `PPStructureV3`'s single-page run actually completes
-and record its real wall-clock time, then decide (with that number in hand) whether the full pipeline
-or a lighter subset is what Phase 4 onward should build against.**
+ML training and a full OCR/layout/formula stack). Phase 0's memory finding above is now resolved into
+a concrete design decision (individual models, loaded and released one at a time, never the
+monolithic `PPStructureV3` pipeline object) — that decision is what Phase 3/4 should build against.
+Resuming: **Phase 3, step: build `pdf_processor` (per-page `embedded_text`/`scanned`/`mixed`
+classification, reusing `app/ai_pipeline/renderer.py`'s existing `render_page`/`extract_text_layer`
+rather than duplicating them), then Phase 4's OCR+layout stage using the individual
+`LayoutDetection`/`TextDetection`/`TextRecognition` model classes confirmed working above — not
+`PaddleOCR`/`PPStructureV3` as single objects.**
