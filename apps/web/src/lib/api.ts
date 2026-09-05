@@ -9,10 +9,14 @@ import type {
   BookmarkToggleResponse,
   BulkApproveResponse,
   BillingStatusResponse,
+  ChapterCreate,
+  ChapterResponse,
+  ChapterUpdate,
   ClassificationJob,
   CreateOrderResponse,
   CropOptionImageRequest,
   DemoAttemptResponse,
+  Page,
   PaymentResponse,
   PlanResponse,
   SubmitDemoAttemptRequest,
@@ -28,9 +32,15 @@ import type {
   QuestionDetailResponse,
   QuestionOption,
   QuestionListFilters,
+  QuestionPaperIngestionJob,
   QuestionRejectRequest,
   QuestionUpdate,
   StudentAnalyticsResponse,
+  StudyMaterialResponse,
+  StudyMaterialUpdate,
+  SubjectCreate,
+  SubjectResponse,
+  SubjectUpdate,
   SubmitAnswerRequest,
   TestCreateRequest,
   TestDetailResponse,
@@ -45,11 +55,13 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8
 export class ApiError extends Error {
   code?: string;
   field?: string | null;
+  reasons?: string[];
 
-  constructor(message: string, code?: string, field?: string | null) {
+  constructor(message: string, code?: string, field?: string | null, reasons?: string[]) {
     super(message);
     this.code = code;
     this.field = field;
+    this.reasons = reasons;
   }
 }
 
@@ -343,6 +355,78 @@ export function createUploadWithProgress(
 
     xhr.send(formData);
   });
+}
+
+// Question paper + answer key pair (the newer ingestion pipeline —
+// distinct from createUpload above, which only takes a single PDF and
+// doesn't do answer-key pairing). Same XHR-for-progress reasoning as
+// createUploadWithProgress: fetch() can't report upload byte progress.
+export function createQuestionPaperIngestionWithProgress(
+  accessToken: string,
+  questionPdf: File,
+  solutionPdf: File,
+  standard: string,
+  onProgress: (fraction: number) => void,
+): Promise<QuestionPaperIngestionJob> {
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append("question_pdf", questionPdf);
+    formData.append("solution_pdf", solutionPdf);
+    formData.append("standard", standard);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE_URL}/admin/question-papers`);
+    xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total);
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(JSON.parse(xhr.responseText));
+        return;
+      }
+      let message = "Upload could not be completed.";
+      let code: string | undefined;
+      let field: string | null | undefined;
+      let reasons: string[] | undefined;
+      try {
+        const body = JSON.parse(xhr.responseText);
+        message = body?.message ?? message;
+        code = body?.code;
+        field = body?.field;
+        reasons = body?.reasons;
+      } catch {
+        // response wasn't JSON — fall back to the default message
+      }
+      reject(new ApiError(message, code, field, reasons));
+    };
+    xhr.onerror = () => reject(new ApiError("Network error during upload."));
+
+    xhr.send(formData);
+  });
+}
+
+export async function listQuestionPaperIngestionJobs(accessToken: string): Promise<QuestionPaperIngestionJob[]> {
+  const res = await fetch(`${API_BASE_URL}/admin/question-papers`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function getQuestionPaperIngestionJob(
+  accessToken: string,
+  jobId: string,
+): Promise<QuestionPaperIngestionJob> {
+  const res = await fetch(`${API_BASE_URL}/admin/question-papers/${jobId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
 }
 
 export async function listFailedExtractionJobs(accessToken: string): Promise<ExtractionJob[]> {
@@ -959,4 +1043,165 @@ export async function listPayments(accessToken: string): Promise<PaymentResponse
   });
   if (!res.ok) return parseError(res);
   return res.json();
+}
+
+// --- Admin: content taxonomy (Phase 3) ---
+
+export async function listSubjects(
+  accessToken: string,
+  params?: { standard?: string; is_active?: boolean; page?: number; page_size?: number },
+): Promise<Page<SubjectResponse>> {
+  const url = new URL(`${API_BASE_URL}/admin/subjects`);
+  if (params?.standard) url.searchParams.set("standard", params.standard);
+  if (params?.is_active !== undefined) url.searchParams.set("is_active", String(params.is_active));
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function createSubject(accessToken: string, body: SubjectCreate): Promise<SubjectResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/subjects`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updateSubject(
+  accessToken: string,
+  subjectId: string,
+  body: SubjectUpdate,
+): Promise<SubjectResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/subjects/${subjectId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// Soft-disable, not a real delete — see app/content/router.py's deactivate_subject.
+export async function deactivateSubject(accessToken: string, subjectId: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/admin/subjects/${subjectId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+}
+
+export async function listChapters(
+  accessToken: string,
+  params?: { subject_id?: string; is_active?: boolean; page?: number; page_size?: number },
+): Promise<Page<ChapterResponse>> {
+  const url = new URL(`${API_BASE_URL}/admin/chapters`);
+  if (params?.subject_id) url.searchParams.set("subject_id", params.subject_id);
+  if (params?.is_active !== undefined) url.searchParams.set("is_active", String(params.is_active));
+  if (params?.page) url.searchParams.set("page", String(params.page));
+  if (params?.page_size) url.searchParams.set("page_size", String(params.page_size));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function createChapter(accessToken: string, body: ChapterCreate): Promise<ChapterResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/chapters`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updateChapter(
+  accessToken: string,
+  chapterId: string,
+  body: ChapterUpdate,
+): Promise<ChapterResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/chapters/${chapterId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function deactivateChapter(accessToken: string, chapterId: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/admin/chapters/${chapterId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+}
+
+export async function listStudyMaterial(
+  accessToken: string,
+  params?: { subject_id?: string; chapter_id?: string; material_type?: string; is_published?: boolean },
+): Promise<Page<StudyMaterialResponse>> {
+  const url = new URL(`${API_BASE_URL}/admin/study-material`);
+  if (params?.subject_id) url.searchParams.set("subject_id", params.subject_id);
+  if (params?.chapter_id) url.searchParams.set("chapter_id", params.chapter_id);
+  if (params?.material_type) url.searchParams.set("material_type", params.material_type);
+  if (params?.is_published !== undefined) url.searchParams.set("is_published", String(params.is_published));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+// Multipart form — matches createUpload's convention, except material_type
+// "video" sends external_url instead of a file (see app/content/router.py).
+export async function createStudyMaterial(
+  accessToken: string,
+  body: {
+    subject_id: string;
+    chapter_id?: string | null;
+    title: string;
+    material_type: string;
+    external_url?: string;
+    file?: File;
+  },
+): Promise<StudyMaterialResponse> {
+  const formData = new FormData();
+  formData.append("subject_id", body.subject_id);
+  formData.append("title", body.title);
+  formData.append("material_type", body.material_type);
+  if (body.chapter_id) formData.append("chapter_id", body.chapter_id);
+  if (body.external_url) formData.append("external_url", body.external_url);
+  if (body.file) formData.append("file", body.file);
+
+  const res = await fetch(`${API_BASE_URL}/admin/study-material`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: formData,
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function updateStudyMaterial(
+  accessToken: string,
+  materialId: string,
+  body: StudyMaterialUpdate,
+): Promise<StudyMaterialResponse> {
+  const res = await fetch(`${API_BASE_URL}/admin/study-material/${materialId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function unpublishStudyMaterial(accessToken: string, materialId: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/admin/study-material/${materialId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
 }

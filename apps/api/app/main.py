@@ -11,6 +11,7 @@ from app.analytics.router import router as analytics_router
 from app.auth.router import router as auth_router
 from app.billing.router import router as billing_router
 from app.bookmarks.router import router as bookmarks_router
+from app.content.router import router as content_router
 from app.core.config import get_settings
 from app.demo.router import router as demo_router
 from app.milestones.router import router as milestones_router
@@ -64,6 +65,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(content_router)
 app.include_router(bookmarks_router)
 app.include_router(tests_router)
 app.include_router(attempts_router)

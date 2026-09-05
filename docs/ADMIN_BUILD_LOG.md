@@ -152,3 +152,51 @@ indexes/FK verified directly via `sqlalchemy.inspect` against Postgres.
 **Left:** none for this phase's scope.
 
 **Phase 2: done.**
+
+---
+
+## Phase 3 — CONTENT (Subjects, Chapters, Study Material)
+
+**Scoping decision (documented, not asked, per the build spec's own boundary):** this is a new,
+additive curriculum-reference taxonomy — `subjects`/`chapters`/`study_materials` tables — separate
+from `questions.subject`/`chapter`, which stay the AI classification pipeline's free-text output.
+`Rules.md`/`CLAUDE.md` say the question bank's canonical structure is standard+subject, and the build
+spec says changing that needs an explicit ask — so this phase does not FK-link `questions` to the new
+tables. Chapters/Subjects/Study Material are managed independently; wiring the free-text classifier
+output to this taxonomy (if ever wanted) is exactly the kind of canonical-structure change to ask
+about first.
+
+**Built:**
+- Backend: `subjects`, `chapters`, `study_materials` tables (migration `0031_content_taxonomy.py`),
+  `app/content/{models,schemas,router}.py`. `standard` reuses the existing `academic_standard` enum
+  type (`create_type=False`) rather than duplicating it.
+- Endpoints: `GET/POST/PATCH/DELETE /admin/subjects[/{id}]`, same for `/admin/chapters`, and
+  `/admin/study-material` (multipart `POST` — file for pdf/note, `external_url` for video). All use
+  `require_admin`/`Page[T]`/`PageParams` from Phase 2. Every mutation calls `log_admin_action`.
+  **No hard delete anywhere** — `DELETE` routes soft-disable (`is_active=false` for subjects/chapters,
+  `is_published=false` for study material), consistent with Rules.md's no-destructive-delete rule;
+  chapters/subjects RESTRICT their FK so a subject with chapters (or a chapter referenced by material)
+  can't be corrupted, though in practice nothing ever hard-deletes them to begin with.
+- 15 new backend tests (`app/content/test_content.py`): duplicate-code/name rejection, invalid
+  standard/subject/chapter rejection, soft-disable never calls `db.delete`, video-without-url
+  validation, pdf-without-file validation, publish/unpublish.
+- Frontend: real pages at `/admin/subjects`, `/admin/chapters`, `/admin/study-material` (all
+  previously `AdminStubPage`s) — each a server component fetching initial data + a client component
+  using `AdminDataTable`/`PageHeader`/`Dialog`/`ConfirmDialog`/`Toast` from Phase 2 for create/edit/
+  deactivate. Chapters' subject dropdown and Study Material's subject→chapter dependent dropdown are
+  the "appears in dependent dropdowns" check from the phase's done-criterion.
+- `packages/shared-types/src/content.ts` mirrors the Pydantic schemas; reused the existing
+  `AcademicStandard` type from `ingestion.ts` rather than redeclaring it (caught by a real
+  `tsc` export-collision error).
+
+**Verified:** `import app.main` clean, **408/408 backend tests pass** (full suite). Migration applies
+cleanly (`alembic upgrade head` → `0031 (head)`); new tables' columns/FKs/unique-constraints verified
+directly via `sqlalchemy.inspect`. Frontend: `tsc --noEmit` clean, `eslint` clean, all three pages
+return 200 and render (a transient "module not found" in the dev server's log from the moment between
+writing `page.tsx` and its client component resolved itself once both files existed — confirmed via a
+later successful compile and clean re-requests, not a real defect).
+
+**Left:** none for this phase's scope. Wiring this taxonomy into Question Bank/Create Test's dropdowns
+is for their own phases (6, 7) to decide, not assumed here.
+
+**Phase 3: done.**
