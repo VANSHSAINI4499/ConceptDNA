@@ -230,7 +230,8 @@ def test_rejects_a_genuine_duplicate_upload_for_a_different_paper(mock_put_bytes
 
     result, q_pdf, s_pdf = real_pipeline_result
     db = _mock_db()
-    db.query.return_value.filter.return_value.all.return_value = [(_sha256_hex(q_pdf),)]
+    matched_doc = MagicMock(id=uuid.uuid4(), file_hash=_sha256_hex(q_pdf))
+    db.query.return_value.filter.return_value.all.return_value = [matched_doc]
 
     with pytest.raises(DuplicateSourceDocumentError):
         persist_local_extraction(
@@ -251,17 +252,16 @@ def test_reuses_the_existing_source_document_when_retrying_the_same_paper(mock_p
     existing_test_paper_id = uuid.uuid4()
     existing_q_doc = MagicMock(id=uuid.uuid4(), file_hash=_sha256_hex(q_pdf))
 
-    # persist_local_extraction's duplicate-handling makes exactly 3 db.query
-    # calls in a fixed, known order before falling through to its normal
-    # (already-covered-elsewhere) TestPaper/Question persistence: (1)
-    # check_duplicate_source_documents' file_hash lookup, (2) fetching the
-    # matched SourceDocument row, (3) confirming it belongs to
+    # persist_local_extraction's duplicate-handling makes exactly 2 db.query
+    # calls in a fixed, known order (only the question hash matches here) before
+    # falling through to its normal (already-covered-elsewhere) TestPaper/
+    # Question persistence: (1) the combined question+solution file_hash
+    # lookup, (2) confirming the matched document belongs to
     # existing_test_paper_id. Sequencing by call order is simpler and more
     # robust here than introspecting SQLAlchemy's InstrumentedAttribute vs.
     # mapped-class argument shapes through a MagicMock.
     query_results = [
-        MagicMock(**{"filter.return_value.all.return_value": [(existing_q_doc.file_hash,)]}),
-        MagicMock(**{"filter.return_value.first.return_value": existing_q_doc}),
+        MagicMock(**{"filter.return_value.all.return_value": [existing_q_doc]}),
         MagicMock(**{"filter.return_value.first.return_value": MagicMock()}),  # a real match -> belongs to this paper
     ]
     db.query.side_effect = [*query_results, db.query.return_value]
@@ -276,6 +276,42 @@ def test_reuses_the_existing_source_document_when_retrying_the_same_paper(mock_p
     # The existing document's bytes are never re-uploaded to storage.
     uploaded_keys = [c.args[0] for c in mock_put_bytes.call_args_list]
     assert not any(k.startswith(f"source_documents/{existing_q_doc.id}/original.pdf") for k in uploaded_keys)
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_reuses_both_existing_source_documents_on_a_second_retry(mock_put_bytes, real_pipeline_result):
+    """Real bug found via Phase 15's live end-to-end verification, NOT by any
+    prior unit test: retrying the SAME paper a SECOND time means BOTH the
+    question and solution documents already exist simultaneously (the first
+    retry already reused/created both). The pre-fix code delegated to
+    check_duplicate_source_documents, a deliberate "first match wins" helper
+    — fine for its own reject-409 pre-check, wrong here, since it silently
+    dropped the second match and crashed trying to re-INSERT an
+    already-existing SourceDocument row on the DB's own unique index."""
+    result, q_pdf, s_pdf = real_pipeline_result
+    db = _mock_db()
+
+    existing_test_paper_id = uuid.uuid4()
+    existing_q_doc = MagicMock(id=uuid.uuid4(), file_hash=_sha256_hex(q_pdf))
+    existing_s_doc = MagicMock(id=uuid.uuid4(), file_hash=_sha256_hex(s_pdf))
+
+    query_results = [
+        MagicMock(**{"filter.return_value.all.return_value": [existing_q_doc, existing_s_doc]}),
+        MagicMock(**{"filter.return_value.first.return_value": MagicMock()}),  # question ownership check -> belongs
+        MagicMock(**{"filter.return_value.first.return_value": MagicMock()}),  # solution ownership check -> belongs
+    ]
+    db.query.side_effect = [*query_results, db.query.return_value]
+
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+        existing_test_paper_id=existing_test_paper_id,
+    )
+
+    uploaded_keys = [c.args[0] for c in mock_put_bytes.call_args_list]
+    assert not any(k.startswith(f"source_documents/{existing_q_doc.id}/original.pdf") for k in uploaded_keys)
+    assert not any(k.startswith(f"source_documents/{existing_s_doc.id}/original.pdf") for k in uploaded_keys)
 
 
 def _sha256_hex(data: bytes) -> str:

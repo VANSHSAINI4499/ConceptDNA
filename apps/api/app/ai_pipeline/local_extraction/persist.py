@@ -24,10 +24,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from app.ai_pipeline.local_extraction.pipeline import PipelineResult
-from app.ai_pipeline.pdf_ingest.persistence import (
-    DuplicateSourceDocumentError,
-    check_duplicate_source_documents,
-)
+from app.ai_pipeline.pdf_ingest.persistence import DuplicateSourceDocumentError
 from app.ai_pipeline.renderer import render_page
 from app.core import storage
 from app.questions.models import Option, Question
@@ -70,18 +67,32 @@ def persist_local_extraction(
     # against the real sample paper a second time: no duplicate check existed
     # here at all (unlike the reused pdf_ingest.persistence path), so a
     # second persist of the same real file crashed on the DB's own unique
-    # index instead of failing cleanly. Reuses the exact check
-    # pdf_ingest.persistence already has — but unlike that module, a retry
-    # (Phase 12) legitimately re-persists the SAME bytes for the SAME
-    # TestPaper, so a match against that specific paper is a reuse, not a
-    # rejection; a match against any OTHER paper still raises.
-    duplicate = check_duplicate_source_documents(db, q_hash, s_hash)
-    existing_q_doc: SourceDocument | None = None
-    existing_s_doc: SourceDocument | None = None
-    if duplicate is not None:
-        matched_hash, which = duplicate
-        matched_doc = db.query(SourceDocument).filter(SourceDocument.file_hash == matched_hash).first()
-        belongs_to_this_paper = existing_test_paper_id is not None and matched_doc is not None and (
+    # index instead of failing cleanly. A retry (Phase 12) legitimately
+    # re-persists the SAME bytes for the SAME TestPaper, so a match against
+    # that specific paper is a reuse, not a rejection; a match against any
+    # OTHER paper still raises.
+    #
+    # Real bug #2, found via Phase 15's live end-to-end verification (not by
+    # any unit test): pdf_ingest.persistence.check_duplicate_source_documents
+    # is deliberately a "first match wins" helper — fine for its own
+    # reject-409 pre-check, which only needs to know a duplicate exists at
+    # all, not which one. But retrying the SAME paper a second time means
+    # BOTH the question and solution documents already exist simultaneously
+    # — "first match wins" silently ignored the second one, leaving
+    # existing_s_doc unset and crashing on the DB's own unique index when
+    # this function tried to INSERT a second row for an already-existing
+    # solution document hash. Fixed by resolving both hashes independently
+    # in one query, not by delegating to that single-match helper.
+    existing_docs = {
+        doc.file_hash: doc
+        for doc in db.query(SourceDocument).filter(SourceDocument.file_hash.in_([q_hash, s_hash])).all()
+    }
+
+    def _resolve_existing(file_hash: str, file_name: str) -> SourceDocument | None:
+        matched_doc = existing_docs.get(file_hash)
+        if matched_doc is None:
+            return None
+        belongs_to_this_paper = existing_test_paper_id is not None and (
             db.query(TestPaper)
             .filter(
                 TestPaper.id == existing_test_paper_id,
@@ -92,11 +103,11 @@ def persist_local_extraction(
             is not None
         )
         if not belongs_to_this_paper:
-            raise DuplicateSourceDocumentError(matched_hash, question_file_name if which == "question" else solution_file_name)
-        if which == "question":
-            existing_q_doc = matched_doc
-        else:
-            existing_s_doc = matched_doc
+            raise DuplicateSourceDocumentError(file_hash, file_name)
+        return matched_doc
+
+    existing_q_doc = _resolve_existing(q_hash, question_file_name)
+    existing_s_doc = _resolve_existing(s_hash, solution_file_name)
 
     if existing_q_doc is not None:
         q_doc = existing_q_doc

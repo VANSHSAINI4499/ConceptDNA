@@ -683,17 +683,96 @@ structural rather than asserted.
 
 ## Test/build status as of this log entry
 
-Backend: **725/725 tests pass, 3 skipped by default** (real-model integration tests, all passing when
-run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`) — includes all Phase 14 dual-engine tests. Frontend:
-`tsc --noEmit` and `next build` both clean, including the new engine-selector UI.
+Backend: **732/732 tests pass, 3 skipped by default** (real-model integration tests, all passing when
+run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`) — includes all Phase 14 dual-engine tests plus the
+`ExtractionEngineFactory` refactor tests and Phase 15's real bug-fix regression test below. Frontend:
+`tsc --noEmit` and `next build` both clean, including the engine-selector UI.
+
+## Phase 14, continued — `ExtractionEngineFactory` compliance fix
+
+Before Phase 15, one gap against Phase 14's own explicit requirement was closed: "the Celery task MUST
+NOT directly depend on either implementation. Use: ExtractionEngineFactory or equivalent." The task
+(`run_question_paper_ingestion_job`) still had a literal `if job.extraction_engine == "local":` branch
+importing both pipelines directly — behaviorally correct, but not the named architecture. Refactored
+into `get_job_extraction_engine(name) -> JobExtractionEngine`, with `GeminiJobExtractionEngine` and
+`LocalJobExtractionEngine` wrapping the pre-existing `run_ingestion`/`persist_ingestion` and
+`run_local_extraction`/`persist_local_extraction` calls **verbatim** (moved into methods, not
+rewritten). Also closed the remaining acceptance-checklist test gaps: no cross-engine fallback under
+**failure** (not just success) in both directions; the local engine succeeds with `GEMINI_API_KEY` set
+to an explicit empty string at the OS-env level (proven necessary — merely deleting the env var still
+fell through to the real key in the dev `.env` file, which pydantic-settings prefers over an absent
+var); no explicit `engine` choice at upload resolves to the configured default. `apps/api/app/ai_pipeline/
+pdf_ingest/ingestion_job_service.py` + its test file; `apps/api/app/admin/test_question_paper_ingestion.py`.
+
+## Phase 15 — Live end-to-end verification, `GEMINI_API_KEY` genuinely unset
+
+Per the original spec's Phase 16 (final verification), run for real — not a unit test, not a mocked
+pipeline call. A script (`run_question_paper_ingestion_job`, completely unmocked) ran against the real
+dev Supabase Postgres DB and the real 16-page sample paper, with `GEMINI_API_KEY` **and**
+`GEMINI_API_KEYS` (the key-rotation pool — both settings needed clearing, not just the first one)
+overridden to empty at the OS-env level before any app import, so `effective_gemini_api_keys()`
+genuinely returns `[]` for the whole process.
+
+**Real bug #3 found by this live run, not by any unit test:** `persist_local_extraction`'s duplicate
+handling (Phase 13/14) delegated to `check_duplicate_source_documents`, a deliberate "first match wins"
+helper — correct for its own reject-409 pre-check (which only needs to know *a* duplicate exists), wrong
+here. Retrying an already-processed paper a second time means the question **and** solution documents
+both already exist simultaneously; "first match wins" silently dropped the second one, and the function
+crashed trying to `INSERT` a second row for an already-existing solution-document hash, hitting the DB's
+own unique index. Fixed by resolving both hashes independently in one query
+(`app/ai_pipeline/local_extraction/persist.py`) instead of delegating to the single-match helper. Two
+existing tests updated for the new query shape; one new regression test added
+(`test_reuses_both_existing_source_documents_on_a_second_retry`) covering exactly the scenario that broke.
+
+**Real result once fixed:** job succeeded, 16/16 pages, **180/180 questions extracted and persisted**,
+0 errors. Every one of the 180 freshly-extracted local-engine questions was flagged
+`is_duplicate=True` by the pipeline's own fingerprint-based validator — matched against the **pre-existing,
+human-approved, originally Gemini-extracted** questions for this exact real paper (uploaded 2026-09-03,
+`extraction_model=None`, `status="approved"`, entirely unrelated to this session's work). Read positively,
+not as a defect: it means the local engine's freshly reconstructed stem text was close enough to the
+already-approved Gemini extraction to trip fingerprint matching — a real, independent signal of
+extraction fidelity between engines on human-vetted ground truth, on top of Phase 14's own 180/180
+question-count parity. Consistent with this pipeline's "never silently reject or merge" rule, `is_duplicate`
+is a flag persisted alongside the new row, not a reason to skip persisting it — the 180 new rows exist as
+their own `pending_review` set, distinct from and outnumbered by the pre-existing approved 180 in the
+review queue, for the admin to compare or dismiss explicitly.
+
+**A real mistake made and corrected during this same verification, disclosed rather than omitted:** the
+verification script's own cleanup step (soft-retire whatever it persisted) filtered on "not currently
+retired," which wrongly matched the pre-existing 180 approved questions too (they were also non-retired,
+having no connection to this run beyond sharing a source document) — retiring live, human-approved
+content by mistake. Caught immediately by checking the resulting counts against expectations rather than
+trusting the "success" exit code alone; root-caused via `created_at`/`extraction_model`/`status`, which
+cleanly separated the two cohorts; the 180 wrongly-retired rows were restored to `is_retired=False`
+(verified, not assumed) within the same session, before any other work continued. No data was lost — the
+error and its window were both confined to a scratch verification script never merged into the codebase,
+not the shipped persistence path (which the real bug fix above addresses on its own, separately).
+
+**ML classification test on these 180 real, freshly-verified questions**, run per direct request: only
+`subject` is actually wired into live extraction today (`app/ai_pipeline/local_extraction/pipeline.py`
+calls `SubjectClassifier`; `chapter`/`difficulty` are real, trained, Phase 8 classifiers never called from
+the live pipeline — `persist.py` never sets those two columns). Measured against an independent ground
+truth (the answer key's own printed subject headers, parsed via `answer_key_parser`/`subject_assignment`
+— not the same code path that produced the stored prediction): overall accuracy 63/180 (35.0%) — but
+splitting that number matters, since it conflates two different things. **Precision when the classifier
+actually commits to a label: 63/63 = 100%.** **Coverage (willingness to commit rather than return
+`unclassified`): 63/180 = 35.0%.** Zero wrong-label mismatches — every one of the 117 "misses" was an
+honest abstention (confidence below `classification_min_confidence`), not an incorrect guess. Chapter/
+difficulty run standalone (not through the live pipeline) on the same 180 real stems: chapter has no
+loadable trained model for any of the four subjects seen (reports `unclassified` throughout, honestly,
+not a guess); difficulty predicted `easy` for 152, `medium` for 11, `unclassified` for 17, average
+confidence 0.847 (a real, trained, previously-measured-92%-accuracy model — see Phase 8 — evaluated here
+against unseen real data for the first time).
 
 ## Honest status, not a completion claim
 
-Phase 15 (final end-to-end `GEMINI_API_KEY`-unset verification, per the original phase plan) is not
-built yet. Phases 0-14 are real, tested, and cover the full path from a PDF pair through either real
-extraction engine to a real, rendered admin-review surface, with a real per-job engine choice, real
-measured timing (Phase 13), and real parity between engines (Phase 14 step 1) on the one real sample
-document available in this environment. `question_generation.py` (AI Question Studio) and
-`app/ai_analysis/*` remain untouched throughout, exactly as Phase 1's `docs/EXTRACTION_INVENTORY.md`
-scoped — and, per the Phase 14 course-correction, the Classification/Validation/Unified-AI/Answer-Key/
-Verification admin job features stay untouched permanently, not just until a later removal phase.
+Phase 15's live verification checklist (paired upload -> job -> Celery -> persisted, `pending_review`
+questions; local engine works with zero Gemini credentials; no cross-engine fallback; migrations clean;
+tests and build pass) is now backed by a real, unmocked, end-to-end run against the real dev database, not
+only by unit tests — the one specific gap that run exposed (the duplicate-handling bug above) is fixed
+and regression-tested. Subject classification's real coverage/precision split is now measured, not
+assumed; chapter/difficulty classifiers remain real but not yet wired into live extraction, disclosed
+rather than implied otherwise. `question_generation.py` (AI Question Studio) and `app/ai_analysis/*`
+remain untouched throughout, exactly as Phase 1's `docs/EXTRACTION_INVENTORY.md` scoped — and, per the
+Phase 14 course-correction, the Classification/Validation/Unified-AI/Answer-Key/Verification admin job
+features stay untouched permanently, not just until a later removal phase.
