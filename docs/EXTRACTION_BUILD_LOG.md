@@ -825,3 +825,23 @@ preserving refactor, not a rewrite).
 
 **Verified:** `app/ml/` (22 tests) and `app/ai_pipeline/local_extraction/` (93 → 98 tests, +5 new) all
 pass; full backend suite re-run to confirm no regressions elsewhere.
+
+## Phase 15, continued — retraining chapter/difficulty against real DB data, per direct request
+
+Ran the real training CLI (`python -m app.ml.train --target chapter` and `--target difficulty`) against
+the real dev DB, not a re-derivation or an assumed result.
+
+**Chapter: still NOT TRAINED, honestly, for all four subjects** — the real labeled-data volume has not
+grown since Phase 8: Physics 93, Chemistry 57, Botany 45, Zoology 51 real chapter-labeled questions,
+every one still under the `ml_min_training_samples=200` floor (Zoology has only 1 real chapter label
+present at all). No artifact written; `ChapterClassifier.load()` continues to honestly report no model
+available, exactly the state Phase 15's live pipeline wiring already handles correctly (skips predicting
+rather than guessing). Getting chapter trained needs more admin-approved, chapter-tagged real questions
+per subject — a data-collection gap, not a code gap.
+
+**Difficulty: retrained successfully** on the same real 246 labeled questions (still only 2 of the 3
+real difficulty levels present — `easy`: 211, `medium`: 35, zero `hard` examples anywhere in the real,
+approved dataset) — **accuracy 88.0%, macro-F1 0.751**, new artifact `difficulty-v1788679457` written to
+`.ml_models/difficulty_classifier.joblib` (gitignored, a regenerable local artifact, not committed). The
+live pipeline picks this up automatically on its next `DifficultyClassifier().load()` call — no code
+change needed for a retrained artifact to take effect.
