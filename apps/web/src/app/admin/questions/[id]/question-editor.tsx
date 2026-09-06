@@ -61,6 +61,27 @@ function readVisionDraft(metadata: Record<string, unknown> | null): VisionDraft 
   return d as VisionDraft;
 }
 
+// LOCAL_EXTRACTION_PIPELINE.md Phase 11 — app/ai_pipeline/local_extraction/
+// persist.py writes this under extra["local_extraction"] for a question the
+// local (non-Gemini) OCR/ML pipeline produced. Real, live data — not every
+// question has it (extraction_model tells you which pipeline actually ran).
+type LocalExtractionMeta = {
+  pipeline_version: string;
+  needs_review: boolean;
+  is_duplicate: boolean;
+  errors: { type: string; message: string; severity: string }[];
+  confidence_breakdown: Record<string, number>;
+  formulas: { latex: string }[];
+  tables: { html: string; n_rows: number; n_cols: number }[];
+  diagrams: { asset_url: string; ocr_text: string | null }[];
+};
+
+function readLocalExtractionMeta(metadata: Record<string, unknown> | null): LocalExtractionMeta | null {
+  const meta = metadata?.["local_extraction"];
+  if (!meta || typeof meta !== "object") return null;
+  return meta as LocalExtractionMeta;
+}
+
 export default function QuestionEditor({
   accessToken,
   initial,
@@ -86,6 +107,7 @@ export default function QuestionEditor({
   );
   const [explanationText, setExplanationText] = useState(initial.answer_key_notes?.explanation ?? "");
   const visionDraft = readVisionDraft(initial.metadata);
+  const localExtraction = readLocalExtractionMeta(initial.metadata);
   const [draftApplied, setDraftApplied] = useState(false);
 
   function applyVisionDraft() {
@@ -355,6 +377,78 @@ export default function QuestionEditor({
             )}
           </dl>
         </div>
+
+        {localExtraction && (
+          <div className="mt-4 rounded border border-ink-60/20 p-3 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="font-serif">Local extraction (OCR/ML pipeline)</span>
+              <div className="flex items-center gap-2">
+                {localExtraction.is_duplicate && <Badge tone="signal">duplicate</Badge>}
+                <Badge tone={localExtraction.needs_review ? "signal" : "helix"}>
+                  {localExtraction.needs_review ? "flagged" : "validated"}
+                </Badge>
+              </div>
+            </div>
+
+            <dl className="mt-2 space-y-1 text-ink-60">
+              <Row label="Pipeline version" value={localExtraction.pipeline_version} />
+              {Object.entries(localExtraction.confidence_breakdown).map(([key, value]) => (
+                <Row key={key} label={`${key} confidence`} value={value.toFixed(2)} />
+              ))}
+            </dl>
+
+            {localExtraction.errors.length > 0 && (
+              <div className="mt-2 border-t border-ink-60/20 pt-2">
+                <span className="text-ink">Extraction errors:</span>
+                <ul className="ml-4 list-disc">
+                  {localExtraction.errors.map((e, i) => (
+                    <li key={i} className={e.severity === "error" ? "text-signal" : ""}>
+                      {e.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {localExtraction.formulas.length > 0 && (
+              <div className="mt-2 border-t border-ink-60/20 pt-2">
+                <span className="text-ink">Formulas detected on this question:</span>
+                <ul className="mt-1 space-y-1">
+                  {localExtraction.formulas.map((f, i) => (
+                    <li key={i}>
+                      <QuestionContent text={f.latex} className="text-sm text-ink" />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {localExtraction.tables.map((t, i) => (
+              <div key={i} className="mt-2 border-t border-ink-60/20 pt-2">
+                <span className="text-ink">
+                  Table ({t.n_rows}×{t.n_cols}):
+                </span>
+                {/* Server-escaped in table_processor.py before this HTML is
+                    ever built — the cell text is real OCR output (untrusted
+                    input), never admin-authored markup. */}
+                <div
+                  className="local-extraction-table mt-1 overflow-x-auto text-xs"
+                  dangerouslySetInnerHTML={{ __html: t.html }}
+                />
+              </div>
+            ))}
+
+            {localExtraction.diagrams.map((d, i) => (
+              <div key={i} className="mt-2 border-t border-ink-60/20 pt-2">
+                <span className="text-ink">Diagram:</span>
+                <div className="relative mt-1 h-32 w-full overflow-hidden rounded border border-ink-60/20 bg-paper">
+                  <Image src={d.asset_url} alt={d.ocr_text ?? "Extracted diagram"} fill className="object-contain" unoptimized />
+                </div>
+                {d.ocr_text && <p className="mt-1 text-xs text-ink-60">Text on diagram: {d.ocr_text}</p>}
+              </div>
+            ))}
+          </div>
+        )}
 
         {visionDraft && (
           <div className="mt-4 rounded border border-signal/40 bg-signal/5 p-3 text-sm">

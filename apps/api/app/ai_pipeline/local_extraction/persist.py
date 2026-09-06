@@ -142,6 +142,7 @@ def persist_local_extraction(
             fingerprint=v.fingerprint or None,
             extra={
                 "answer_key": {"explanation": explanation},
+                "has_figure": bool(pq.images),
                 "local_extraction": {
                     "pipeline_version": PIPELINE_VERSION,
                     "needs_review": v.status == "flagged",
@@ -158,6 +159,18 @@ def persist_local_extraction(
                         "mapping": v.confidence.mapping_confidence,
                         "classification": v.confidence.classification_confidence,
                     },
+                    # Rendered by the admin Review Queue/Question Bank
+                    # alongside the existing stem/option content — see
+                    # docs/EXTRACTION_BUILD_LOG.md Phase 11 for why these are
+                    # a separate list rather than spliced into stem_text at
+                    # an exact character position (not reliably known from
+                    # OCR block metadata).
+                    "formulas": [{"latex": f.latex} for f in pq.formulas],
+                    "tables": [{"html": t.html, "n_rows": t.n_rows, "n_cols": t.n_cols} for t in pq.tables],
+                    "diagrams": [
+                        {"asset_url": storage.presigned_url(img.asset_ref), "ocr_text": img.ocr_text}
+                        for img in pq.images
+                    ],
                 },
             },
         )

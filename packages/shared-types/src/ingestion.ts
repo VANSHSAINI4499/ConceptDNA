@@ -124,6 +124,49 @@ export interface UnifiedAIJob {
   finished_at: string | null;
 }
 
+// New question-bank pipeline (question paper + answer key PDF pair) —
+// mirrors QuestionPaperIngestionJobResponse in app/admin/schemas.py exactly.
+export type AcademicStandard = "11th" | "12th" | "dropper";
+
+export interface QuestionPaperIngestionReport {
+  success: boolean;
+  status: string;
+  standard?: string;
+  total_questions?: number;
+  subjects?: string[];
+  answers_mapped?: number;
+  explanations_mapped?: number;
+  duplicates?: number;
+  needs_review?: number;
+  errors?: string[];
+}
+
+// LOCAL_EXTRACTION_PIPELINE.md Phase 10 — the local (OCR-based) engine's
+// per-page processing can genuinely partially succeed, which the shared
+// JobStatus union (used by the old Gemini-pipeline job tables too) has no
+// value for — a dedicated union, not an addition to JobStatus itself, since
+// "partial" is only ever valid for this one job table's real Postgres enum
+// (migration 0046).
+export type QuestionPaperIngestionJobStatus = JobStatus | "partial";
+
+export interface QuestionPaperIngestionJob {
+  id: string;
+  status: QuestionPaperIngestionJobStatus;
+  test_paper_id: string;
+  report: QuestionPaperIngestionReport | null;
+  error_message: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  // Real per-page progress — only ever set by the local engine (see
+  // app/ai_pipeline/pdf_ingest/ingestion_job_service.py); null for a run
+  // through the original text-layer engine, which has no comparable
+  // per-page stage boundary.
+  pages_done: number | null;
+  page_count: number | null;
+  current_stage: string | null;
+}
+
 export interface BulkApproveRequest {
   confidence_threshold: number;
   upload_id?: string | null;

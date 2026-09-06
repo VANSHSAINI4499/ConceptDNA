@@ -361,6 +361,9 @@ def _question_paper_job_response(job: QuestionPaperIngestionJob) -> QuestionPape
         created_at=job.created_at,
         started_at=job.started_at,
         finished_at=job.finished_at,
+        pages_done=job.pages_done,
+        page_count=job.page_count,
+        current_stage=job.current_stage,
     )
 
 

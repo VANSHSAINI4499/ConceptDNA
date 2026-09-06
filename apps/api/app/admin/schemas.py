@@ -146,18 +146,26 @@ class VerificationJobResponse(BaseModel):
 
 class QuestionPaperIngestionJobResponse(BaseModel):
     id: str
-    status: JobStatusLiteral
+    # LOCAL_EXTRACTION_PIPELINE.md Phase 10 — "partial" is only ever valid
+    # for this one job table's real Postgres enum (migration 0046), not the
+    # shared JobStatusLiteral the older Gemini-pipeline job tables use.
+    status: JobStatusLiteral | Literal["partial"]
     test_paper_id: str
     # The exact build_report() shape (plan §3/§4) once the job finishes —
     # {success, status, standard, total_questions, subjects, answers_mapped,
     # explanations_mapped, duplicates, needs_review}, or the failure shape
     # {success, status, errors} if pairing/extraction itself failed. Null
-    # while still queued/running.
+    # while still queued/running. The local engine's own report shape is
+    # {success, total_questions, validated_count, flagged_count,
+    # duplicate_count, errors} — see _run_local_extraction_job.
     report: dict[str, Any] | None
     error_message: str | None
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    pages_done: int | None = None
+    page_count: int | None = None
+    current_stage: str | None = None
 
 
 class UnifiedAIJobCreate(BaseModel):

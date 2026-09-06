@@ -74,3 +74,45 @@ def test_segment_questions_ignores_non_text_blocks_when_building_page_text():
 
     assert len(questions) == 1
     assert questions[0].question_number == 1
+
+
+def test_segment_questions_assigns_a_formula_to_the_question_it_follows():
+    from app.ai_pipeline.local_extraction.ir import FormulaBlock
+
+    lines_p1 = [
+        "1. What is the value of x in the equation below?",
+        "(1)Newton", "(2)Joule", "(3)Watt", "(4)Pascal",
+        "2. What is the SI unit of energy?",
+        "(1)Newton", "(2)Joule", "(3)Watt", "(4)Pascal",
+    ]
+    text_blocks = [_block(f"b{i}", 1, i, line) for i, line in enumerate(lines_p1)]
+    # A formula between question 1's option block (order 3) and question 2's
+    # anchor (order 4) — must be assigned to question 1, not 2.
+    formula = FormulaBlock(id="f1", page=1, bbox=(0, 0, 5, 5), reading_order=4, confidence=0.9, latex=r"x=\frac{1}{2}")
+    # Bump question 2's text blocks up in reading_order to leave room for the formula.
+    for b in text_blocks[4:]:
+        b.reading_order += 1
+    page = Page(page_number=1, width=595, height=842, source="scanned", blocks=[*text_blocks, formula])
+    doc = Document(job_id="job-4", file_ref="ref", page_count=1, pages=[page])
+
+    questions, errors = segment_questions(doc, expected_max=2)
+
+    q1 = next(q for q in questions if q.question_number == 1)
+    q2 = next(q for q in questions if q.question_number == 2)
+    assert len(q1.formulas) == 1
+    assert q1.formulas[0].latex == r"x=\frac{1}{2}"
+    assert q2.formulas == []
+
+
+def test_segment_questions_leaves_media_unassigned_when_before_any_question():
+    from app.ai_pipeline.local_extraction.ir import FormulaBlock
+
+    formula = FormulaBlock(id="f1", page=1, bbox=(0, 0, 5, 5), reading_order=0, confidence=0.9, latex=r"E=mc^2")
+    lines_p1 = ["1. What is the SI unit of force?", "(1)Newton", "(2)Joule", "(3)Watt", "(4)Pascal"]
+    text_blocks = [_block(f"b{i+1}", 1, i + 1, line) for i, line in enumerate(lines_p1)]
+    page = Page(page_number=1, width=595, height=842, source="scanned", blocks=[formula, *text_blocks])
+    doc = Document(job_id="job-5", file_ref="ref", page_count=1, pages=[page])
+
+    questions, errors = segment_questions(doc, expected_max=1)
+
+    assert questions[0].formulas == []

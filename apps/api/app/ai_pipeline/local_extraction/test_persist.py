@@ -176,3 +176,40 @@ def test_uploads_source_pdfs_and_page_images_once(mock_put_bytes, real_pipeline_
     page_keys = [k for k in uploaded_keys if "/pages/" in k]
     assert len(pdf_keys) == 2
     assert len(page_keys) == len(set(page_keys))
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.presigned_url", side_effect=lambda key, **k: f"https://cdn/{key}")
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_formulas_tables_and_diagrams_are_serialized_into_extra(mock_put_bytes, mock_presigned, real_pipeline_result):
+    """Uses a hand-built PipelineResult with a formula/table/image
+    attached to question 1 (Phase 6's real association logic, not exercised
+    by the embedded_text fixture, which never produces media blocks) —
+    this isolates persist.py's own serialization of the Phase 5/6 output."""
+    from app.ai_pipeline.local_extraction.ir import FormulaBlock, ImageBlock, TableBlock
+
+    result, q_pdf, s_pdf = real_pipeline_result
+    q1 = next(v.question for v in result.validation.questions if v.question.question_number == 1)
+    q1.formulas.append(FormulaBlock(id="f1", page=1, bbox=(0, 0, 5, 5), reading_order=1, confidence=0.9, latex=r"x=\frac{1}{2}"))
+    q1.tables.append(TableBlock(
+        id="t1", page=1, bbox=(0, 0, 50, 20), reading_order=2, confidence=0.8,
+        rows=[["A", "B"]], html="<table><tr><td>A</td><td>B</td></tr></table>", n_rows=1, n_cols=2,
+    ))
+    q1.images.append(ImageBlock(id="i1", page=1, bbox=(0, 0, 30, 30), reading_order=3, confidence=1.0, asset_ref="local-extraction/job/pages/p0001/i1.png", ocr_text="Fig. 1"))
+
+    db = _mock_db()
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+    )
+
+    from app.questions.models import Question
+
+    questions = {q.question_number: q for q in (c.args[0] for c in db.add.call_args_list) if isinstance(q, Question)}
+    le = questions[1].extra["local_extraction"]
+    assert le["formulas"] == [{"latex": r"x=\frac{1}{2}"}]
+    assert le["tables"][0]["html"] == "<table><tr><td>A</td><td>B</td></tr></table>"
+    assert le["diagrams"][0]["ocr_text"] == "Fig. 1"
+    assert le["diagrams"][0]["asset_url"] == "https://cdn/local-extraction/job/pages/p0001/i1.png"
+    assert questions[1].extra["has_figure"] is True
+    assert questions[2].extra["has_figure"] is False

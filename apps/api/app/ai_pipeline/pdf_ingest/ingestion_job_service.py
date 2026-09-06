@@ -141,6 +141,7 @@ def _run_local_extraction_job(
 
     report = {
         "success": result.status != "failed",
+        "status": result.status,
         "total_questions": len(result.validation.questions),
         "validated_count": result.validation.validated_count,
         "flagged_count": result.validation.flagged_count,

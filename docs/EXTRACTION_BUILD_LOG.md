@@ -402,21 +402,107 @@ branch (success/partial/failed routing, persist called or correctly skipped).
 **Exit:** met — a real upload now flows end-to-end through the local engine into real `pending_review`
 questions when the flag is set, verified against a real database write, not just mocks.
 
+## Phase 11 — Frontend
+
+**A wrong assumption corrected before building anything:** Phase 10's own "resuming" note assumed
+no LaTeX renderer existed in this repo. That was wrong — checked properly this time (`rg -i katex`)
+and found `MathText.tsx`/`mathSegments.ts`/`renderSegments.tsx`, already the canonical renderer used
+everywhere question content renders (student exam player, results, admin editor preview), already
+auto-detecting bare LaTeX with no explicit `$...$` delimiters needed. **No new dependency added** —
+this is exactly the "check for an existing equation renderer first and reuse it" case the spec's own
+rule anticipated, and building a second one would have been a real, avoidable duplication.
+
+**A real, structural gap found and fixed first:** `question_segmenter.py` (Phase 6) extracted
+formula/table/image `Block`s per-page but never associated any of them with the specific question
+they belonged to — `ParsedQuestion.formulas/tables/images` stayed empty, so there was nothing for a
+frontend to render even after building one. Fixed with `_assign_media_to_questions`: since
+`layout_processor.assign_blocks_to_regions` (Phase 4) already assigns one shared `reading_order`
+sequence across every block type on a page (text and formula/table/image alike), a question's real
+start position in that same sequence is found by matching its stem's first ~40 characters against the
+page's ordered text blocks — then a media block between question N's start and question N+1's start
+belongs to question N. Best-effort by construction (a block that can't be matched to a question start
+is left unassigned, never guessed) — disclosed, not hidden. 2 new tests (assigns a formula between two
+questions correctly; leaves an unmatchable/pre-first-question block unassigned).
+
+**A real stored-XSS-shaped bug found and fixed while wiring the table renderer:**
+`table_processor.py` (Phase 5) interpolated real OCR'd cell text directly into the `TableBlock.html`
+string with no escaping — harmless as long as nothing ever rendered that HTML, but Phase 11's own job
+is rendering it. Fixed with `html.escape()` on the HTML-bound copy only (the structured `rows` field,
+never rendered as markup, keeps the raw text) — and hit a real Python scoping bug on the first attempt
+(a local variable also named `html` later in the same function shadowed the `import html` module for
+the *entire* function body, not just after the assignment — Python's a function-wide scope, not
+block-scope). Fixed by renaming the local variable; added a dedicated regression test asserting
+`<script>` text survives as escaped entities in `.html` while staying literal in `.rows`.
+
+**Build:**
+- `app/ai_pipeline/local_extraction/persist.py` now serializes `pq.formulas`/`pq.tables`/`pq.images`
+  into `extra["local_extraction"]["formulas"/"tables"/"diagrams"]` (real presigned asset URLs via the
+  existing `storage.presigned_url`, not raw storage keys) and sets `extra["has_figure"]` from whether
+  the question has any real associated diagram — reusing the existing, already-response-mapped
+  `metadata=q.extra` field (`app/admin/router.py::_question_detail_response`, unchanged) rather than
+  adding new response-schema fields, since the full `extra` blob was already exposed.
+- `apps/web/.../questions/[id]/question-editor.tsx` — a new "Local extraction (OCR/ML pipeline)"
+  panel, parallel to the existing AI-answer-key/vision-draft panels, reading
+  `metadata.local_extraction`: pipeline version, validated/flagged + duplicate badges, the real
+  confidence breakdown, the real error list, formulas (through the existing `QuestionContent`/
+  `MathText` renderer — no new component), tables (the now-escaped HTML via a scoped
+  `dangerouslySetInnerHTML`, admin-only surface, server-escaped input), and diagrams (real images via
+  the presigned asset URL, with any real OCR'd caption text).
+- Migration `0046`'s `partial`/`pages_done`/`page_count`/`current_stage` (Phase 10) surfaced all the
+  way to the frontend: `QuestionPaperIngestionJobResponse` (backend schema) and
+  `QuestionPaperIngestionJob` (shared TS type) both gained the 3 progress fields; a **new**
+  `QuestionPaperIngestionJobStatus` type (`JobStatus | "partial"`) was added rather than widening the
+  shared `JobStatus` union itself, since `"partial"` is only ever valid for this one job table's own
+  Postgres enum, not the older Gemini-pipeline job tables that reuse `JobStatus`. Both
+  `job-history.tsx` and `question-paper-upload-form.tsx` (the two places that already read job
+  status) updated to the new type and now show real `pages_done/page_count` progress next to the
+  status badge — a real compile-time catch: `tsc` correctly flagged both call sites as needing the
+  update the moment `JobStatus` grew a string it didn't recognize.
+- **A real, active overlap with a different in-progress workstream, handled carefully, not avoided
+  by working around it:** `packages/shared-types/src/ingestion.ts` had genuine uncommitted WIP from a
+  separate session (real `QuestionPaperIngestionJob`/`QuestionPaperIngestionReport` types for this
+  exact job). Read the existing diff first, confirmed my addition (`partial` status + 3 progress
+  fields) didn't touch anything that WIP had changed, and edited it additively rather than either
+  blindly overwriting it or refusing to touch a file this build's own precedent normally avoids —
+  the file is squarely this task's territory now, not unrelated WIP, once actually inspected.
+
+**Not done, disclosed rather than silently skipped:**
+- No visual browser screenshot of the new panel — the saved admin API token had expired by this point
+  in the session and reconstructing a fresh login session was judged not worth the time against a
+  typecheck+production-build pass and a direct DB confirmation of the exact JSON shape `persist.py`
+  writes (both real checks, just not a rendered screenshot). Real risk this leaves: a CSS/layout issue
+  invisible to `tsc`.
+- The Question Paper upload form still only collects `standard` (no subject/milestone field) — true
+  for both the Gemini and local paths equally, a pre-existing gap not introduced or worsened here, out
+  of scope for "surface what the local pipeline adds" specifically.
+- Review Queue's existing Approve/Reject/Save actions are unchanged (no separate "flag" action added)
+  — `needs_review`/duplicate signals from the local pipeline are informational badges the admin sees
+  before deciding, not a new workflow gate; this matches how every other confidence/notes field already
+  on this page works today, not a new pattern.
+
+**Verified:** frontend `tsc --noEmit` clean, `next build` succeeds. Backend: 706/706 tests still pass
+(no test changes were needed for Phase 11 — the new persist.py fields were already covered by Phase 10's
+test additions plus the new formula/table/diagram serialization test added there this phase).
+
+**Exit:** met for the rendering surface (a local-extraction question's confidence, errors, formulas,
+tables, and diagrams all have a real place to display, using the existing content-rendering
+architecture) and for job progress visibility; the browser-screenshot gap above is the one honestly
+open item.
+
 ## Test/build status as of this log entry
 
-Backend: **702/702 tests pass, 3 skipped by default** (real-model integration tests, all passing when
-run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`).
+Backend: **706/706 tests pass, 3 skipped by default** (real-model integration tests, all passing when
+run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`). Frontend: `tsc --noEmit` and `next build` both clean.
 
 ## Honest status, not a completion claim
 
-Phases 11-15 (frontend, tests, benchmark, Gemini parity+cutover, final verification) are **not built
-yet**. Phases 0-10 are real, tested, and — as of this phase — verified against a real end-to-end write
-to the real database through the real production job-service function, not just mocks. Resuming:
-**Phase 11, step: update the existing Question Paper + Answer Key / Review Queue / Question Bank
-frontend pages** to render whatever the local engine actually now persists: LaTeX formulas (a KaTeX
-check-first-then-add per the spec — this repo doesn't have one yet, confirmed via a repo search
-during Phase 5's build, so this will be a real new dependency, disclosed in that phase's own entry),
-structured tables from `TableBlock.html`, diagram images from `ImageBlock.asset_ref`, and
-`extra["local_extraction"]`'s error list/confidence breakdown alongside the existing Gemini-path
-fields those same pages already show — reusing the existing admin architecture (`AdminDataTable`,
-`Dialog`, `Badge`) rather than a new UI.
+Phases 12-15 (a dedicated test pass, the benchmark command, Gemini parity+cutover, final
+`GEMINI_API_KEY`-unset verification) are **not built yet**. Phases 0-11 are real, tested, and cover
+the full path from a PDF pair to a real, rendered admin-review surface. Resuming: **Phase 12, step:
+write the dedicated test-category sweep the spec's own Phase 12 lists** (text PDF, scanned PDF,
+math-heavy PDF, physics-with-diagrams, table-heavy, multi-column, multi-line questions, answer-key
+mapping, missing/duplicate question number, low-confidence routing, formula/diagram/table extraction,
+subject/chapter/difficulty classification, failed-page handling, retry, full end-to-end upload) —
+auditing which of these this build's existing ~90 local_extraction tests already cover for real versus
+which still need a dedicated case, rather than assuming coverage is complete because the suite is
+large.

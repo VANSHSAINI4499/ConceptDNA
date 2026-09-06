@@ -80,3 +80,27 @@ def test_nearest_text_picks_closest_block():
 
 def test_nearest_text_returns_empty_for_no_blocks():
     assert table_processor._nearest_text((0, 0), []) == ""
+
+
+def test_recognize_table_escapes_html_in_cell_text(monkeypatch):
+    """Real finding: cell text is real OCR output (untrusted input) that
+    gets rendered as markup in the admin Review Queue — must be escaped
+    before interpolation, not just relied on to "usually be plain text"."""
+    fake_model = MagicMock()
+    fake_model.predict.return_value = [{
+        "structure": ["<table>", "<tr>", "<td>", "</td>", "</tr>", "</table>"],
+        "bbox": [[(0, 0), (50, 0), (50, 20), (0, 20)]],
+    }]
+    monkeypatch.setattr(table_processor, "_get_table_model", lambda: fake_model)
+    monkeypatch.setattr(
+        table_processor, "run_ocr",
+        lambda crop, page_number: [_ocr_block("<script>alert(1)</script>", 25, 10)],
+    )
+
+    block, error = table_processor.recognize_table(_blank_image(), (0, 0, 100, 20), page_number=1, block_id="tbl4")
+
+    assert error is None
+    assert "<script>" not in block.html
+    assert "&lt;script&gt;" in block.html
+    # The structured `rows` field is never rendered as HTML — keeps the raw text.
+    assert block.rows == [["<script>alert(1)</script>"]]

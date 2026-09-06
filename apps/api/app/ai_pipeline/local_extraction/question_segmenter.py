@@ -33,13 +33,87 @@ from app.ai_pipeline.pdf_ingest.question_parser import parse_questions as _text_
 EXPECTED_OPTION_COUNT = 4
 
 
+def _text_blocks_ordered(page) -> list:
+    text_blocks = [b for b in page.blocks if hasattr(b, "text") and b.type in ("text", "title", "option")]
+    text_blocks.sort(key=lambda b: b.reading_order)
+    return text_blocks
+
+
 def _page_text_from_blocks(page) -> str:
     """One line per text-bearing block, in reading order — matches the
     line-oriented assumptions `question_parser`'s regexes (`^...$`,
     MULTILINE) make about a text-layer extraction."""
-    text_blocks = [b for b in page.blocks if hasattr(b, "text") and b.type in ("text", "title", "option")]
-    text_blocks.sort(key=lambda b: b.reading_order)
-    return "\n".join(b.text for b in text_blocks if b.text)
+    return "\n".join(b.text for b in _text_blocks_ordered(page) if b.text)
+
+
+def _question_start_reading_order(page, stem_text: str) -> int | None:
+    """Where a question's own text begins on this page, in the same
+    reading_order numbering `layout_processor.assign_blocks_to_regions`
+    already assigned across every block type on the page (text AND
+    formula/table/image) — this is what lets `_assign_media_to_questions`
+    below compare a media block's position against a question's position
+    directly, with no separate coordinate system to reconcile."""
+    text_blocks = _text_blocks_ordered(page)
+    combined = "\n".join(b.text for b in text_blocks if b.text)
+    needle = stem_text.strip()[:40]
+    if not needle:
+        return None
+    offset = combined.find(needle)
+    if offset == -1:
+        return None
+    pos = 0
+    for block in text_blocks:
+        text = block.text or ""
+        block_len = len(text) + 1  # +1 for the "\n" this block was joined with
+        if pos <= offset < pos + block_len:
+            return block.reading_order
+        pos += block_len
+    return None
+
+
+def _assign_media_to_questions(document: Document, questions: list[ParsedQuestion]) -> None:
+    """Associates each formula/table/image Block with the question it
+    visually belongs to, by comparing reading_order positions on the same
+    page — a formula between question N's start and question N+1's start
+    belongs to question N. Best-effort by construction (stem-text matching
+    can miss on a badly garbled OCR line): a block that can't be matched to
+    any question is simply left unassigned rather than guessed at, since a
+    wrong assignment would be worse than none. Mutates `questions` in place."""
+    questions_by_page: dict[int, list[ParsedQuestion]] = {}
+    for q in questions:
+        for page_number in q.source_pages:
+            questions_by_page.setdefault(page_number, []).append(q)
+
+    for page in document.pages:
+        page_questions = questions_by_page.get(page.page_number, [])
+        if not page_questions:
+            continue
+
+        starts: list[tuple[int, ParsedQuestion]] = []
+        for q in page_questions:
+            start = _question_start_reading_order(page, q.stem)
+            if start is not None:
+                starts.append((start, q))
+        if not starts:
+            continue
+        starts.sort(key=lambda pair: pair[0])
+
+        media_blocks = [b for b in page.blocks if b.type in ("formula", "table", "image")]
+        for block in sorted(media_blocks, key=lambda b: b.reading_order):
+            owner: ParsedQuestion | None = None
+            for start, q in starts:
+                if start <= block.reading_order:
+                    owner = q
+                else:
+                    break
+            if owner is None:
+                continue
+            if block.type == "formula":
+                owner.formulas.append(block)
+            elif block.type == "table":
+                owner.tables.append(block)
+            elif block.type == "image":
+                owner.images.append(block)
 
 
 def segment_questions(document: Document, expected_max: int = 180) -> tuple[list[ParsedQuestion], list[ExtractionError]]:
@@ -131,4 +205,5 @@ def segment_questions(document: Document, expected_max: int = 180) -> tuple[list
             )
 
     questions.sort(key=lambda q: q.question_number)
+    _assign_media_to_questions(document, questions)
     return questions, errors

@@ -21,6 +21,7 @@ disclosed limitation for a cell containing multiple separate text runs.
 
 from __future__ import annotations
 
+import html
 import re
 
 import numpy as np
@@ -131,14 +132,19 @@ def recognize_table(
             continue
         if token == "</td>":
             text = cell_texts[cell_index] if cell_index < len(cell_texts) else ""
-            html_parts.append(text)
+            # Real OCR'd text, not admin-authored — but still untrusted
+            # input, and this HTML is rendered as markup (KaTeX/table
+            # display) in the admin Review Queue. Escape before
+            # interpolating into the HTML string; `rows` (structured, never
+            # rendered as HTML) keeps the raw text.
+            html_parts.append(html.escape(text))
             html_parts.append(token)
             current_row.append(text)
             cell_index += 1
             continue
         html_parts.append(token)
 
-    html = "".join(html_parts)
+    html_str = "".join(html_parts)
     n_rows = len(rows)
     n_cols = max((len(r) for r in rows), default=0)
 
@@ -154,6 +160,6 @@ def recognize_table(
     absolute_bbox = (bbox[0], bbox[1], bbox[2], bbox[3])
     block = TableBlock(
         id=block_id, page=page_number, bbox=absolute_bbox, reading_order=0, confidence=0.8,
-        rows=rows, html=html, n_rows=n_rows, n_cols=n_cols,
+        rows=rows, html=html_str, n_rows=n_rows, n_cols=n_cols,
     )
     return block, None
