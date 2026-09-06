@@ -1,0 +1,237 @@
+"""LOCAL_EXTRACTION_PIPELINE.md Phase 10 — orchestration. Composes every
+processor built in Phases 3-9 as small, ordered steps — this module's own
+job is sequencing and per-page error isolation, never the actual OCR/
+layout/formula/table/classification/validation logic itself (that all
+lives in the modules it calls). A worker task's job is calling `run()` and
+updating job status/progress around it — the model inference itself never
+runs inside a synchronous request handler.
+
+Per-page isolation (§10): one bad page records `PAGE_PROCESSING_FAILED` and
+processing continues — never a total crash from one page. The caller
+decides what "one page failed" means for the job's overall status
+(`succeeded` vs `partial`), this module only reports it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from app.ai_pipeline.local_extraction.answer_key_mapper import (
+    SolutionPairingError,
+    map_answers_and_solutions,
+)
+from app.ai_pipeline.local_extraction.formula_processor import recognize_formula
+from app.ai_pipeline.local_extraction.image_processor import extract_diagram
+from app.ai_pipeline.local_extraction.ir import Document, ExtractionError, ExtractionErrorType, Page
+from app.ai_pipeline.local_extraction.layout_processor import assign_blocks_to_regions, detect_layout
+from app.ai_pipeline.local_extraction.ocr_processor import run_ocr
+from app.ai_pipeline.local_extraction.pdf_processor import PdfValidationError, build_document
+from app.ai_pipeline.local_extraction.question_segmenter import segment_questions
+from app.ai_pipeline.local_extraction.table_processor import recognize_table
+from app.ai_pipeline.local_extraction.validator import ValidationSummary, validate_questions
+from app.ai_pipeline.renderer import render_page
+from app.ml.classifiers.subject_classifier import SubjectClassifier
+
+
+@dataclass
+class PageRunResult:
+    page: Page
+    ocr_confidence: float
+    layout_confidence: float
+    failed: bool = False
+
+
+@dataclass
+class PipelineResult:
+    question_document: Document
+    solution_document: Document
+    page_results: list[PageRunResult]
+    validation: ValidationSummary
+    errors: list[ExtractionError] = field(default_factory=list)
+    status: str = "succeeded"  # "succeeded" | "partial" | "failed"
+    # Real per-question outputs the persistence step needs — kept on the
+    # result rather than re-derived, so persist.py never has to guess or
+    # leave a field blank when the real value was already computed here.
+    correct_answers: dict[int, str] = field(default_factory=dict)
+    explanations: dict[int, str] = field(default_factory=dict)
+    subject_predictions: dict[int, str] = field(default_factory=dict)
+
+
+def _text_layer_blocks(pdf_bytes: bytes, page: Page) -> list:
+    """One TextBlock per real embedded-text line, confidence 1.0 since it's
+    the PDF's own text layer, not an OCR guess — so question_segmenter.py's
+    single Block-based code path works identically for embedded_text and
+    scanned/mixed pages, rather than needing two different reconstruction
+    strategies."""
+    from app.ai_pipeline.local_extraction.ir import TextBlock
+    from app.ai_pipeline.renderer import extract_text_layer
+
+    text = extract_text_layer(pdf_bytes, page.page_number)
+    lines = [line for line in text.splitlines() if line.strip()]
+    return [
+        TextBlock(
+            id=f"p{page.page_number}-text-{i}", page=page.page_number, bbox=(0.0, float(i), 1.0, float(i + 1)),
+            type="text", reading_order=i, confidence=1.0, text=line,
+        )
+        for i, line in enumerate(lines)
+    ]
+
+
+def _process_page(pdf_bytes: bytes, page: Page, job_id: str) -> PageRunResult:
+    """OCR + layout + formula/table/diagram extraction for one page — for an
+    embedded_text page, skips OCR/layout model inference (the existing
+    pdf_ingest text-layer parser already reads it correctly and OCR would
+    just spend real CPU time re-deriving what's already known-good) but
+    still populates page.blocks from the real text layer, so
+    question_segmenter.py has the same Block-based input for every page
+    regardless of source."""
+    if page.source == "embedded_text":
+        page.blocks = _text_layer_blocks(pdf_bytes, page)
+        return PageRunResult(page=page, ocr_confidence=1.0, layout_confidence=1.0)
+
+    rendered = render_page(pdf_bytes, page.page_number, dpi=250)
+    image_bytes = rendered.png_bytes
+
+    text_blocks = run_ocr(image_bytes, page.page_number)
+    regions = detect_layout(image_bytes, page.page_number)
+    merged_blocks = assign_blocks_to_regions(text_blocks, regions)
+
+    final_blocks: list = []
+    for block in merged_blocks:
+        if block.type == "formula":
+            formula_block, error = recognize_formula(image_bytes, block.bbox, page.page_number, block.id)
+            if formula_block is not None:
+                final_blocks.append(formula_block)
+            else:
+                page.errors.append(error)
+                final_blocks.append(block)  # keep the raw OCR text as a fallback, never drop the region
+        elif block.type == "table":
+            table_block, error = recognize_table(image_bytes, block.bbox, page.page_number, block.id)
+            if table_block is not None:
+                final_blocks.append(table_block)
+            else:
+                page.errors.append(error)
+                final_blocks.append(block)
+        elif block.type == "image":
+            image_block = extract_diagram(
+                image_bytes, block.bbox, page_number=page.page_number, block_id=block.id, job_id=job_id,
+            )
+            final_blocks.append(image_block)
+        else:
+            final_blocks.append(block)
+
+    page.blocks = final_blocks
+    ocr_confidence = sum(b.confidence for b in text_blocks) / len(text_blocks) if text_blocks else 0.0
+    layout_confidence = sum(r.confidence for r in regions) / len(regions) if regions else 0.0
+    return PageRunResult(page=page, ocr_confidence=ocr_confidence, layout_confidence=layout_confidence)
+
+
+def run(
+    question_pdf_bytes: bytes,
+    solution_pdf_bytes: bytes,
+    *,
+    job_id: str,
+    expected_max: int = 180,
+    existing_fingerprints: frozenset[str] = frozenset(),
+) -> PipelineResult:
+    errors: list[ExtractionError] = []
+
+    try:
+        question_document, _ = build_document(question_pdf_bytes, job_id=job_id, file_ref=f"{job_id}/question.pdf")
+        solution_document, _ = build_document(solution_pdf_bytes, job_id=job_id, file_ref=f"{job_id}/solution.pdf")
+    except PdfValidationError as exc:
+        errors.append(
+            ExtractionError(error_type=ExtractionErrorType.PAGE_PROCESSING_FAILED, message=str(exc))
+        )
+        empty_validation = validate_questions(
+            [], correct_answers={}, explanations={}, mapping_errors=[],
+            page_ocr_confidence={}, layout_confidence_by_page={},
+        )
+        return PipelineResult(
+            question_document=Document(job_id=job_id, file_ref="invalid", page_count=0),
+            solution_document=Document(job_id=job_id, file_ref="invalid", page_count=0),
+            page_results=[], validation=empty_validation, errors=errors, status="failed",
+        )
+
+    page_results: list[PageRunResult] = []
+    any_page_failed = False
+    for page in question_document.pages:
+        try:
+            page_results.append(_process_page(question_pdf_bytes, page, job_id))
+        except Exception as exc:
+            any_page_failed = True
+            errors.append(
+                ExtractionError(
+                    error_type=ExtractionErrorType.PAGE_PROCESSING_FAILED,
+                    message=f"Page {page.page_number}: {exc}", page=page.page_number,
+                )
+            )
+            page_results.append(PageRunResult(page=page, ocr_confidence=0.0, layout_confidence=0.0, failed=True))
+
+    for page in solution_document.pages:
+        # Unconditional, matching the question-document loop above —
+        # _process_page itself already skips OCR/layout model inference for
+        # an embedded_text page (populating page.blocks cheaply from the
+        # real text layer instead), so guarding the call here would only
+        # ever break the common embedded_text case, not save any real work.
+        try:
+            _process_page(solution_pdf_bytes, page, job_id)
+        except Exception as exc:
+            any_page_failed = True
+            errors.append(
+                ExtractionError(
+                    error_type=ExtractionErrorType.PAGE_PROCESSING_FAILED,
+                    message=f"Solution page {page.page_number}: {exc}", page=page.page_number,
+                )
+            )
+
+    questions, segmentation_errors = segment_questions(question_document, expected_max=expected_max)
+    errors.extend(segmentation_errors)
+
+    try:
+        correct_answers, explanations, mapping_errors = map_answers_and_solutions(
+            solution_document, expected_max=expected_max,
+        )
+    except SolutionPairingError as exc:
+        correct_answers, explanations = {}, {}
+        mapping_errors = [ExtractionError(error_type=ExtractionErrorType.ANSWER_MAPPING_FAILED, message=str(exc))]
+        any_page_failed = True
+
+    subject_classifier = SubjectClassifier()
+    subject_loaded = subject_classifier.load()
+    classification_confidence: dict[int, float] = {}
+    subject_predictions: dict[int, str] = {}
+    if subject_loaded:
+        for q in questions:
+            result = subject_classifier.predict(q.stem)
+            classification_confidence[q.question_number] = result.confidence
+            if result.label != "unclassified":
+                subject_predictions[q.question_number] = result.label
+
+    page_ocr_confidence = {r.page.page_number: r.ocr_confidence for r in page_results}
+    layout_confidence_by_page = {r.page.page_number: r.layout_confidence for r in page_results}
+
+    validation = validate_questions(
+        questions,
+        correct_answers=correct_answers,
+        explanations=explanations,
+        mapping_errors=mapping_errors,
+        page_ocr_confidence=page_ocr_confidence,
+        layout_confidence_by_page=layout_confidence_by_page,
+        classification_confidence_by_question=classification_confidence,
+        existing_fingerprints=existing_fingerprints,
+    )
+    errors.extend(mapping_errors)
+
+    if any_page_failed:
+        status = "partial"
+    elif not questions:
+        status = "failed"
+    else:
+        status = "succeeded"
+
+    return PipelineResult(
+        question_document=question_document, solution_document=solution_document,
+        page_results=page_results, validation=validation, errors=errors, status=status,
+        correct_answers=correct_answers, explanations=explanations, subject_predictions=subject_predictions,
+    )

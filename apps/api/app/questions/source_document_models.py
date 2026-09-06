@@ -14,7 +14,7 @@ from app.questions.models import STANDARDS
 # sharing enum-value tuples across job types even when identical (see
 # classification_models.py's CLASSIFICATION_JOB_STATUSES vs. ingestion_models
 # .JOB_STATUSES).
-QUESTION_PAPER_INGESTION_JOB_STATUSES = ("queued", "running", "paused", "succeeded", "failed", "cancelled")
+QUESTION_PAPER_INGESTION_JOB_STATUSES = ("queued", "running", "paused", "succeeded", "failed", "cancelled", "partial")
 
 DOCUMENT_TYPES = ("question_paper", "answer_key_solutions")
 SOURCE_TYPES = ("manual_upload", "google_drive")
@@ -141,3 +141,11 @@ class QuestionPaperIngestionJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # LOCAL_EXTRACTION_PIPELINE.md Phase 10 — real per-page progress for the
+    # local (OCR-based) engine; null for a run through the original
+    # text-layer engine, which has no comparable per-page stage boundary
+    # (see app/ai_pipeline/pdf_ingest/ingestion_job_service.py's own
+    # "known simplification" docstring note).
+    pages_done: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    current_stage: Mapped[str | None] = mapped_column(String, nullable=True)

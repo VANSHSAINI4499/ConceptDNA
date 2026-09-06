@@ -19,9 +19,12 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
+from app.ai_pipeline.local_extraction.persist import persist_local_extraction
+from app.ai_pipeline.local_extraction.pipeline import run as run_local_extraction
 from app.ai_pipeline.pdf_ingest.ingest import UploadedFile, run_ingestion
 from app.ai_pipeline.pdf_ingest.persistence import load_existing_fingerprints, persist_ingestion
 from app.core import storage
+from app.core.config import get_settings
 from app.questions.source_document_models import QuestionPaperIngestionJob, TestPaper
 
 logger = logging.getLogger("conceptdna.pdf_ingest")
@@ -63,6 +66,14 @@ def run_question_paper_ingestion_job(
     solution_bytes = storage.get_bytes(staging_key(job.id, "solution"))
 
     existing_fingerprints = load_existing_fingerprints(db)
+
+    if get_settings().document_extraction_engine == "local":
+        return _run_local_extraction_job(
+            db, job, test_paper, question_filename=question_filename, question_bytes=question_bytes,
+            solution_filename=solution_filename, solution_bytes=solution_bytes,
+            admin_id=admin_id, existing_fingerprints=existing_fingerprints,
+        )
+
     run_result = run_ingestion(
         UploadedFile(question_filename, question_bytes),
         UploadedFile(solution_filename, solution_bytes),
@@ -102,3 +113,61 @@ def run_question_paper_ingestion_job(
     db.commit()
 
     return run_result.report
+
+
+def _run_local_extraction_job(
+    db: Session,
+    job: QuestionPaperIngestionJob,
+    test_paper: TestPaper,
+    *,
+    question_filename: str,
+    question_bytes: bytes,
+    solution_filename: str,
+    solution_bytes: bytes,
+    admin_id: uuid.UUID,
+    existing_fingerprints: frozenset[str],
+) -> dict:
+    """LOCAL_EXTRACTION_PIPELINE.md Phase 10 — the local (OCR-based) engine
+    path, selected via `DOCUMENT_EXTRACTION_ENGINE=local`. Mirrors the
+    Gemini/text-layer branch's job/TestPaper bookkeeping exactly; only the
+    extraction+persistence calls differ."""
+    job.page_count = None  # set below once the question document is classified
+    result = run_local_extraction(
+        question_bytes, solution_bytes, job_id=str(job.id),
+        expected_max=test_paper.total_questions or 180, existing_fingerprints=existing_fingerprints,
+    )
+    job.page_count = result.question_document.page_count
+    job.pages_done = sum(1 for r in result.page_results if not r.failed)
+
+    report = {
+        "success": result.status != "failed",
+        "total_questions": len(result.validation.questions),
+        "validated_count": result.validation.validated_count,
+        "flagged_count": result.validation.flagged_count,
+        "duplicate_count": result.validation.duplicate_count,
+        "errors": [e.message for e in result.errors],
+    }
+
+    if result.status == "failed":
+        test_paper.ingestion_status = "needs_review"
+        job.status = "failed"
+        job.report = report
+        job.error_message = "; ".join(report["errors"]) or "Local extraction did not succeed."
+        job.finished_at = _now()
+        db.commit()
+        return report
+
+    persist_local_extraction(
+        db, result,
+        question_file_name=question_filename, question_file_bytes=question_bytes,
+        solution_file_name=solution_filename, solution_file_bytes=solution_bytes,
+        uploaded_by=admin_id, admin_selected_standard=test_paper.standard,
+        existing_test_paper_id=test_paper.id,
+    )
+
+    job.status = result.status  # "succeeded" or "partial"
+    job.report = report
+    job.finished_at = _now()
+    db.commit()
+
+    return report

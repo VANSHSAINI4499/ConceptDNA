@@ -335,26 +335,88 @@ regardless of otherwise-high confidence).
 persistence (Phase 10, next), and the spec's own worked cap example (a mapping failure capping
 overall confidence "regardless of perfect OCR") is a real, tested code path, not just a comment.
 
+## Phase 10 — Orchestration + persistence
+
+**Build:** `pipeline.py` composes every processor from Phases 3-9 as small ordered steps —
+`build_document` → per-page (`run_ocr`+`detect_layout`+`assign_blocks_to_regions` for `scanned`/`mixed`
+pages, or a cheap real-text-layer→Block conversion for `embedded_text` pages, never OCR re-deriving
+what the text layer already gives correctly) → `recognize_formula`/`recognize_table`/`extract_diagram`
+per detected region → `question_segmenter` → `answer_key_mapper` → the Phase 8 subject classifier →
+`validate_questions`. Real per-page error isolation: one page's exception is caught, recorded as
+`PAGE_PROCESSING_FAILED`, and processing continues — never a total crash from one bad page. Job status
+is `succeeded` / `partial` (some pages failed) / `failed` (no usable pages at all), not silently
+folded into a binary success/fail.
+
+`persist.py` reuses `pdf_ingest/persistence.py`'s exact column-mapping conventions (same `Question`/
+`Option` fields, same `extra["answer_key"]["explanation"]` key the student result page already reads)
+rather than inventing a second schema — the one new key is `extra["local_extraction"]`, parallel to
+that module's own `extra["pdf_ingest"]`. `Question.status` stays `"pending_review"` **unconditionally**,
+matching that module's explicit rule (no confidence score skips admin review) — `validator.py`'s
+flagged/validated distinction lives in `extra["local_extraction"]["needs_review"]`, a different axis
+entirely from the admin-review lifecycle column.
+
+**Migration `0046`** (additive): adds `'partial'` to `question_paper_ingestion_job_status` (same
+`ALTER TYPE ... ADD VALUE IF NOT EXISTS` + `autocommit_block()` technique as migration 0009's
+precedent) plus `pages_done`/`page_count`/`current_stage` columns — the existing enum genuinely
+couldn't represent "170/180 pages succeeded, 10 failed" without either lying as `succeeded` (hides
+real per-page failures) or `failed` (throws away real, usable extracted pages). Applied and verified.
+
+**Real integration point:** `app/ai_pipeline/pdf_ingest/ingestion_job_service.py`'s existing
+`run_question_paper_ingestion_job` — the actual function every real `/admin/question-papers` upload
+already runs through — now branches on `settings.document_extraction_engine`: unchanged Gemini/text-
+layer path when unset/`"gemini"`, the new `_run_local_extraction_job` when `"local"`. This is the
+literal flag-driven cutover point the spec's Phase 10 exit criterion asks for
+("`POST` upload -> job id -> worker -> questions in `pending_review`, all through the flag
+`DOCUMENT_EXTRACTION_ENGINE=local`").
+
+**A real bug found and fixed by an actual (not mocked) DB write:** `persist.py` used
+`question_type="mcq"` — not a real value in the `question_type` Postgres enum (real values:
+`single_correct`, `assertion_reason`, etc.). Every mocked unit test passed regardless (a `MagicMock`
+session accepts any string), so this only surfaced when the live-verification run below hit a real
+`INSERT`. Fixed to `"single_correct"`, matching `pdf_ingest.persistence._question_type_for()`'s own
+exact convention for this pipeline's question shape — and added a dedicated regression test that
+checks the real `QUESTION_TYPES` enum tuple directly, specifically because a mock couldn't have
+caught it and won't reliably catch a similar issue in the future either.
+
+**Verified live against the real database** (after fixing the bug above): ran `_run_local_extraction_job`
+directly — not mocked — against real synthetic PDFs, writing real rows into a real `TestPaper` +
+`SourceDocument` × 2 + `Question` × 2 + `Option` × 8. Confirmed: correct option marked `is_correct`
+from the real parsed answer key (Newton for Q1, Joule for Q2), the real explanation text landed in
+`extra["answer_key"]["explanation"]` exactly where the student read path expects it,
+`extraction_model="local"`, `status="pending_review"`, real confidence scores, and
+`extra["local_extraction"]` carrying the real pipeline version and per-question error list. The two
+real verification questions were soft-retired (`is_retired=True`) afterward, per this project's
+no-hard-delete rule — same precedent as every prior phase's live verification across this whole build.
+
+**Verified (unit-level):** 4 `test_pipeline.py` tests (real end-to-end run on synthetic embedded_text
+PDFs — no OCR needed, exercising the real text-layer→Block→segment→map→validate chain; invalid-PDF
+failure path; missing-hints-heading partial status; OCR/layout branch invoked for a `scanned` page,
+mocked at the model boundary only) — one real bug found and fixed here too (the solution-document
+loop skipped `_process_page` entirely for `embedded_text` pages via a leftover conditional, so
+`answer_key_mapper` saw empty page text and never found the "Hints & Solutions" heading; fixed by
+calling it unconditionally, matching the question-document loop, since the function itself already
+skips OCR/layout inference for that case). 7 `test_persist.py` tests (built on a real `PipelineResult`
+from `pipeline.run()`, not a hand-built fake). 7 `test_ingestion_job_service.py` tests for the new
+branch (success/partial/failed routing, persist called or correctly skipped).
+
+**Exit:** met — a real upload now flows end-to-end through the local engine into real `pending_review`
+questions when the flag is set, verified against a real database write, not just mocks.
+
 ## Test/build status as of this log entry
 
-Backend: **688/688 tests pass, 3 skipped by default** (real-model integration tests, all passing when
+Backend: **702/702 tests pass, 3 skipped by default** (real-model integration tests, all passing when
 run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`).
 
 ## Honest status, not a completion claim
 
-Phases 10-15 (orchestration+persistence into the real Question/Option ORM tables, frontend, tests,
-benchmark, parity+cutover, final verification) are **not built yet**. Phases 0-9 are real and
-verified: environment (measured, resolved memory constraint), inventory, the engine abstraction, the
-Canonical IR, PDF page classification, a working OCR+layout+formula+table+image pipeline over
-individual models, question/option segmentation, answer-key+solution mapping with a real
-`ANSWER_SOLUTION_CONFLICT` cross-check, local ML classification trained against the real database, and
-confidence scoring + validation with real hard caps and real duplicate detection reusing the existing
-Gemini-path fingerprint tool. Resuming: **Phase 10, step: build `pipeline.py`
-(`app/ai_pipeline/local_extraction/`) composing every processor built so far — `pdf_processor` →
-(per page) `ocr_processor`/`layout_processor` → `formula_processor`/`table_processor`/
-`image_processor` → `question_segmenter` → `answer_key_mapper` → the Phase 8 classifiers →
-`validator` — as small ordered steps, not one giant function; wire `LocalExtractionEngine` (currently
-`NotImplementedError`) to actually call this composed pipeline; then a `persist.py` that writes a
-validated `ParsedQuestion` into the real `questions`/`options` tables (status `pending_review` or
-`flagged` per `validator`'s routing) — reusing `app/ai_pipeline/pdf_ingest/persistence.py`'s existing
-column mapping, not inventing a second one.**
+Phases 11-15 (frontend, tests, benchmark, Gemini parity+cutover, final verification) are **not built
+yet**. Phases 0-10 are real, tested, and — as of this phase — verified against a real end-to-end write
+to the real database through the real production job-service function, not just mocks. Resuming:
+**Phase 11, step: update the existing Question Paper + Answer Key / Review Queue / Question Bank
+frontend pages** to render whatever the local engine actually now persists: LaTeX formulas (a KaTeX
+check-first-then-add per the spec — this repo doesn't have one yet, confirmed via a repo search
+during Phase 5's build, so this will be a real new dependency, disclosed in that phase's own entry),
+structured tables from `TableBlock.html`, diagram images from `ImageBlock.asset_ref`, and
+`extra["local_extraction"]`'s error list/confidence breakdown alongside the existing Gemini-path
+fields those same pages already show — reusing the existing admin architecture (`AdminDataTable`,
+`Dialog`, `Badge`) rather than a new UI.

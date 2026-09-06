@@ -1,0 +1,178 @@
+"""Coverage for persist.py — same MagicMock/no-real-DB style as
+app/ai_pipeline/pdf_ingest/test_persistence.py. Uses a real PipelineResult
+(produced by running the real pipeline.run() against synthetic embedded_text
+PDFs, not a hand-built fake) so persist.py is verified against genuine
+upstream output, not a shape I imagined."""
+
+import uuid
+from unittest.mock import patch
+
+import fitz
+import pytest
+
+from app.ai_pipeline.local_extraction.persist import persist_local_extraction
+from app.ai_pipeline.local_extraction.pipeline import run
+
+
+def _text_pdf(lines: list[str]) -> bytes:
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_textbox(fitz.Rect(50, 50, 545, 792), "\n".join(lines), fontsize=10)
+    return doc.tobytes()
+
+
+@pytest.fixture
+def real_pipeline_result():
+    question_lines = [
+        "1. What is the SI unit of force?",
+        "(1)Newton", "(2)Joule", "(3)Watt", "(4)Pascal",
+        "2. What is the SI unit of energy?",
+        "(1)Newton", "(2)Joule", "(3)Watt", "(4)Pascal",
+        "Filler text to ensure this page has a substantial real text layer. " * 3,
+    ]
+    solution_lines = [
+        "(PHYSICS)", "1. (1)", "2. (2)", "Hints & Solutions",
+        "1. (1) Newton is the SI unit of force by definition, a standard fact.",
+        "2. (2) Joule is the SI unit of energy by definition, a standard fact.",
+        "Filler text to ensure this page has a substantial real text layer. " * 3,
+    ]
+    question_pdf = _text_pdf(question_lines)
+    solution_pdf = _text_pdf(solution_lines)
+    result = run(question_pdf, solution_pdf, job_id="job-persist-1", expected_max=2)
+    return result, question_pdf, solution_pdf
+
+
+def _mock_db():
+    from unittest.mock import MagicMock
+
+    return MagicMock()
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_persists_both_real_questions_with_stable_ids(mock_put_bytes, real_pipeline_result):
+    result, q_pdf, s_pdf = real_pipeline_result
+    db = _mock_db()
+
+    persisted = persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+    )
+
+    assert set(persisted.question_ids.keys()) == {1, 2}
+    assert len(set(persisted.question_ids.values())) == 2
+    assert persisted.skipped_question_numbers == []
+    assert db.commit.called
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_every_persisted_question_is_pending_review(mock_put_bytes, real_pipeline_result):
+    result, q_pdf, s_pdf = real_pipeline_result
+    db = _mock_db()
+
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+    )
+
+    from app.questions.models import Question
+
+    questions = [c.args[0] for c in db.add.call_args_list if isinstance(c.args[0], Question)]
+    assert len(questions) == 2
+    assert all(q.status == "pending_review" for q in questions)
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_question_type_is_a_real_valid_enum_value(mock_put_bytes, real_pipeline_result):
+    # Real bug caught only by a real DB (a MagicMock session accepts any
+    # string silently) — verified independently here against the actual
+    # QUESTION_TYPES enum rather than trusting a mock not to catch it again.
+    result, q_pdf, s_pdf = real_pipeline_result
+    db = _mock_db()
+
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+    )
+
+    from app.questions.models import QUESTION_TYPES, Question
+
+    questions = [c.args[0] for c in db.add.call_args_list if isinstance(c.args[0], Question)]
+    assert all(q.question_type in QUESTION_TYPES for q in questions)
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_correct_option_is_marked_from_the_real_answer_key(mock_put_bytes, real_pipeline_result):
+    result, q_pdf, s_pdf = real_pipeline_result
+    db = _mock_db()
+
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+    )
+
+    from app.questions.models import Option
+
+    options = [c.args[0] for c in db.add.call_args_list if isinstance(c.args[0], Option)]
+    # Question 1's answer key says option "1" (Newton); question 2's says "2" (Joule).
+    correct = [o for o in options if o.is_correct]
+    assert len(correct) == 2
+    assert {o.content for o in correct} == {"Newton", "Joule"}
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_explanation_is_persisted_where_the_student_read_path_expects_it(mock_put_bytes, real_pipeline_result):
+    result, q_pdf, s_pdf = real_pipeline_result
+    db = _mock_db()
+
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+    )
+
+    from app.questions.models import Question
+
+    questions = {q.question_number: q for q in (c.args[0] for c in db.add.call_args_list) if isinstance(q, Question)}
+    assert "Newton is the SI unit of force" in questions[1].extra["answer_key"]["explanation"]
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_local_extraction_metadata_is_recorded_in_extra(mock_put_bytes, real_pipeline_result):
+    result, q_pdf, s_pdf = real_pipeline_result
+    db = _mock_db()
+
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+    )
+
+    from app.questions.models import Question
+
+    questions = [c.args[0] for c in db.add.call_args_list if isinstance(c.args[0], Question)]
+    for q in questions:
+        assert "local_extraction" in q.extra
+        assert q.extra["local_extraction"]["pipeline_version"] == "local_extraction-v1"
+        assert q.extraction_model == "local"
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_uploads_source_pdfs_and_page_images_once(mock_put_bytes, real_pipeline_result):
+    result, q_pdf, s_pdf = real_pipeline_result
+    db = _mock_db()
+
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+    )
+
+    uploaded_keys = [c.args[0] for c in mock_put_bytes.call_args_list]
+    pdf_keys = [k for k in uploaded_keys if k.endswith("original.pdf")]
+    page_keys = [k for k in uploaded_keys if "/pages/" in k]
+    assert len(pdf_keys) == 2
+    assert len(page_keys) == len(set(page_keys))

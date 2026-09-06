@@ -1,0 +1,182 @@
+"""LOCAL_EXTRACTION_PIPELINE.md Phase 10 — persistence. Reuses
+`app/ai_pipeline/pdf_ingest/persistence.py`'s exact column-mapping
+conventions (same `Question`/`Option` fields, same
+`extra["answer_key"]["explanation"]` key the student result page and
+mistake book already read — app/tests/router.py — so no read-path change is
+needed) rather than inventing a second schema. The one new key is
+`extra["local_extraction"]`, parallel to that module's own
+`extra["pdf_ingest"]` — same idea (pipeline version, review flag, reasons),
+different pipeline.
+
+Every persisted question gets `status="pending_review"` **unconditionally**
+— matching `pdf_ingest.persistence`'s own explicit rule: no confidence score
+is high enough to skip admin approval. `validator.py`'s "flagged" vs.
+"validated" distinction is real but lives in `extra["local_extraction"]`,
+not in the `Question.status` lifecycle column — those are different axes
+(admin review state vs. this pipeline's own quality signal).
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+
+from sqlalchemy.orm import Session
+
+from app.ai_pipeline.local_extraction.pipeline import PipelineResult
+from app.ai_pipeline.renderer import render_page
+from app.core import storage
+from app.questions.models import Option, Question
+from app.questions.source_document_models import SourceDocument, TestPaper
+
+PIPELINE_VERSION = "local_extraction-v1"
+
+
+@dataclass(frozen=True)
+class PersistedLocalExtractionResult:
+    question_document_id: uuid.UUID
+    solution_document_id: uuid.UUID
+    test_paper_id: uuid.UUID
+    question_ids: dict[int, uuid.UUID]
+    skipped_question_numbers: list[int]
+
+
+def _sha256(data: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()
+
+
+def persist_local_extraction(
+    db: Session,
+    result: PipelineResult,
+    *,
+    question_file_name: str,
+    question_file_bytes: bytes,
+    solution_file_name: str,
+    solution_file_bytes: bytes,
+    uploaded_by: uuid.UUID,
+    admin_selected_standard: str,
+    existing_test_paper_id: uuid.UUID | None = None,
+) -> PersistedLocalExtractionResult:
+    q_doc = SourceDocument(
+        id=uuid.uuid4(), file_name=question_file_name, file_hash=_sha256(question_file_bytes),
+        document_type="question_paper", source_type="manual_upload", uploaded_by=uploaded_by,
+        category_at_ingestion=admin_selected_standard, source_page_count=result.question_document.page_count,
+    )
+    s_doc = SourceDocument(
+        id=uuid.uuid4(), file_name=solution_file_name, file_hash=_sha256(solution_file_bytes),
+        document_type="answer_key_solutions", source_type="manual_upload", uploaded_by=uploaded_by,
+        category_at_ingestion=admin_selected_standard, source_page_count=result.solution_document.page_count,
+    )
+    db.add(q_doc)
+    db.add(s_doc)
+    db.flush()
+
+    storage.put_bytes(f"source_documents/{q_doc.id}/original.pdf", question_file_bytes, "application/pdf")
+    storage.put_bytes(f"source_documents/{s_doc.id}/original.pdf", solution_file_bytes, "application/pdf")
+
+    test_paper_fields = dict(
+        test_name=question_file_name.rsplit(".", 1)[0] or "Untitled",
+        phase=None, test_date=None, test_code=None, standard=admin_selected_standard,
+        source_question_document_id=q_doc.id, source_solution_document_id=s_doc.id,
+        ingestion_status="completed" if result.status == "succeeded" else "needs_review",
+        validation_status=None, total_questions=len(result.validation.questions),
+    )
+    if existing_test_paper_id is not None:
+        test_paper = db.get(TestPaper, existing_test_paper_id)
+        if test_paper is None:
+            raise ValueError(f"existing_test_paper_id {existing_test_paper_id} does not exist")
+        for field, value in test_paper_fields.items():
+            setattr(test_paper, field, value)
+    else:
+        test_paper = TestPaper(id=uuid.uuid4(), **test_paper_fields)
+        db.add(test_paper)
+    db.flush()
+
+    page_numbers = sorted({v.question.source_pages[0] for v in result.validation.questions if v.question.source_pages})
+    page_image_urls: dict[int, str] = {}
+    for page_number in page_numbers:
+        rendered = render_page(question_file_bytes, page_number, dpi=200)
+        key = f"source_documents/{q_doc.id}/pages/page-{page_number:04d}.png"
+        storage.put_bytes(key, rendered.png_bytes, "image/png")
+        page_image_urls[page_number] = key
+
+    question_ids: dict[int, uuid.UUID] = {}
+    skipped: list[int] = []
+
+    for v in result.validation.questions:
+        pq = v.question
+        if not pq.source_pages:
+            skipped.append(pq.question_number)
+            continue
+        source_page = pq.source_pages[0]
+        page_key = page_image_urls.get(source_page)
+        if page_key is None:
+            skipped.append(pq.question_number)
+            continue
+
+        explanation = result.explanations.get(pq.question_number, "")
+        subject = result.subject_predictions.get(pq.question_number)
+        correct_label = result.correct_answers.get(pq.question_number)
+
+        question = Question(
+            id=uuid.uuid4(),
+            # Same convention as pdf_ingest.persistence._question_type_for():
+            # every question this pipeline extracts is a single-correct
+            # 4-option MCQ, regardless of stem style.
+            question_type="single_correct",
+            subject=subject,
+            standard=admin_selected_standard,
+            question_number=pq.question_number,
+            stem_text=pq.stem or None,
+            source_page_image_url=page_key,
+            status="pending_review",
+            confidence_score=v.confidence.overall,
+            extraction_confidence=v.confidence.overall,
+            classification_confidence=v.confidence.classification_confidence,
+            answer_mapping_confidence=v.confidence.mapping_confidence,
+            source_document_id=q_doc.id,
+            source_page_number=source_page,
+            extraction_model="local",
+            fingerprint=v.fingerprint or None,
+            extra={
+                "answer_key": {"explanation": explanation},
+                "local_extraction": {
+                    "pipeline_version": PIPELINE_VERSION,
+                    "needs_review": v.status == "flagged",
+                    "errors": [
+                        {"type": e.error_type.value, "message": e.message, "severity": e.severity}
+                        for e in v.errors
+                    ],
+                    "is_duplicate": v.is_duplicate,
+                    "confidence_breakdown": {
+                        "text": v.confidence.text_confidence,
+                        "option": v.confidence.option_confidence,
+                        "layout": v.confidence.layout_confidence,
+                        "formula": v.confidence.formula_confidence,
+                        "mapping": v.confidence.mapping_confidence,
+                        "classification": v.confidence.classification_confidence,
+                    },
+                },
+            },
+        )
+        db.add(question)
+        db.flush()
+
+        for opt in pq.options:
+            db.add(
+                Option(
+                    id=uuid.uuid4(), question_id=question.id, option_type="text", content=opt.text,
+                    is_correct=(correct_label is not None and opt.label == correct_label),
+                    order_index=opt.order, label=opt.label,
+                )
+            )
+        question_ids[pq.question_number] = question.id
+
+    db.commit()
+
+    return PersistedLocalExtractionResult(
+        question_document_id=q_doc.id, solution_document_id=s_doc.id, test_paper_id=test_paper.id,
+        question_ids=question_ids, skipped_question_numbers=skipped,
+    )
