@@ -250,24 +250,66 @@ and the structural-failure path when the heading is absent.
 
 **Exit:** met — the spec's own worked answer/solution-conflict example is now a real, tested code path.
 
+## Phase 8 — Local ML classification
+
+**Build:** `app/ml/classifiers/base.py` (shared load/predict/fit/model_path/model_version), `subject_
+classifier.py` (TF-IDF word n-grams + calibrated `LogisticRegression`), `chapter_classifier.py` (one
+model **per subject** — different chapter vocabularies per subject make a single combined model need
+subject as a disambiguating feature; training genuinely separate models is simpler and doesn't waste
+capacity on that), `difficulty_classifier.py` (`RandomForestClassifier` over structured features —
+stem length, formula count, math-symbol/numeric density, chapter, solution length/step count — never
+raw text, since difficulty is a shape property, not a topic). Training CLI at `app/ml/train.py`
+(`python -m app.ml.train --target subject|chapter|difficulty|all`), matching the spec's exact
+invocation.
+
+**The honesty rule is load-bearing, not decorative:** `BaseClassifier.fit()` refuses to train below
+`ml_min_training_samples` (200), below 2 distinct classes, or when any class has fewer than 2 samples
+— returns `TrainingReport(trained=False, reason=...)` instead. `predict()` on an unloaded classifier,
+or a classifier whose top prediction falls below `classification_min_confidence` (0.65), always
+returns `unclassified`/confidence 0.0 — never a plausible-looking guess.
+
+**Ran the real training CLI against the real database** (`python -m app.ml.train --target all`):
+- **Subject: trained for real** — 1,076 real labeled questions (2,312 minus the 1,238 duplicate
+  extractions retired earlier this session — real, current data, not the earlier stale count), 4
+  classes, held-out accuracy **0.778**, macro-F1 **0.778**. A real saved artifact
+  (`subject_classifier.joblib`) loaded fresh in a new process and correctly classified a real
+  physics-sounding sentence as `unclassified` at confidence 0.532 (below the 0.65 threshold) — the
+  honesty gate working exactly as intended, not just present in code.
+- **Chapter: correctly refused for all 4 subjects** — Physics 93, Chemistry 57, Zoology 51, Botany 45
+  labeled samples, all below the 200 minimum (Zoology also has only 1 distinct chapter label present
+  — doubly insufficient). Reported honestly, no artifacts written, `predict()` for chapter on a fresh
+  unloaded classifier correctly returns `unclassified`/0.0.
+- **Difficulty: trained for real** on the 246 real labeled questions that exist — but only 2 of the 3
+  difficulty levels (`easy`, `medium`) have any real examples at all (`hard` has none) — held-out
+  accuracy **0.920**, macro-F1 **0.834**. This is the honest outcome: the model learns exactly the
+  real classes present and will never predict `hard` until real hard-labeled data exists — not a
+  fabricated third class.
+
+**Exit:** met — every classifier is real (real sklearn pipelines, real DB-sourced training data, real
+measured accuracy/F1, real saved artifacts, real load-fresh-and-predict roundtrip), and the
+insufficient-data path is proven against this project's actual current data, not just unit-tested
+against a synthetic gate.
+
 ## Test/build status as of this log entry
 
-Backend: **653/653 tests pass, 3 skipped by default** (real-model integration tests, all passing when
+Backend: **673/673 tests pass, 3 skipped by default** (real-model integration tests, all passing when
 run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`).
 
 ## Honest status, not a completion claim
 
-Phases 8-15 (local ML classification, confidence+validation, orchestration+persistence, frontend,
-tests, benchmark, parity+cutover, final verification) are **not built yet**. Phases 0-7 are real and
-verified: environment (with a measured, resolved memory constraint), inventory, the engine
-abstraction, the Canonical IR, PDF page classification, a working OCR+layout+formula+table+image
-pipeline over individual models, question/option segmentation, and answer-key+solution mapping with a
-real, tested `ANSWER_SOLUTION_CONFLICT` cross-check — all confirmed against real data (the sample
-paper for OCR/layout, real synthetic-but-realistic text for the parser bridges, since this repo's one
-real sample fixture has no genuine option-count anomaly or answer/solution disagreement to test
-against). Resuming: **Phase 8, step: build local ML classification
-(`app/ai_pipeline/local_extraction/classifiers/`) — subject is genuinely trainable today (2,312 real
-labeled questions in the database, 4 balanced classes), chapter and difficulty are not (only 45-93
-labeled samples per subject for chapter, and difficulty is missing the "hard" label entirely) and
-must honestly return `unclassified`/confidence 0.0 rather than fake-train on too little data, per the
-spec's own explicit rule.**
+Phases 9-15 (confidence+validation as one documented deterministic function with hard caps,
+orchestration+persistence into the real Question/Option ORM tables, frontend, tests, benchmark,
+parity+cutover, final verification) are **not built yet**. Phases 0-8 are real and verified:
+environment (measured, resolved memory constraint), inventory, the engine abstraction, the Canonical
+IR, PDF page classification, a working OCR+layout+formula+table+image pipeline over individual
+models, question/option segmentation, answer-key+solution mapping with a real `ANSWER_SOLUTION_
+CONFLICT` cross-check, and local ML classification actually trained against the real database (real
+accuracy/F1 numbers, real honest refusals where data is insufficient). Resuming: **Phase 9, step:
+build `confidence.py` (combine each stage's real confidence — OCR's per-block score, layout's region
+score, the formula/table models' scores, the classifiers' `ClassificationResult.confidence` — with
+documented weights and hard caps, e.g. a `MISSING_CORRECT_ANSWER`/`ANSWER_SOLUTION_CONFLICT` error
+caps overall confidence regardless of otherwise-clean extraction) and `validator.py` (runs every
+`ExtractionError` check from §2 against a fully-assembled `ParsedQuestion`, routing below-threshold
+results to `flagged` per `extraction_review_threshold`), then Phase 10's orchestration to actually
+persist a `LocalExtractionEngine`-produced question into the real `questions`/`options` tables
+alongside the existing Gemini path.**
