@@ -149,3 +149,11 @@ class QuestionPaperIngestionJob(Base):
     pages_done: Mapped[int | None] = mapped_column(Integer, nullable=True)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     current_stage: Mapped[str | None] = mapped_column(String, nullable=True)
+    # LOCAL_EXTRACTION_PIPELINE.md Phase 12 — retry support. The original
+    # filenames aren't derivable any other way for a job that failed before
+    # ever creating a SourceDocument row.
+    question_filename: Mapped[str | None] = mapped_column(String, nullable=True)
+    solution_filename: Mapped[str | None] = mapped_column(String, nullable=True)
+    retried_from_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("question_paper_ingestion_jobs.id"), nullable=True
+    )

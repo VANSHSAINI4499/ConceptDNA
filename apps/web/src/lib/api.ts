@@ -503,6 +503,18 @@ export async function getQuestionPaperIngestionJob(
   return res.json();
 }
 
+export async function retryQuestionPaperIngestion(
+  accessToken: string,
+  jobId: string,
+): Promise<QuestionPaperIngestionJob> {
+  const res = await fetch(`${API_BASE_URL}/admin/question-papers/${jobId}/retry`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
 export async function listFailedExtractionJobs(accessToken: string): Promise<ExtractionJob[]> {
   const res = await fetch(`${API_BASE_URL}/admin/jobs/failed`, {
     headers: { Authorization: `Bearer ${accessToken}` },

@@ -95,3 +95,51 @@ def test_run_uses_ocr_pipeline_for_a_scanned_page():
     mock_ocr.assert_called()
     mock_layout.assert_called()
     assert result.question_document.pages[0].source == "scanned"
+
+
+def test_run_isolates_a_single_page_processing_exception_and_reports_partial():
+    """A two-page question paper where page 2's OCR blows up must not take
+    down page 1's real, already-extracted question — job continues, page 2
+    is recorded as PAGE_PROCESSING_FAILED, and (since page 1 produced a real
+    question) the overall status is "partial", not a crash."""
+    doc = fitz.open()
+    p1 = doc.new_page(width=595, height=842)
+    p1.insert_textbox(fitz.Rect(50, 50, 545, 792), "\n".join([
+        "1. What is the SI unit of force?", "(1)Newton", "(2)Joule", "(3)Watt", "(4)Pascal",
+        "Filler text to ensure this page has a substantial real text layer. " * 3,
+    ]), fontsize=10)
+    doc.new_page(width=595, height=842)  # page 2: intentionally blank -> classified non-embedded_text
+    question_pdf = doc.tobytes()
+    solution_pdf = _text_pdf([
+        "(PHYSICS)", "1. (1)", "Hints & Solutions",
+        "1. (1) Newton is the SI unit of force by definition, a standard fact.",
+        "Filler text to ensure this page has a substantial real text layer. " * 3,
+    ])
+
+    with patch("app.ai_pipeline.local_extraction.pipeline.run_ocr", side_effect=RuntimeError("OCR crashed")):
+        result = run(question_pdf, solution_pdf, job_id="job-8", expected_max=1)
+
+    assert result.status == "partial"
+    assert any(
+        e.message and "OCR crashed" in e.message and e.page == 2
+        for e in result.errors
+    )
+    assert [v.question.question_number for v in result.validation.questions] == [1]
+
+
+def test_run_reports_failed_not_partial_when_every_page_fails():
+    """A real edge case distinct from the mixed-success test above: if
+    EVERY page fails, there is no partial success to report — this must be
+    "failed", not "partial" (a bug caught while writing this exact test:
+    the original status logic called any page failure "partial" even with
+    zero surviving questions)."""
+    doc = fitz.open()
+    doc.new_page(width=595, height=842)  # blank -> non-embedded_text -> goes through the mocked-to-fail OCR path
+    question_pdf = doc.tobytes()
+    solution_pdf = _clean_solution_pdf()
+
+    with patch("app.ai_pipeline.local_extraction.pipeline.run_ocr", side_effect=RuntimeError("OCR crashed")):
+        result = run(question_pdf, solution_pdf, job_id="job-9", expected_max=2)
+
+    assert result.status == "failed"
+    assert result.validation.questions == []

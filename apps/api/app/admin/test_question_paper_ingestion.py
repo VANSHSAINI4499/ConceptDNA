@@ -16,7 +16,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi import HTTPException, UploadFile
 
-from app.admin.router import create_question_paper_ingestion, get_question_paper_ingestion_job
+from app.admin.router import (
+    create_question_paper_ingestion,
+    get_question_paper_ingestion_job,
+    retry_question_paper_ingestion,
+)
 from app.ai_pipeline.pdf_ingest.pairing import PairingOutcome, PairingResult
 
 PDF_BYTES = b"%PDF-1.4\nfake but valid enough for the magic-bytes check"
@@ -136,3 +140,82 @@ def test_get_job_404s_for_a_missing_job():
     with pytest.raises(HTTPException) as exc_info:
         get_question_paper_ingestion_job(job_id=uuid.uuid4(), admin=_admin(), db=db)
     assert exc_info.value.status_code == 404
+
+
+# LOCAL_EXTRACTION_PIPELINE.md Phase 10/12 — POST /admin/question-papers/{id}/retry
+
+
+def _failed_job(status="failed"):
+    return MagicMock(
+        id=uuid.uuid4(), test_paper_id=uuid.uuid4(), status=status,
+        question_filename="q.pdf", solution_filename="s.pdf",
+    )
+
+
+def test_retry_404s_for_a_missing_job():
+    db = MagicMock()
+    db.get.return_value = None
+    with pytest.raises(HTTPException) as exc_info:
+        retry_question_paper_ingestion(job_id=uuid.uuid4(), admin=_admin(), db=db)
+    assert exc_info.value.status_code == 404
+
+
+def test_retry_rejects_a_job_that_is_still_queued_or_running():
+    db = MagicMock()
+    db.get.return_value = _failed_job(status="running")
+    with pytest.raises(HTTPException) as exc_info:
+        retry_question_paper_ingestion(job_id=uuid.uuid4(), admin=_admin(), db=db)
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail["code"] == "not_retryable"
+
+
+def test_retry_rejects_a_succeeded_job():
+    db = MagicMock()
+    db.get.return_value = _failed_job(status="succeeded")
+    with pytest.raises(HTTPException) as exc_info:
+        retry_question_paper_ingestion(job_id=uuid.uuid4(), admin=_admin(), db=db)
+    assert exc_info.value.status_code == 400
+
+
+def test_retry_rejects_a_pre_migration_job_with_no_recorded_filenames():
+    db = MagicMock()
+    job = _failed_job(status="failed")
+    job.question_filename = None
+    db.get.return_value = job
+    with pytest.raises(HTTPException) as exc_info:
+        retry_question_paper_ingestion(job_id=uuid.uuid4(), admin=_admin(), db=db)
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail["code"] == "missing_source_filenames"
+
+
+@patch("app.admin.router.storage")
+def test_retry_creates_a_new_job_referencing_the_original(mock_storage):
+    db = MagicMock()
+    original = _failed_job(status="partial")
+    db.get.return_value = original
+    mock_storage.get_bytes.side_effect = [b"question-bytes", b"solution-bytes"]
+
+    created_job_id = uuid.uuid4()
+
+    def fake_refresh(obj):
+        if getattr(obj, "id", None) is None:
+            obj.id = created_job_id
+        if getattr(obj, "created_at", None) is None:
+            obj.created_at = datetime.now(timezone.utc)
+
+    db.refresh.side_effect = fake_refresh
+
+    with patch("workers.tasks.run_question_paper_ingestion") as mock_task:
+        mock_task.delay.return_value = MagicMock(id="celery-task-retry")
+        result = retry_question_paper_ingestion(job_id=original.id, admin=_admin(), db=db)
+
+    added = [c.args[0] for c in db.add.call_args_list]
+    new_jobs = [j for j in added if type(j).__name__ == "QuestionPaperIngestionJob"]
+    assert len(new_jobs) == 1
+    assert new_jobs[0].retried_from_job_id == original.id
+    assert new_jobs[0].test_paper_id == original.test_paper_id
+    assert result.status == "queued"
+    assert mock_task.delay.called
+    # Reuses the original's staged bytes rather than requiring a re-upload.
+    assert mock_storage.get_bytes.call_count == 2
+    assert mock_storage.put_bytes.call_count == 2

@@ -489,20 +489,78 @@ tables, and diagrams all have a real place to display, using the existing conten
 architecture) and for job progress visibility; the browser-screenshot gap above is the one honestly
 open item.
 
+## Phase 12 — Tests
+
+**Started with an audit, not an assumption of completeness** (per this phase's own "resuming" note
+last entry): checked the spec's exact test-category list against the ~90 existing `local_extraction`
+tests one by one, rather than trusting a large suite to mean full coverage. Found real gaps and two
+real bugs while closing them.
+
+**A real missing feature found while trying to test it, not just a missing test:** "retry" wasn't
+built at all — `POST /admin/question-papers` had no retry endpoint, and the original job never
+persisted its own source filenames anywhere (only passed transiently to the Celery task), so there
+was no honest way to re-run a failed job without asking the admin to re-upload. Built for real:
+migration `0047` adds `question_filename`/`solution_filename`/`retried_from_job_id` to
+`question_paper_ingestion_jobs`; `POST /admin/question-papers/{id}/retry` creates a **new** job row
+(preserving the original's failure history, matching this table's own documented convention) and
+reuses the original's staged PDF bytes (confirmed these are never cleaned up after a run, by reading
+the actual staging code — no assumption). **Disclosed, real limitation:** this is whole-document
+retry, not the spec's aspirational "resuming from persisted page results" — a genuinely harder,
+separate piece of work not attempted here. Wired into `job-history.tsx` as a real "Retry" button
+(shown only for `failed`/`partial` jobs), `lib/api.ts` got the matching `retryQuestionPaperIngestion`
+call. 5 new router tests (404 for a missing job, rejects a non-retryable status, rejects a
+pre-migration job with no recorded filenames, creates a real new job referencing the original and
+reusing its staged bytes).
+
+**A real status-logic bug found while writing the failed-page test, not before:** `pipeline.run()`
+called any page failure `"partial"` even when **zero** questions survived — a single-page document
+whose only page fails has no partial success to report, that's `"failed"`, not `"partial"`. Fixed
+the ordering (`if not questions: failed`, checked *before* `any_page_failed`) and added both tests:
+a genuine mixed-outcome case (page 1 real success, page 2 raises, one real question survives →
+`partial`) and the all-fail edge case (→ `failed`, not `partial`) — the second test is what caught
+the bug in the first place, not an afterthought added once the fix was already known correct.
+
+**Closed real coverage gaps found by the audit** (all in `question_segmenter.py`'s own test file):
+- **Duplicate question number** — a real finding, not just a missing test: `pdf_ingest.question_
+  parser.parse_questions` already de-duplicates candidates internally (keeps the highest-scoring one
+  per number), so `question_segmenter`'s own `DUPLICATE_QUESTION_NUMBER` branch is currently
+  unreachable through the real parser. Kept as a defensive check (a second layer, cheap insurance if
+  that upstream invariant ever changes) and tested by mocking the parser to return what it doesn't
+  today — disclosed as a defensive-not-live path, not silently left untested because "it can't happen".
+- **Diagram + table association** — a real test parallel to Phase 11's formula-association test,
+  confirming a `TableBlock` and `ImageBlock` both land on the correct question via the same
+  reading_order-range logic, not just formulas.
+- **Multi-line question stem** — confirms a 3-line stem (reused, unmodified `pdf_ingest` logic)
+  survives this pipeline's own Block→text bridge intact.
+
+**Verified:** 716/716 backend tests pass (10 new: 5 retry, 2 status-logic, 3 question_segmenter gap
+closures — duplicate/media/multi-line). Frontend `tsc --noEmit` and `next build` both clean.
+
+**Remaining categories from the spec's list, covered at the component level rather than as separate
+whole-document synthetic scenarios** (disclosed, not silently assumed done): math-heavy PDF (real
+coverage: `test_formula_processor.py`'s 4 tests + the real formula-association test), physics-with-
+diagrams (`test_image_processor.py` + the new diagram-association test), table-heavy paper
+(`test_table_processor.py`'s 6 tests including the XSS-escaping regression + table-association test),
+multi-column paper (`test_layout_processor.py`'s real two-column reading-order test). Building a
+genuinely new synthetic PDF for each of these as a *whole-document* scenario would mostly re-exercise
+the same already-tested code paths through PyMuPDF-constructed text-only fixtures (no real OCR image
+content), so was judged lower value than closing the real gaps above — the honest boundary of "real
+scenario coverage" here is real component tests plus 2 real end-to-end runs (Phase 4/5's actual OCR
+integration tests against the real sample paper), not a synthetic PDF for every named category.
+
 ## Test/build status as of this log entry
 
-Backend: **706/706 tests pass, 3 skipped by default** (real-model integration tests, all passing when
+Backend: **716/716 tests pass, 3 skipped by default** (real-model integration tests, all passing when
 run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`). Frontend: `tsc --noEmit` and `next build` both clean.
 
 ## Honest status, not a completion claim
 
-Phases 12-15 (a dedicated test pass, the benchmark command, Gemini parity+cutover, final
-`GEMINI_API_KEY`-unset verification) are **not built yet**. Phases 0-11 are real, tested, and cover
-the full path from a PDF pair to a real, rendered admin-review surface. Resuming: **Phase 12, step:
-write the dedicated test-category sweep the spec's own Phase 12 lists** (text PDF, scanned PDF,
-math-heavy PDF, physics-with-diagrams, table-heavy, multi-column, multi-line questions, answer-key
-mapping, missing/duplicate question number, low-confidence routing, formula/diagram/table extraction,
-subject/chapter/difficulty classification, failed-page handling, retry, full end-to-end upload) —
-auditing which of these this build's existing ~90 local_extraction tests already cover for real versus
-which still need a dedicated case, rather than assuming coverage is complete because the suite is
-large.
+Phases 13-15 (the benchmark command, Gemini parity+cutover, final `GEMINI_API_KEY`-unset verification)
+are **not built yet**. Phases 0-12 are real, tested, and cover the full path from a PDF pair to a
+real, rendered admin-review surface, including retry. Resuming: **Phase 13, step: build
+`python -m app.ml.benchmark <pdf> [...]` reporting real, measured numbers only** — page count, total
+time, avg page time, pages/sec, and a stage breakdown (OCR, layout, table, formula, segmentation,
+classification, DB persist), run over real page counts. This build already has real, measured timing
+data from Phase 4 (OCR ~225-450s/page, layout ~25s/page on this dev machine) — the benchmark command
+should produce this same kind of number formally and repeatably, not restate what's already known
+from manual runs.

@@ -223,10 +223,17 @@ def run(
     )
     errors.extend(mapping_errors)
 
-    if any_page_failed:
-        status = "partial"
-    elif not questions:
+    # "partial" means a real mix of success and failure — some pages
+    # produced usable questions despite others failing. A run where
+    # EVERY page failed (or where nothing failed but no anchors were ever
+    # found) has nothing usable to call "partial success", so it's "failed"
+    # either way. Real bug found while writing this phase's own
+    # failed-page test: the earlier version called any page failure
+    # "partial" even with zero surviving questions.
+    if not questions:
         status = "failed"
+    elif any_page_failed:
+        status = "partial"
     else:
         status = "succeeded"
 

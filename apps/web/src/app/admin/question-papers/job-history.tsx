@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { QuestionPaperIngestionJob, QuestionPaperIngestionJobStatus } from "@conceptdna/shared-types";
-import { listQuestionPaperIngestionJobs } from "@/lib/api";
+import { ApiError, listQuestionPaperIngestionJobs, retryQuestionPaperIngestion } from "@/lib/api";
 import Badge from "@/components/Badge";
+import Button from "@/components/Button";
 import { Card, CardHeader, CardTitle } from "@/components/Card";
 
 // LOCAL_EXTRACTION_PIPELINE.md Phase 10/11 — "partial" (some pages of a
@@ -29,7 +30,22 @@ export default function JobHistory({
   accessToken: string;
 }) {
   const [jobs, setJobs] = useState(initialJobs);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [retryError, setRetryError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  async function handleRetry(jobId: string) {
+    setRetryError(null);
+    setRetryingId(jobId);
+    try {
+      const newJob = await retryQuestionPaperIngestion(accessToken, jobId);
+      setJobs((prev) => [newJob, ...prev]);
+    } catch (err) {
+      setRetryError(err instanceof ApiError ? err.message : "Could not retry this job.");
+    } finally {
+      setRetryingId(null);
+    }
+  }
 
   useEffect(() => {
     if (pollRef.current) clearInterval(pollRef.current);
@@ -55,18 +71,20 @@ export default function JobHistory({
           <CardTitle as="h3" className="text-base">Past ingestion jobs</CardTitle>
         </CardHeader>
       </div>
+      {retryError && <p className="px-6 pb-2 text-xs text-signal">{retryError}</p>}
       <table className="w-full text-left text-sm">
         <thead>
           <tr className="border-b border-ink-60/15 text-ink-60 font-mono text-xs">
             <th className="py-2 px-6 font-normal">Status</th>
             <th className="py-2 font-normal">Questions</th>
             <th className="py-2 px-6 font-normal">Created</th>
+            <th className="py-2 px-6 font-normal" />
           </tr>
         </thead>
         <tbody className="divide-y divide-ink-60/10">
           {jobs.length === 0 && (
             <tr>
-              <td colSpan={3} className="py-6 px-6 text-ink-60">
+              <td colSpan={4} className="py-6 px-6 text-ink-60">
                 No question-paper ingestion jobs yet.
               </td>
             </tr>
@@ -86,6 +104,18 @@ export default function JobHistory({
               </td>
               <td className="py-3 font-mono text-ink-60">{j.report?.total_questions ?? "—"}</td>
               <td className="py-3 px-6 text-ink-60">{new Date(j.created_at).toLocaleString("en-US")}</td>
+              <td className="py-3 px-6">
+                {(j.status === "failed" || j.status === "partial") && (
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    loading={retryingId === j.id}
+                    onClick={() => void handleRetry(j.id)}
+                  >
+                    Retry
+                  </Button>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

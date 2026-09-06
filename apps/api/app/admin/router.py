@@ -958,7 +958,10 @@ async def create_question_paper_ingestion(
     db.add(test_paper)
     db.flush()
 
-    job = QuestionPaperIngestionJob(id=job_id, test_paper_id=test_paper.id, status="queued")
+    job = QuestionPaperIngestionJob(
+        id=job_id, test_paper_id=test_paper.id, status="queued",
+        question_filename=question_filename, solution_filename=solution_filename,
+    )
     db.add(job)
     db.commit()
     db.refresh(job)
@@ -973,6 +976,71 @@ async def create_question_paper_ingestion(
     db.refresh(job)
 
     return _question_paper_job_response(job)
+
+
+@router.post("/question-papers/{job_id}/retry", response_model=QuestionPaperIngestionJobResponse, status_code=201)
+def retry_question_paper_ingestion(
+    job_id: uuid.UUID,
+    admin: Profile = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> QuestionPaperIngestionJobResponse:
+    """LOCAL_EXTRACTION_PIPELINE.md Phase 10/12 — re-enqueues a failed or
+    partial job as a brand-new job row (preserving the original's failure
+    history, matching this table's own "retriable, failure-history-
+    preserving" convention — see QuestionPaperIngestionJob's docstring),
+    reusing the original's staged PDF bytes so the admin never re-uploads.
+
+    Disclosed, real limitation: this reprocesses the **whole** document
+    again — it does not resume from already-persisted per-page results
+    (the spec's own "ideally resuming..." is aspirational; whole-document
+    retry is what's actually built).
+    """
+    original = db.get(QuestionPaperIngestionJob, job_id)
+    if original is None:
+        raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such job."})
+    if original.status not in ("failed", "partial"):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "not_retryable",
+                "message": f"Job status is {original.status!r} — only a failed or partial job can be retried.",
+            },
+        )
+    if not original.question_filename or not original.solution_filename:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "missing_source_filenames",
+                "message": "This job predates retry support and has no recorded source filenames.",
+            },
+        )
+
+    question_bytes = storage.get_bytes(staging_key(original.id, "question"))
+    solution_bytes = storage.get_bytes(staging_key(original.id, "solution"))
+
+    new_job_id = uuid.uuid4()
+    storage.put_bytes(staging_key(new_job_id, "question"), question_bytes, "application/pdf")
+    storage.put_bytes(staging_key(new_job_id, "solution"), solution_bytes, "application/pdf")
+
+    new_job = QuestionPaperIngestionJob(
+        id=new_job_id, test_paper_id=original.test_paper_id, status="queued",
+        question_filename=original.question_filename, solution_filename=original.solution_filename,
+        retried_from_job_id=original.id,
+    )
+    db.add(new_job)
+    db.commit()
+    db.refresh(new_job)
+
+    from workers.tasks import run_question_paper_ingestion
+
+    async_result = run_question_paper_ingestion.delay(
+        str(new_job.id), original.question_filename, original.solution_filename, str(admin.id)
+    )
+    new_job.celery_task_id = async_result.id
+    db.commit()
+    db.refresh(new_job)
+
+    return _question_paper_job_response(new_job)
 
 
 @router.get("/question-papers", response_model=list[QuestionPaperIngestionJobResponse])
