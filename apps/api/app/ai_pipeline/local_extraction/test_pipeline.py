@@ -95,6 +95,88 @@ def test_run_returns_failed_status_on_invalid_pdf():
     assert result.question_document.page_count == 0
 
 
+@patch("app.ai_pipeline.local_extraction.pipeline.DifficultyClassifier")
+@patch("app.ai_pipeline.local_extraction.pipeline.ChapterClassifier")
+@patch("app.ai_pipeline.local_extraction.pipeline.SubjectClassifier")
+def test_run_predicts_chapter_and_difficulty_when_subject_and_models_are_available(
+    mock_subject_cls, mock_chapter_cls, mock_difficulty_cls,
+):
+    """LOCAL_EXTRACTION_PIPELINE.md — chapter/difficulty wired in after
+    Phase 15's live verification found they were built (Phase 8) but never
+    called from the live pipeline. Chapter needs subject first (one model
+    per subject); difficulty is a single model over structured features."""
+    from types import SimpleNamespace
+
+    mock_subject_cls.return_value.load.return_value = True
+    mock_subject_cls.return_value.predict.return_value = SimpleNamespace(label="Physics", confidence=0.9)
+
+    mock_chapter_cls.return_value.load.return_value = True
+    mock_chapter_cls.return_value.predict.return_value = SimpleNamespace(label="Units and Measurements", confidence=0.8)
+
+    mock_difficulty_cls.return_value.load.return_value = True
+    mock_difficulty_cls.return_value.predict.return_value = SimpleNamespace(label="easy", confidence=0.7)
+
+    question_pdf = _clean_question_pdf()
+    solution_pdf = _clean_solution_pdf()
+    result = run(question_pdf, solution_pdf, job_id="job-chapter-difficulty", expected_max=2)
+
+    assert result.subject_predictions == {1: "Physics", 2: "Physics"}
+    assert result.chapter_predictions == {1: "Units and Measurements", 2: "Units and Measurements"}
+    assert result.difficulty_predictions == {1: "easy", 2: "easy"}
+    assert result.chapter_confidence == {1: 0.8, 2: 0.8}
+    assert result.difficulty_confidence == {1: 0.7, 2: 0.7}
+    # ChapterClassifier is instantiated once per SUBJECT seen (one model per
+    # subject, app/ml/classifiers/chapter_classifier.py), not once per question.
+    mock_chapter_cls.assert_called_once_with("Physics")
+
+
+@patch("app.ai_pipeline.local_extraction.pipeline.DifficultyClassifier")
+@patch("app.ai_pipeline.local_extraction.pipeline.ChapterClassifier")
+@patch("app.ai_pipeline.local_extraction.pipeline.SubjectClassifier")
+def test_run_skips_chapter_when_no_subject_was_predicted(mock_subject_cls, mock_chapter_cls, mock_difficulty_cls):
+    from types import SimpleNamespace
+
+    mock_subject_cls.return_value.load.return_value = True
+    mock_subject_cls.return_value.predict.return_value = SimpleNamespace(label="unclassified", confidence=0.1)
+    mock_difficulty_cls.return_value.load.return_value = False
+
+    question_pdf = _clean_question_pdf()
+    solution_pdf = _clean_solution_pdf()
+    result = run(question_pdf, solution_pdf, job_id="job-no-subject", expected_max=2)
+
+    assert result.subject_predictions == {}
+    assert result.chapter_predictions == {}
+    # No subject -> no subject group -> ChapterClassifier is never even
+    # instantiated, not just "instantiated but predicts unclassified".
+    mock_chapter_cls.assert_not_called()
+
+
+@patch("app.ai_pipeline.local_extraction.pipeline.DifficultyClassifier")
+@patch("app.ai_pipeline.local_extraction.pipeline.ChapterClassifier")
+@patch("app.ai_pipeline.local_extraction.pipeline.SubjectClassifier")
+def test_run_leaves_chapter_and_difficulty_empty_when_no_model_is_loadable(
+    mock_subject_cls, mock_chapter_cls, mock_difficulty_cls,
+):
+    """Honest 'no model yet' behavior — matches subject's own convention:
+    never a guess when nothing trained is available to load."""
+    from types import SimpleNamespace
+
+    mock_subject_cls.return_value.load.return_value = True
+    mock_subject_cls.return_value.predict.return_value = SimpleNamespace(label="Physics", confidence=0.9)
+    mock_chapter_cls.return_value.load.return_value = False
+    mock_difficulty_cls.return_value.load.return_value = False
+
+    question_pdf = _clean_question_pdf()
+    solution_pdf = _clean_solution_pdf()
+    result = run(question_pdf, solution_pdf, job_id="job-no-models", expected_max=2)
+
+    assert result.subject_predictions == {1: "Physics", 2: "Physics"}
+    assert result.chapter_predictions == {}
+    assert result.difficulty_predictions == {}
+    mock_chapter_cls.return_value.predict.assert_not_called()
+    mock_difficulty_cls.return_value.predict.assert_not_called()
+
+
 def test_run_marks_partial_when_hints_heading_is_missing():
     question_pdf = _clean_question_pdf()
     solution_pdf = _text_pdf(["(PHYSICS)", "1. (1)", "2. (2)", "No hints heading anywhere in here at all."])

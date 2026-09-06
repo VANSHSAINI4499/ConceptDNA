@@ -146,6 +146,64 @@ def test_explanation_is_persisted_where_the_student_read_path_expects_it(mock_pu
 
 
 @patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_chapter_and_difficulty_predictions_are_persisted_on_the_question(mock_put_bytes, real_pipeline_result):
+    """Real bug found via Phase 15's live verification: chapter/difficulty
+    were computed nowhere in the live pipeline before, so these two columns
+    were always NULL for every local-engine question regardless of what
+    pipeline.run() actually predicted. Mutating the real pipeline result's
+    prediction dicts directly (rather than mocking the classifiers) keeps
+    this test focused on persist.py's own wiring, which doesn't care how
+    the predictions were produced — only that it reads them correctly."""
+    result, q_pdf, s_pdf = real_pipeline_result
+    result.chapter_predictions = {1: "Units and Measurements", 2: "Work, Energy and Power"}
+    result.difficulty_predictions = {1: "easy", 2: "medium"}
+    result.chapter_confidence = {1: 0.81, 2: 0.77}
+    result.difficulty_confidence = {1: 0.66, 2: 0.71}
+    db = _mock_db()
+
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+    )
+
+    from app.questions.models import Question
+
+    questions = {
+        q.question_number: q
+        for q in (c.args[0] for c in db.add.call_args_list)
+        if isinstance(q, Question)
+    }
+    assert questions[1].chapter == "Units and Measurements"
+    assert questions[2].chapter == "Work, Energy and Power"
+    assert questions[1].difficulty == "easy"
+    assert questions[2].difficulty == "medium"
+    assert questions[1].extra["local_extraction"]["chapter_confidence"] == 0.81
+    assert questions[1].extra["local_extraction"]["difficulty_confidence"] == 0.66
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_chapter_and_difficulty_stay_none_when_the_pipeline_predicted_nothing(mock_put_bytes, real_pipeline_result):
+    """The honest default — no trained chapter model exists yet in this
+    real dev environment (see docs/EXTRACTION_BUILD_LOG.md Phase 8/15), so
+    the real, unmocked pipeline run this fixture produces never predicts a
+    chapter; persist.py must not invent one."""
+    result, q_pdf, s_pdf = real_pipeline_result
+    db = _mock_db()
+
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+    )
+
+    from app.questions.models import Question
+
+    questions = [c.args[0] for c in db.add.call_args_list if isinstance(c.args[0], Question)]
+    assert all(q.chapter is None for q in questions)
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
 def test_local_extraction_metadata_is_recorded_in_extra(mock_put_bytes, real_pipeline_result):
     result, q_pdf, s_pdf = real_pipeline_result
     db = _mock_db()

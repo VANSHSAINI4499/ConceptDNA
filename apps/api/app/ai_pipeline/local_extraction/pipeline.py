@@ -32,7 +32,10 @@ from app.ai_pipeline.local_extraction.question_segmenter import segment_question
 from app.ai_pipeline.local_extraction.table_processor import recognize_table
 from app.ai_pipeline.local_extraction.validator import ValidationSummary, validate_questions
 from app.ai_pipeline.renderer import render_page
+from app.ml.classifiers.chapter_classifier import ChapterClassifier
+from app.ml.classifiers.difficulty_classifier import DifficultyClassifier
 from app.ml.classifiers.subject_classifier import SubjectClassifier
+from app.ml.features import build_difficulty_features
 
 
 @dataclass
@@ -63,6 +66,16 @@ class PipelineResult:
     correct_answers: dict[int, str] = field(default_factory=dict)
     explanations: dict[int, str] = field(default_factory=dict)
     subject_predictions: dict[int, str] = field(default_factory=dict)
+    # Chapter needs a predicted subject first (ChapterClassifier is one
+    # model per subject — see app/ml/classifiers/chapter_classifier.py), so
+    # a question with no subject_prediction never gets a chapter one either.
+    # Difficulty has no such dependency on its own model, but its features
+    # include `chapter` (see app/ml/features.py), so it still benefits from
+    # running after chapter is known.
+    chapter_predictions: dict[int, str] = field(default_factory=dict)
+    difficulty_predictions: dict[int, str] = field(default_factory=dict)
+    chapter_confidence: dict[int, float] = field(default_factory=dict)
+    difficulty_confidence: dict[int, float] = field(default_factory=dict)
     # Real wall-clock seconds for the document-level stages (everything not
     # already broken down per-page in page_results[*].stage_seconds).
     stage_seconds: dict[str, float] = field(default_factory=dict)
@@ -265,6 +278,48 @@ def run(
             classification_confidence[q.question_number] = result.confidence
             if result.label != "unclassified":
                 subject_predictions[q.question_number] = result.label
+
+    # Chapter — one model per subject (app/ml/classifiers/chapter_classifier.py),
+    # so only questions with a real subject_prediction are even candidates;
+    # a subject with no trained chapter model yet is skipped entirely rather
+    # than guessing, matching subject's own "unclassified, not a guess" rule.
+    chapter_predictions: dict[int, str] = {}
+    chapter_confidence: dict[int, float] = {}
+    questions_by_subject: dict[str, list] = {}
+    for q in questions:
+        subject = subject_predictions.get(q.question_number)
+        if subject:
+            questions_by_subject.setdefault(subject, []).append(q)
+    for subject, subject_questions in questions_by_subject.items():
+        chapter_classifier = ChapterClassifier(subject)
+        if not chapter_classifier.load():
+            continue
+        for q in subject_questions:
+            result = chapter_classifier.predict(q.stem)
+            chapter_confidence[q.question_number] = result.confidence
+            if result.label != "unclassified":
+                chapter_predictions[q.question_number] = result.label
+
+    # Difficulty — a single model over structured features (never raw text),
+    # including whatever chapter was just predicted above (chapter_predictions
+    # is empty for a question this loop hasn't reached yet, which the shared
+    # feature builder treats as "no chapter known", same as a historical row
+    # with chapter=None).
+    difficulty_predictions: dict[int, str] = {}
+    difficulty_confidence: dict[int, float] = {}
+    difficulty_classifier = DifficultyClassifier()
+    if difficulty_classifier.load():
+        for q in questions:
+            features = build_difficulty_features(
+                stem=q.stem, option_count=len(q.options),
+                explanation=explanations.get(q.question_number),
+                chapter=chapter_predictions.get(q.question_number),
+                has_table=bool(q.tables), has_diagram=bool(q.images),
+            )
+            result = difficulty_classifier.predict(features)
+            difficulty_confidence[q.question_number] = result.confidence
+            if result.label != "unclassified":
+                difficulty_predictions[q.question_number] = result.label
     doc_stage_seconds["classification"] += time.perf_counter() - t0
 
     page_ocr_confidence = {r.page.page_number: r.ocr_confidence for r in page_results}
@@ -302,5 +357,7 @@ def run(
         question_document=question_document, solution_document=solution_document,
         page_results=page_results, validation=validation, errors=errors, status=status,
         correct_answers=correct_answers, explanations=explanations, subject_predictions=subject_predictions,
+        chapter_predictions=chapter_predictions, difficulty_predictions=difficulty_predictions,
+        chapter_confidence=chapter_confidence, difficulty_confidence=difficulty_confidence,
         stage_seconds=dict(doc_stage_seconds),
     )

@@ -14,6 +14,14 @@ is high enough to skip admin approval. `validator.py`'s "flagged" vs.
 "validated" distinction is real but lives in `extra["local_extraction"]`,
 not in the `Question.status` lifecycle column — those are different axes
 (admin review state vs. this pipeline's own quality signal).
+
+`subject`/`chapter`/`difficulty` all come from `pipeline.py`'s real,
+trained local classifiers (`app/ml/classifiers/`, wired in after Phase 15's
+live verification) — `chapter`/`difficulty` were previously computed
+nowhere in the live pipeline and always persisted as NULL; they are real
+per-question predictions now, honestly `None` only when no trained model
+was loadable or the classifier itself abstained (confidence below
+`classification_min_confidence`), never a guess.
 """
 
 from __future__ import annotations
@@ -177,6 +185,8 @@ def persist_local_extraction(
 
         explanation = result.explanations.get(pq.question_number, "")
         subject = result.subject_predictions.get(pq.question_number)
+        chapter = result.chapter_predictions.get(pq.question_number)
+        difficulty = result.difficulty_predictions.get(pq.question_number)
         correct_label = result.correct_answers.get(pq.question_number)
 
         question = Question(
@@ -186,6 +196,8 @@ def persist_local_extraction(
             # 4-option MCQ, regardless of stem style.
             question_type="single_correct",
             subject=subject,
+            chapter=chapter,
+            difficulty=difficulty,
             standard=admin_selected_standard,
             question_number=pq.question_number,
             stem_text=pq.stem or None,
@@ -210,6 +222,14 @@ def persist_local_extraction(
                         for e in v.errors
                     ],
                     "is_duplicate": v.is_duplicate,
+                    # Chapter/difficulty confidence, kept alongside the
+                    # existing subject-only classification_confidence column
+                    # (unchanged meaning — validator.py/confidence.py's
+                    # overall-confidence composite already reads that column
+                    # specifically) rather than touching it, since these two
+                    # classifiers were wired in after that contract existed.
+                    "chapter_confidence": result.chapter_confidence.get(pq.question_number),
+                    "difficulty_confidence": result.difficulty_confidence.get(pq.question_number),
                     "confidence_breakdown": {
                         "text": v.confidence.text_confidence,
                         "option": v.confidence.option_confidence,

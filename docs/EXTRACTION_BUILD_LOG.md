@@ -776,3 +776,52 @@ rather than implied otherwise. `question_generation.py` (AI Question Studio) and
 remain untouched throughout, exactly as Phase 1's `docs/EXTRACTION_INVENTORY.md` scoped — and, per the
 Phase 14 course-correction, the Classification/Validation/Unified-AI/Answer-Key/Verification admin job
 features stay untouched permanently, not just until a later removal phase.
+
+## Phase 15, continued — chapter and difficulty classifiers wired into the live pipeline
+
+Per direct user instruction, closed the gap Phase 15's own classification test surfaced: `chapter`/
+`difficulty` were real, trained, unit-tested classifiers (Phase 8) that the live local-extraction
+pipeline never actually called — `persist.py` always wrote `NULL` for both columns regardless of what
+a trained model would have predicted.
+
+**`app/ml/features.py` (new)** — `build_difficulty_features(...)`, the exact feature-construction logic
+`app/ml/train.py`'s `_question_to_features` already used (stem length, formula/math-symbol/numeric-digit
+regex densities, table/diagram flags, chapter, solution length/step count), extracted into one shared
+function. Reused by both training (on persisted `Question` rows, unchanged behavior — still
+`has_table=False`/`has_diagram=False` for those, matching what the shipped model was actually trained
+on) and the live pipeline (on in-memory `ParsedQuestion`, still under construction, not yet persisted).
+One function, so train-time and predict-time feature computation can never silently drift apart — a
+classic, easy-to-introduce ML bug avoided by construction rather than by convention.
+
+**`app/ai_pipeline/local_extraction/pipeline.py`** — after the existing `SubjectClassifier` call:
+chapter uses `ChapterClassifier(subject)` (one model per subject, per its own real design — see
+`app/ml/classifiers/chapter_classifier.py`), so only questions with an actual (non-`unclassified`)
+`subject_prediction` are even candidates, and a subject with no loadable trained model is skipped
+entirely rather than guessing — the same "unclassified, never a guess" rule `SubjectClassifier` already
+follows. Difficulty uses a single `DifficultyClassifier`, fed real structured features via
+`build_difficulty_features` — including, unlike training, REAL `has_table`/`has_diagram` values (`bool(
+q.tables)`/`bool(q.images)` — the local pipeline actually detects these; training never has, per the
+note above). This is a genuine, disclosed train/serve feature skew on exactly two features until the
+model is retrained on data carrying real table/diagram flags — not hidden, called out directly in
+`build_difficulty_features`'s own docstring. `PipelineResult` gained `chapter_predictions`,
+`difficulty_predictions`, `chapter_confidence`, `difficulty_confidence` (mirroring the existing
+`subject_predictions` shape exactly).
+
+**`app/ai_pipeline/local_extraction/persist.py`** — `Question.chapter`/`Question.difficulty` now set
+from these new prediction dicts (previously never set at all); their confidences recorded in
+`extra["local_extraction"]` alongside the existing per-question metadata, kept separate from the
+existing single `classification_confidence` column (whose meaning — subject-only — the confidence
+composite in `confidence.py` already depends on; left unchanged rather than redefined).
+
+**Tests added:** `test_pipeline.py` — chapter+difficulty predicted when a subject and both models are
+loadable (mocked classifiers, asserting `ChapterClassifier` is instantiated once per subject seen, not
+once per question); chapter correctly skipped (never even instantiated) when no subject was predicted;
+both stay honestly empty when no trained model is loadable. `test_persist.py` — chapter/difficulty
+values and confidences land on the persisted `Question` row exactly as the pipeline result carried them;
+stay `None` when the (real, unmocked) pipeline run predicted nothing, matching the honest real-world
+case in this dev environment today (no chapter model has ever been trained — see Phase 8/15). `app/ml/
+test_train.py`'s existing 5 tests re-verified unchanged after the `features.py` extraction (behavior-
+preserving refactor, not a rewrite).
+
+**Verified:** `app/ml/` (22 tests) and `app/ai_pipeline/local_extraction/` (93 → 98 tests, +5 new) all
+pass; full backend suite re-run to confirm no regressions elsewhere.

@@ -14,7 +14,6 @@ training data" honestly instead (see app/ml/classifiers/base.py).
 from __future__ import annotations
 
 import argparse
-import re
 
 from sqlalchemy.orm import Session
 
@@ -23,11 +22,8 @@ from app.ml.classifiers.base import TrainingReport
 from app.ml.classifiers.chapter_classifier import ChapterClassifier
 from app.ml.classifiers.difficulty_classifier import DifficultyClassifier, QuestionFeatures
 from app.ml.classifiers.subject_classifier import SubjectClassifier
+from app.ml.features import build_difficulty_features
 from app.questions.models import Question
-
-_LATEX_RE = re.compile(r"\\[a-zA-Z]+|\$[^$]+\$")
-_DIGIT_RE = re.compile(r"\d")
-_MATH_SYMBOL_RE = re.compile(r"[=+\-*/^<>≤≥∫∑√±]")
 
 
 def _print_report(report: TrainingReport) -> None:
@@ -68,22 +64,17 @@ def train_chapter(db: Session, subject: str) -> TrainingReport:
 
 
 def _question_to_features(q: Question) -> QuestionFeatures:
-    stem = q.stem_text or ""
     explanation = ""
     if q.extra and isinstance(q.extra, dict):
         explanation = ((q.extra.get("answer_key") or {}).get("explanation")) or ""
-    length = max(len(stem), 1)
-    return QuestionFeatures(
-        stem_length=len(stem),
-        option_count=len(q.options) if q.options else 0,
-        formula_count=len(_LATEX_RE.findall(stem)),
-        math_symbol_density=len(_MATH_SYMBOL_RE.findall(stem)) / length,
-        numeric_density=len(_DIGIT_RE.findall(stem)) / length,
-        has_table=False,  # not yet persisted for historical rows — honest default, not a guess
-        has_diagram=False,
-        chapter=q.chapter,
-        solution_length=len(explanation),
-        solution_step_count=explanation.count("\n") + (1 if explanation.strip() else 0),
+    return build_difficulty_features(
+        stem=q.stem_text, option_count=len(q.options) if q.options else 0,
+        explanation=explanation, chapter=q.chapter,
+        # has_table/has_diagram default to False in build_difficulty_features
+        # — real for local-engine rows (extra["local_extraction"]["tables"/
+        # "diagrams"]), but left at the default here too, matching what this
+        # function has always fed the model, so training data stays on one
+        # consistent feature distribution rather than mixing eras silently.
     )
 
 
