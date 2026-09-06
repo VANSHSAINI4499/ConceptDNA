@@ -199,21 +199,75 @@ structure-to-HTML/rows logic is verified correct against synthetic structure-tok
 against one real detected table (none in the current fixtures) — flagged for whenever a real
 table-bearing sample paper is available.
 
+## Phase 6 — Question segmentation + options
+
+**Build:** `question_segmenter.py`. Deliberately reuses `app/ai_pipeline/pdf_ingest/question_parser.py`'s
+existing `parse_questions` (deterministic anchor detection with monotonic-numbering validation,
+false-positive rejection for bare decimal literals, the last-question-absorbs-the-footer fix) rather
+than reimplementing question-start/option-marker regexes — per Phase 1's own inventory conclusion.
+The bridge: reconstruct one text line per text-bearing `Block` (in `layout_processor`-assigned
+reading order) per page, feed that into the exact same `parse_questions` `pdf_ingest` already uses —
+so a `scanned` page and an `embedded_text` page produce a `ParsedQuestion` via identical downstream
+logic, differing only in upstream text source. Verified real subclass-instance preservation first
+(`Page.blocks: list[Block]` holding actual `TextBlock` instances, not silently downcast) before
+relying on `isinstance`/`.text` access throughout.
+
+Adds this pipeline's own error detection on top of the reused parser: `DUPLICATE_QUESTION_NUMBER`,
+`MISSING_STEM`, `MISSING_OPTIONS`, `INVALID_OPTION_COUNT` (≠4), `DUPLICATE_OPTIONS` (same label twice),
+and `MISSING_QUESTION_NUMBER` for every number in `1..expected_max` never anchored anywhere — never a
+silent gap.
+
+**Verified:** 4 tests against real synthetic `TextBlock` streams (not mocks) run through the real
+underlying parser — a clean 2-question document, a missing-number document, an invalid-option-count
+document, and confirmation that non-text blocks (a `FormulaBlock`) are correctly excluded from the
+reconstructed page text rather than corrupting it.
+
+**Exit:** met.
+
+## Phase 7 — Answer key + deterministic mapping
+
+**Build:** `answer_key_mapper.py`. Same reuse principle as Phase 6 — wraps
+`pdf_ingest.answer_key_parser.parse_answer_key` and `pdf_ingest.solution_parser.parse_solutions`
+(both already deterministic, `question_number`-only, exact-integer-match, already handling duplicate/
+invalid entries) rather than reimplementing them. This module's own job is exactly what the spec's
+own worked example asks for: joining the two parses and detecting when they disagree.
+
+`parse_solutions`'s existing `restated_option` field (the "(opt)" the solutions document restates
+alongside its own explanation, distinct from the answer-key document's copy) is exactly the second
+half of the spec's own worked cross-check ("Answer Key: Q1 -> B. Solution: Q1 -> (B). If they
+disagree: ANSWER_SOLUTION_CONFLICT") — this module compares the two and raises that exact error type,
+added to `ExtractionErrorType` back in the Canonical IR phase for precisely this.
+
+Also detects `ANSWER_MAPPING_FAILED` for a question with a solution but no key entry, or a key entry
+but no solution — both directions, per the spec's explicit requirement — and raises a structural
+`SolutionPairingError` (mirroring `pdf_ingest.pipeline.PipelineError` exactly) when the "Hints &
+Solutions" heading can't be found at all, routing the whole document to review rather than guessing
+where the boundary is.
+
+**Verified:** 4 tests — a clean two-question join, a real detected `ANSWER_SOLUTION_CONFLICT` (answer
+key says option 2, solution restates option 3), a missing-solution-for-a-keyed-question detection,
+and the structural-failure path when the heading is absent.
+
+**Exit:** met — the spec's own worked answer/solution-conflict example is now a real, tested code path.
+
 ## Test/build status as of this log entry
 
-Backend: **645/645 tests pass, 3 skipped by default** (real-model integration tests, all passing when
+Backend: **653/653 tests pass, 3 skipped by default** (real-model integration tests, all passing when
 run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`).
 
 ## Honest status, not a completion claim
 
-Phases 6-15 (question segmentation, answer-key+solution mapping with the `ANSWER_SOLUTION_CONFLICT`
-cross-check, local ML classification, confidence+validation, orchestration+persistence, frontend,
-tests, benchmark, parity+cutover, final verification) are **not built yet**. Phases 0-5 are real and
+Phases 8-15 (local ML classification, confidence+validation, orchestration+persistence, frontend,
+tests, benchmark, parity+cutover, final verification) are **not built yet**. Phases 0-7 are real and
 verified: environment (with a measured, resolved memory constraint), inventory, the engine
-abstraction, the Canonical IR, PDF page classification, and a working OCR+layout+formula+table+image
-pipeline over individual models — all confirmed against the real sample paper, not mocked at the
-model boundary. Resuming: **Phase 6, step: build `question_segmenter` (deterministic, layout-aware
-question-start detection validated against monotonic numbering) and `option_extractor` over the real
-`Block` stream Phase 4/5 now produce, reusing `app/ai_pipeline/pdf_ingest/question_parser.py`'s
-existing question-start-pattern regexes where the page is `embedded_text` rather than duplicating
-that logic for the case OCR isn't even needed.**
+abstraction, the Canonical IR, PDF page classification, a working OCR+layout+formula+table+image
+pipeline over individual models, question/option segmentation, and answer-key+solution mapping with a
+real, tested `ANSWER_SOLUTION_CONFLICT` cross-check — all confirmed against real data (the sample
+paper for OCR/layout, real synthetic-but-realistic text for the parser bridges, since this repo's one
+real sample fixture has no genuine option-count anomaly or answer/solution disagreement to test
+against). Resuming: **Phase 8, step: build local ML classification
+(`app/ai_pipeline/local_extraction/classifiers/`) — subject is genuinely trainable today (2,312 real
+labeled questions in the database, 4 balanced classes), chapter and difficulty are not (only 45-93
+labeled samples per subject for chapter, and difficulty is missing the "hard" label entirely) and
+must honestly return `unclassified`/confidence 0.0 rather than fake-train on too little data, per the
+spec's own explicit rule.**
