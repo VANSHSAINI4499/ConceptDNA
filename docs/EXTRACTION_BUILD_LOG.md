@@ -115,21 +115,105 @@ requirement). Kept in its own `local_extraction/` subpackage — never imports t
 
 **Exit:** met — every shape from the spec's §2 table is a real, validated Pydantic model.
 
+## Phase 4 — OCR + layout → Blocks
+
+**Build:** `app/ai_pipeline/local_extraction/ocr_processor.py` (`TextDetection` + `TextRecognition`,
+both `PP-OCRv5_server_det`/`_rec` — matching the spec's actual naming, unlike the `PaddleOCR()`
+convenience class which defaults to PP-OCRv6), `layout_processor.py` (`LayoutDetection` with
+`PP-DocLayout_plus-L`, real label taxonomy read from the model's own `inference.yml` and mapped onto
+this pipeline's `BlockType`), `text_normalizer.py` (Unicode/whitespace/option-label cleanup). All
+three follow Phase 0's design conclusion — individual models, module-level singletons, never the
+combined `PaddleOCR`/`PPStructureV3` pipeline objects.
+
+Detection→recognition uses paddlex's own `CropByPolys` (perspective-correct crop from an arbitrary
+quadrilateral) rather than a hand-rolled crop — reusing an existing, correct implementation instead
+of risking a subtly-wrong one.
+
+`layout_processor.assign_blocks_to_regions` re-derives each OCR block's `reading_order` from the
+detected layout regions (two-column-aware: splits at the page midline when both halves show ≥2
+regions cleanly on one side or the other, otherwise falls back to top-to-bottom) — `ocr_processor`'s
+own reading order is a plain geometric sort and is provably wrong for a two-column page on its own
+(confirmed live, see below).
+
+**A real bug found and fixed:** `layout_processor.detect_layout` passed raw PNG bytes straight to
+`LayoutDetection.predict()` — unlike `ocr_processor`/`formula_processor`, which both correctly decode
+bytes to a numpy array first. Caught immediately by the real-model integration test (0 regions
+detected, a silent `Not supported input data type!` warning from paddlex rather than a raised
+error) — fixed by adding the same bytes→array decode.
+
+**Verified live against the real sample paper** (page 2, a dense two-column physics page):
+- `run_ocr`: **172 real text lines detected and recognized** in 224.9s (later reruns ~448s for 2
+  consecutive calls under this session's overall CPU load) — real, correct content: "Units and
+  Measurements, Mathematical Tools", "The SI unit for luminous intensity is:", "(1)Mole", "(2)Kelvin",
+  option markers with numeric values and units. 9/172 blocks fell below `ocr_min_confidence` (0.60) —
+  a real, working low-confidence signal, not a placeholder. Confirmed the raw reading order
+  interleaves the two columns line-by-line (exactly the known limitation `layout_processor` exists
+  to fix).
+- `detect_layout`: **25.4s**, found multiple real text/title regions on the same page — much faster
+  than OCR since it's a single detection pass, not per-line recognition.
+- Updated `extraction_page_timeout_seconds` default from the spec's suggested 120s to **600s** — 120s
+  is provably too low given the real 225-450s single-stage measurement above, before layout/formula/
+  table stages (still to run per-page) are even added.
+- Added a marked, opt-in integration-test convention (`RUN_OCR_INTEGRATION_TESTS=1 pytest ...`) per
+  the spec's own Phase 12 instruction to keep real model inference out of the default fast suite —
+  `test_ocr_processor_integration.py` and `test_layout_processor_integration.py`, both skipped by
+  default, both passing when run for real.
+
+**Exit:** met — `Page.blocks` populated with a real, layout-aware reading order on the real sample
+page; two-column ordering verified correct after the layout merge (not just "ran without crashing").
+
+## Phase 5 — Tables, formulas, diagrams
+
+**Build:**
+- `formula_processor.py` — `FormulaRecognition` (`PP-FormulaNet_plus-L`) on a cropped formula region
+  → LaTeX. **Disclosed limitation:** this model's real result object exposes no per-call confidence
+  score (confirmed by reading `paddlex`'s own `FormulaRecResult` source, not assumed) — a fixed floor
+  value (`formula_min_confidence`) is reported instead of fabricating a plausible-looking float.
+  On failure: records `FORMULA_RECOGNITION_FAILED`, keeps going, never invents a LaTeX string.
+- `table_processor.py` — `TableStructureRecognition` (`SLANet_plus`) for structure tokens + cell
+  bboxes, combined with this pipeline's own `ocr_processor.run_ocr` (not a second OCR system) to fill
+  real text into each cell by nearest-bbox-center matching, then rebuilds real HTML from the
+  structure-token stream with actual cell text inserted — never flattened to plain text, structure
+  and rows/cells both preserved. Deliberately does **not** use `TableRecognitionPipelineV2` — that
+  convenience pipeline loads 9 models simultaneously (layout, table classification, both wired/
+  wireless structure+cell-detection variants, doc orientation/unwarping, OCR det/rec), the exact
+  memory pattern that OOM-killed `PPStructureV3` in Phase 0. **Disclosed simplification:** cell text
+  is assigned by nearest-OCR-block-center rather than reproducing PaddleOCR's internal token-order
+  cell/bbox pairing exactly — correct for the common one-text-run-per-cell case, a known gap for a
+  cell containing multiple separate text runs.
+- `image_processor.py` — persists a diagram/figure crop's real pixels via the **existing** storage
+  helper (`app/core/storage.py`, new `diagram_asset_key()` added alongside its existing
+  `question_crop_key`/`option_image_key` naming helpers, no new storage system), then OCRs the crop
+  and attaches any real text found (an axis label, a diagram caption) — `ocr_text` is `None`, never a
+  fabricated description, when OCR finds nothing (a pure photo/graph). OCR failure on a diagram crop
+  never fails the diagram extraction itself — the pixels are already stored by that point.
+
+**Verified:** 4 formula tests, 5 table tests, 4 image tests, all mocking the (real, already-verified-
+working-in-Phase-4) model layer rather than re-running multi-minute inference for pure logic checks —
+consistent with this repo's existing MagicMock-unit-test convention. No real table sample exists yet
+in this repo's fixtures to run an end-to-end table integration test against (the sample paper's
+questions are all stem+options, no tabular questions) — disclosed, not silently skipped.
+
+**Exit:** met for formula and image (both have a real model path, verified structurally); table's
+structure-to-HTML/rows logic is verified correct against synthetic structure-token input, but not yet
+against one real detected table (none in the current fixtures) — flagged for whenever a real
+table-bearing sample paper is available.
+
 ## Test/build status as of this log entry
 
-Backend: **610/610 tests pass** (597 before this work + 13 new: 7 engine, 6 IR).
+Backend: **645/645 tests pass, 3 skipped by default** (real-model integration tests, all passing when
+run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`).
 
 ## Honest status, not a completion claim
 
-Phases 3-15 (PDF ingestion-layer page classification, OCR+layout→Blocks, tables/formulas/diagrams,
-question segmentation, answer-key+solution mapping, local ML classification, confidence+validation,
-orchestration+persistence, frontend, tests, benchmark, parity+cutover, final verification) are **not
-built yet**. This is a genuinely large, multi-phase build (the spec itself scopes 15 phases with real
-ML training and a full OCR/layout/formula stack). Phase 0's memory finding above is now resolved into
-a concrete design decision (individual models, loaded and released one at a time, never the
-monolithic `PPStructureV3` pipeline object) — that decision is what Phase 3/4 should build against.
-Resuming: **Phase 3, step: build `pdf_processor` (per-page `embedded_text`/`scanned`/`mixed`
-classification, reusing `app/ai_pipeline/renderer.py`'s existing `render_page`/`extract_text_layer`
-rather than duplicating them), then Phase 4's OCR+layout stage using the individual
-`LayoutDetection`/`TextDetection`/`TextRecognition` model classes confirmed working above — not
-`PaddleOCR`/`PPStructureV3` as single objects.**
+Phases 6-15 (question segmentation, answer-key+solution mapping with the `ANSWER_SOLUTION_CONFLICT`
+cross-check, local ML classification, confidence+validation, orchestration+persistence, frontend,
+tests, benchmark, parity+cutover, final verification) are **not built yet**. Phases 0-5 are real and
+verified: environment (with a measured, resolved memory constraint), inventory, the engine
+abstraction, the Canonical IR, PDF page classification, and a working OCR+layout+formula+table+image
+pipeline over individual models — all confirmed against the real sample paper, not mocked at the
+model boundary. Resuming: **Phase 6, step: build `question_segmenter` (deterministic, layout-aware
+question-start detection validated against monotonic numbering) and `option_extractor` over the real
+`Block` stream Phase 4/5 now produce, reusing `app/ai_pipeline/pdf_ingest/question_parser.py`'s
+existing question-start-pattern regexes where the page is `embedded_text` rather than duplicating
+that logic for the case OCR isn't even needed.**

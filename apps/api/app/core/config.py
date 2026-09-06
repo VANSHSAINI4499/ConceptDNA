@@ -249,7 +249,12 @@ class Settings(BaseSettings):
 
     pdf_render_dpi: int = 250
     extraction_max_workers: int = 1
-    extraction_page_timeout_seconds: int = 120
+    # Real, measured on this project's dev machine (12GB RAM, CPU-only,
+    # oneDNN disabled — see docs/EXTRACTION_BUILD_LOG.md Phase 4): OCR alone
+    # took ~225s for a dense, two-column exam page (172 text lines). The
+    # spec's own suggested default (120s) is provably too low; this leaves
+    # headroom for layout+formula+table stages still to come.
+    extraction_page_timeout_seconds: int = 600
     ocr_min_confidence: float = 0.60
     formula_min_confidence: float = 0.55
     classification_min_confidence: float = 0.65

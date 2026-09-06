@@ -110,3 +110,10 @@ def option_image_key(question_id: str, option_id: str) -> str:
     the other crop keys above, since it's cropped from an already-stored
     question crop, not freshly extracted from a PDF page."""
     return f"questions/{question_id}/options/{option_id}.png"
+
+
+def diagram_asset_key(job_id: str, page_number: int, block_id: str) -> str:
+    """LOCAL_EXTRACTION_PIPELINE.md Phase 5 — a diagram/figure image
+    extracted from a question-paper page by the local pipeline (never a
+    fabricated description; the pixels themselves, always retrievable)."""
+    return f"local-extraction/{job_id}/pages/p{page_number:04d}/{block_id}.png"
