@@ -290,26 +290,71 @@ measured accuracy/F1, real saved artifacts, real load-fresh-and-predict roundtri
 insufficient-data path is proven against this project's actual current data, not just unit-tested
 against a synthetic gate.
 
+## Phase 9 — Confidence + validation
+
+**Build:** `confidence.py` — one documented, deterministic function combining 6 real component scores
+(never re-derived: OCR/recognition scores, layout scores, the Phase 8 classifiers' own
+`ClassificationResult.confidence`) with fixed weights (text 0.35, option 0.25, layout/formula/mapping/
+classification 0.10 each — text and options matter most since that's what a student actually reads),
+then applies **hard caps** that no weighted average can override: `MISSING_STEM`/`MISSING_OPTIONS` →
+≤0.20, `ANSWER_SOLUTION_CONFLICT` → ≤0.30, `ANSWER_MAPPING_FAILED`/`MISSING_CORRECT_ANSWER` → ≤0.40,
+`LOW_OCR_CONFIDENCE` → ≤0.55. Verified live that a perfect-scoring question with a real
+`ANSWER_SOLUTION_CONFLICT` error is correctly capped at 0.30 despite every component being 1.0 —
+proving the cap actually overrides the average rather than just lowering it.
+
+`validator.py` — reuses `pdf_ingest.fingerprint.compute_fingerprint` directly (the same deterministic
+content-hash the existing Gemini-path duplicate detection already uses) for `NEAR_DUPLICATE_QUESTION`
+detection, both in-batch and against the real bank via a caller-supplied `existing_fingerprints` set.
+Adds `MISSING_CORRECT_ANSWER` when a question has no mapped answer at all, carries through every
+upstream error from `question_segmenter.py`/`answer_key_mapper.py`, and routes each question to
+`validated` or `flagged` against the real `extraction_review_threshold` setting — an `error`-severity
+issue flags regardless of the numeric confidence score, never auto-approved.
+
+**Disclosed simplification:** `text_confidence`/`option_confidence` are the page's average real OCR
+block confidence (from `ocr_processor`'s actual per-block scores), not a per-question figure —
+`question_segmenter.py` builds `ParsedQuestion` from a flattened text stream (matching `pdf_ingest`'s
+own approach) rather than keeping per-question block back-references. Precise enough to gate
+sensibly; a true per-question OCR-confidence rollup is a disclosed follow-up.
+
+**Did not fully reuse** `pdf_ingest/validation.py`'s existing `validate_extraction` — inspected it
+first (real, comprehensive, 10 numbered checks) but its signature requires `MappingResult` and
+`PairingResult` (pdf_ingest's own pipeline-specific orchestration types, including a document-pairing
+concept this pipeline doesn't need — a `Document` is already unambiguously built from one specific
+question+solution PDF pair). Forcing that adapter would have been more contorted than the value
+gained; reused the one genuinely shared primitive (`compute_fingerprint`) and built the rest fresh
+against this pipeline's own IR shape, implementing the same check *semantics* (checks 1-4, 7, 9 from
+that module's own numbered list) rather than its exact call shape.
+
+**Verified:** 8 confidence tests (weighted average, each individual cap, multiple-caps-take-the-
+lowest, unrelated errors don't cap), 7 validator tests (clean validated question, missing-answer
+flagging, low-confidence flagging, in-batch duplicate, existing-bank duplicate, upstream
+`ANSWER_SOLUTION_CONFLICT` both capping confidence and flagging, blocking-severity error flags
+regardless of otherwise-high confidence).
+
+**Exit:** met — every `ParsedQuestion` now carries a real confidence breakdown and error list before
+persistence (Phase 10, next), and the spec's own worked cap example (a mapping failure capping
+overall confidence "regardless of perfect OCR") is a real, tested code path, not just a comment.
+
 ## Test/build status as of this log entry
 
-Backend: **673/673 tests pass, 3 skipped by default** (real-model integration tests, all passing when
+Backend: **688/688 tests pass, 3 skipped by default** (real-model integration tests, all passing when
 run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`).
 
 ## Honest status, not a completion claim
 
-Phases 9-15 (confidence+validation as one documented deterministic function with hard caps,
-orchestration+persistence into the real Question/Option ORM tables, frontend, tests, benchmark,
-parity+cutover, final verification) are **not built yet**. Phases 0-8 are real and verified:
-environment (measured, resolved memory constraint), inventory, the engine abstraction, the Canonical
-IR, PDF page classification, a working OCR+layout+formula+table+image pipeline over individual
-models, question/option segmentation, answer-key+solution mapping with a real `ANSWER_SOLUTION_
-CONFLICT` cross-check, and local ML classification actually trained against the real database (real
-accuracy/F1 numbers, real honest refusals where data is insufficient). Resuming: **Phase 9, step:
-build `confidence.py` (combine each stage's real confidence — OCR's per-block score, layout's region
-score, the formula/table models' scores, the classifiers' `ClassificationResult.confidence` — with
-documented weights and hard caps, e.g. a `MISSING_CORRECT_ANSWER`/`ANSWER_SOLUTION_CONFLICT` error
-caps overall confidence regardless of otherwise-clean extraction) and `validator.py` (runs every
-`ExtractionError` check from §2 against a fully-assembled `ParsedQuestion`, routing below-threshold
-results to `flagged` per `extraction_review_threshold`), then Phase 10's orchestration to actually
-persist a `LocalExtractionEngine`-produced question into the real `questions`/`options` tables
-alongside the existing Gemini path.**
+Phases 10-15 (orchestration+persistence into the real Question/Option ORM tables, frontend, tests,
+benchmark, parity+cutover, final verification) are **not built yet**. Phases 0-9 are real and
+verified: environment (measured, resolved memory constraint), inventory, the engine abstraction, the
+Canonical IR, PDF page classification, a working OCR+layout+formula+table+image pipeline over
+individual models, question/option segmentation, answer-key+solution mapping with a real
+`ANSWER_SOLUTION_CONFLICT` cross-check, local ML classification trained against the real database, and
+confidence scoring + validation with real hard caps and real duplicate detection reusing the existing
+Gemini-path fingerprint tool. Resuming: **Phase 10, step: build `pipeline.py`
+(`app/ai_pipeline/local_extraction/`) composing every processor built so far — `pdf_processor` →
+(per page) `ocr_processor`/`layout_processor` → `formula_processor`/`table_processor`/
+`image_processor` → `question_segmenter` → `answer_key_mapper` → the Phase 8 classifiers →
+`validator` — as small ordered steps, not one giant function; wire `LocalExtractionEngine` (currently
+`NotImplementedError`) to actually call this composed pipeline; then a `persist.py` that writes a
+validated `ParsedQuestion` into the real `questions`/`options` tables (status `pending_review` or
+`flagged` per `validator`'s routing) — reusing `app/ai_pipeline/pdf_ingest/persistence.py`'s existing
+column mapping, not inventing a second one.**
