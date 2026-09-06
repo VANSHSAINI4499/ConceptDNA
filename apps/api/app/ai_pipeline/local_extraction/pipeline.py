@@ -73,12 +73,35 @@ def _text_layer_blocks(pdf_bytes: bytes, page: Page) -> list:
     the PDF's own text layer, not an OCR guess — so question_segmenter.py's
     single Block-based code path works identically for embedded_text and
     scanned/mixed pages, rather than needing two different reconstruction
-    strategies."""
+    strategies.
+
+    Real bug found via Phase 14's parity diff against the reused text-layer
+    parser: an earlier version filtered out blank lines here (`if
+    line.strip()`), which silently changed the text's line structure enough
+    to make `question_parser.parse_questions`'s anchor-scoring algorithm
+    miss 10 of 180 real questions on the real sample paper — the same
+    questions the reused parser finds correctly when fed the *unfiltered*
+    text layer. Blank lines are real structure the parser's own scoring
+    depends on, not noise to clean up.
+
+    A second, related bug in the same diff: PyMuPDF's `get_text()` always
+    ends a page's text with a trailing "\n" — `splitlines()` silently drops
+    that final empty segment (`"a\nb\n".splitlines() == ["a", "b"]`, one
+    line short of round-tripping), so rejoining with "\n".join(...) loses
+    exactly one trailing newline per page. Since pages are concatenated
+    with **no separator** between them (matching `question_parser.
+    parse_questions`'s own combining), that one missing newline runs the
+    last line of one page directly into the first line of the next —
+    corrupting anchor detection specifically for a question that starts or
+    ends at a page boundary. `str.split("\n")` is used instead of
+    `splitlines()` here specifically because it's exactly reversible: it
+    keeps the trailing empty element a final "\n" produces, so rejoining
+    with "\n".join(...) reproduces the original text byte-for-byte."""
     from app.ai_pipeline.local_extraction.ir import TextBlock
     from app.ai_pipeline.renderer import extract_text_layer
 
     text = extract_text_layer(pdf_bytes, page.page_number)
-    lines = [line for line in text.splitlines() if line.strip()]
+    lines = text.split("\n")
     return [
         TextBlock(
             id=f"p{page.page_number}-text-{i}", page=page.page_number, bbox=(0.0, float(i), 1.0, float(i + 1)),

@@ -1,11 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { QuestionPaperIngestionJob, QuestionPaperIngestionJobStatus } from "@conceptdna/shared-types";
+import type {
+  QuestionPaperExtractionEngine,
+  QuestionPaperIngestionJob,
+  QuestionPaperIngestionJobStatus,
+} from "@conceptdna/shared-types";
 import { ApiError, listQuestionPaperIngestionJobs, retryQuestionPaperIngestion } from "@/lib/api";
 import Badge from "@/components/Badge";
 import Button from "@/components/Button";
 import { Card, CardHeader, CardTitle } from "@/components/Card";
+
+// LOCAL_EXTRACTION_PIPELINE.md Phase 14 — same engine labels as the upload
+// form; a retry defaults to the original job's own engine (backend default)
+// but the admin can explicitly override it per the retry endpoint's
+// optional `engine` query param.
+const ENGINE_LABELS: Record<QuestionPaperExtractionEngine, string> = {
+  local: "Local ML/OCR",
+  gemini: "Gemini Vision",
+};
 
 // LOCAL_EXTRACTION_PIPELINE.md Phase 10/11 — "partial" (some pages of a
 // local-engine run failed, others didn't) is a real, distinct outcome from
@@ -32,13 +45,14 @@ export default function JobHistory({
   const [jobs, setJobs] = useState(initialJobs);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
+  const [retryEngineOverride, setRetryEngineOverride] = useState<Record<string, QuestionPaperExtractionEngine>>({});
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  async function handleRetry(jobId: string) {
+  async function handleRetry(jobId: string, engine: QuestionPaperExtractionEngine) {
     setRetryError(null);
     setRetryingId(jobId);
     try {
-      const newJob = await retryQuestionPaperIngestion(accessToken, jobId);
+      const newJob = await retryQuestionPaperIngestion(accessToken, jobId, engine);
       setJobs((prev) => [newJob, ...prev]);
     } catch (err) {
       setRetryError(err instanceof ApiError ? err.message : "Could not retry this job.");
@@ -76,6 +90,7 @@ export default function JobHistory({
         <thead>
           <tr className="border-b border-ink-60/15 text-ink-60 font-mono text-xs">
             <th className="py-2 px-6 font-normal">Status</th>
+            <th className="py-2 font-normal">Engine</th>
             <th className="py-2 font-normal">Questions</th>
             <th className="py-2 px-6 font-normal">Created</th>
             <th className="py-2 px-6 font-normal" />
@@ -84,7 +99,7 @@ export default function JobHistory({
         <tbody className="divide-y divide-ink-60/10">
           {jobs.length === 0 && (
             <tr>
-              <td colSpan={4} className="py-6 px-6 text-ink-60">
+              <td colSpan={5} className="py-6 px-6 text-ink-60">
                 No question-paper ingestion jobs yet.
               </td>
             </tr>
@@ -102,18 +117,39 @@ export default function JobHistory({
                   </span>
                 )}
               </td>
+              <td className="py-3 font-mono text-xs text-ink-60">{ENGINE_LABELS[j.extraction_engine]}</td>
               <td className="py-3 font-mono text-ink-60">{j.report?.total_questions ?? "—"}</td>
               <td className="py-3 px-6 text-ink-60">{new Date(j.created_at).toLocaleString("en-US")}</td>
               <td className="py-3 px-6">
                 {(j.status === "failed" || j.status === "partial") && (
-                  <Button
-                    variant="secondary"
-                    size="xs"
-                    loading={retryingId === j.id}
-                    onClick={() => void handleRetry(j.id)}
-                  >
-                    Retry
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={retryEngineOverride[j.id] ?? j.extraction_engine}
+                      onChange={(e) =>
+                        setRetryEngineOverride((prev) => ({
+                          ...prev,
+                          [j.id]: e.target.value as QuestionPaperExtractionEngine,
+                        }))
+                      }
+                      className="rounded-md border border-ink-60/30 px-1.5 py-1 text-xs"
+                    >
+                      {(Object.entries(ENGINE_LABELS) as [QuestionPaperExtractionEngine, string][]).map(
+                        ([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      loading={retryingId === j.id}
+                      onClick={() => void handleRetry(j.id, retryEngineOverride[j.id] ?? j.extraction_engine)}
+                    >
+                      Retry
+                    </Button>
+                  </div>
                 )}
               </td>
             </tr>

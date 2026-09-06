@@ -149,9 +149,18 @@ export interface QuestionPaperIngestionReport {
 // (migration 0046).
 export type QuestionPaperIngestionJobStatus = JobStatus | "partial";
 
+// LOCAL_EXTRACTION_PIPELINE.md Phase 14 — the two permanent, real extraction
+// engines a job can run under. Both stay available; "local" is the default,
+// but every job stores which one it actually used (or will use) for
+// auditability and Local-vs-Gemini benchmarking.
+export type QuestionPaperExtractionEngine = "local" | "gemini";
+
 export interface QuestionPaperIngestionJob {
   id: string;
   status: QuestionPaperIngestionJobStatus;
+  // The real, explicit per-job choice this job ran (or will run) with.
+  // Never inferred from the global default after the fact.
+  extraction_engine: QuestionPaperExtractionEngine;
   test_paper_id: string;
   report: QuestionPaperIngestionReport | null;
   error_message: string | null;

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import fitz
 
-from app.ai_pipeline.local_extraction.pipeline import run
+from app.ai_pipeline.local_extraction.pipeline import _text_layer_blocks, run
 
 
 def _text_pdf(lines: list[str]) -> bytes:
@@ -43,6 +43,34 @@ def _clean_solution_pdf() -> bytes:
         "Filler text to ensure this page has a substantial real text layer. " * 3,
     ]
     return _text_pdf(lines)
+
+
+def test_text_layer_blocks_round_trips_the_page_text_byte_for_byte():
+    """Real bug found via Phase 14's parity diff against the real sample
+    paper: an earlier version used `text.splitlines()`, which silently
+    drops the trailing "\\n" PyMuPDF's get_text() always ends a page with —
+    since pages are joined with no separator (matching
+    question_parser.parse_questions's own combining), that one missing
+    newline ran the last line of one page into the first line of the next,
+    corrupting anchor detection for a question straddling a page boundary.
+    This asserts the exact round-trip property that bug violated: joining
+    this function's blocks back together must reproduce the original text
+    byte-for-byte, trailing newline included."""
+    from app.ai_pipeline.local_extraction.ir import Page
+
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_textbox(fitz.Rect(50, 50, 545, 792), "Line one.\n\nLine three, after a blank line.", fontsize=10)
+    pdf_bytes = doc.tobytes()
+
+    from app.ai_pipeline.renderer import extract_text_layer
+
+    original_text = extract_text_layer(pdf_bytes, 1)
+    blocks = _text_layer_blocks(pdf_bytes, Page(page_number=1, width=595, height=842, source="embedded_text"))
+    reconstructed = "\n".join(b.text for b in blocks)
+
+    assert reconstructed == original_text
+    assert original_text.endswith("\n")  # the real property this bug violated
 
 
 def test_run_end_to_end_on_clean_embedded_text_documents():

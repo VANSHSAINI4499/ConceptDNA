@@ -1,12 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { QuestionPaperIngestionJob, QuestionPaperIngestionJobStatus } from "@conceptdna/shared-types";
+import type {
+  QuestionPaperExtractionEngine,
+  QuestionPaperIngestionJob,
+  QuestionPaperIngestionJobStatus,
+} from "@conceptdna/shared-types";
 import { ApiError, createQuestionPaperIngestionWithProgress, getQuestionPaperIngestionJob } from "@/lib/api";
 import Badge from "@/components/Badge";
 import Button from "@/components/Button";
 
 const STANDARDS = ["11th", "12th", "dropper"] as const;
+
+// LOCAL_EXTRACTION_PIPELINE.md Phase 14 — the admin explicitly picks which
+// extraction engine runs this job; "local" (OCR/ML, no Gemini call) is the
+// default, "gemini" uses the existing, preserved Gemini Vision pipeline.
+const ENGINES: { value: QuestionPaperExtractionEngine; label: string }[] = [
+  { value: "local", label: "Local ML/OCR" },
+  { value: "gemini", label: "Gemini Vision" },
+];
 
 // LOCAL_EXTRACTION_PIPELINE.md Phase 10/11 — "partial" (some pages of a
 // local-engine run failed, others didn't) is real and distinct from
@@ -34,6 +46,7 @@ export default function QuestionPaperUploadForm({ accessToken }: { accessToken: 
   const [questionPdf, setQuestionPdf] = useState<File | null>(null);
   const [solutionPdf, setSolutionPdf] = useState<File | null>(null);
   const [standard, setStandard] = useState<(typeof STANDARDS)[number]>("11th");
+  const [engine, setEngine] = useState<QuestionPaperExtractionEngine>("local");
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState(0);
   const [job, setJob] = useState<QuestionPaperIngestionJob | null>(null);
@@ -79,6 +92,7 @@ export default function QuestionPaperUploadForm({ accessToken }: { accessToken: 
         solutionPdf,
         standard,
         setProgress,
+        engine,
       );
       setJob(created);
       setPhase("processing");
@@ -140,23 +154,43 @@ export default function QuestionPaperUploadForm({ accessToken }: { accessToken: 
         </label>
       </div>
 
-      <label className="block text-sm">
-        <span className="mb-1 block font-medium text-ink">Standard</span>
-        <select
-          value={standard}
-          disabled={running}
-          onChange={(e) => setStandard(e.target.value as (typeof STANDARDS)[number])}
-          className={`w-full max-w-[10rem] rounded-md border px-3 py-1.5 text-sm ${
-            error?.field === "standard" ? "border-signal" : "border-ink-60/30"
-          }`}
-        >
-          {STANDARDS.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <label className="block text-sm">
+          <span className="mb-1 block font-medium text-ink">Standard</span>
+          <select
+            value={standard}
+            disabled={running}
+            onChange={(e) => setStandard(e.target.value as (typeof STANDARDS)[number])}
+            className={`w-full max-w-[10rem] rounded-md border px-3 py-1.5 text-sm ${
+              error?.field === "standard" ? "border-signal" : "border-ink-60/30"
+            }`}
+          >
+            {STANDARDS.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block text-sm">
+          <span className="mb-1 block font-medium text-ink">Extraction engine</span>
+          <select
+            value={engine}
+            disabled={running}
+            onChange={(e) => setEngine(e.target.value as QuestionPaperExtractionEngine)}
+            className={`w-full max-w-[12rem] rounded-md border px-3 py-1.5 text-sm ${
+              error?.field === "engine" ? "border-signal" : "border-ink-60/30"
+            }`}
+          >
+            {ENGINES.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {phase === "idle" || phase === "error" ? (
         <Button type="submit" disabled={!canSubmit}>
@@ -193,6 +227,10 @@ export default function QuestionPaperUploadForm({ accessToken }: { accessToken: 
             <span className="font-medium">Ingestion job</span>
             <Badge tone={STATUS_TONE[job.status]}>{job.status}</Badge>
           </div>
+
+          <p className="mt-1 font-mono text-xs text-ink-60">
+            Engine: {ENGINES.find((opt) => opt.value === job.extraction_engine)?.label ?? job.extraction_engine}
+          </p>
 
           {(job.status === "failed" || job.status === "partial") && job.error_message && (
             <p className="mt-2 text-signal">{job.error_message}</p>

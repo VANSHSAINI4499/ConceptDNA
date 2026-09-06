@@ -150,6 +150,9 @@ class QuestionPaperIngestionJobResponse(BaseModel):
     # for this one job table's real Postgres enum (migration 0046), not the
     # shared JobStatusLiteral the older Gemini-pipeline job tables use.
     status: JobStatusLiteral | Literal["partial"]
+    # Phase 14 — the real, explicit per-job choice this job ran (or will
+    # run) with. Never inferred from the global default after the fact.
+    extraction_engine: Literal["local", "gemini"]
     test_paper_id: str
     # The exact build_report() shape (plan §3/§4) once the job finishes —
     # {success, status, standard, total_questions, subjects, answers_mapped,

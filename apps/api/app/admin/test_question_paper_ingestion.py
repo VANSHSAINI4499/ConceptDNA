@@ -22,6 +22,7 @@ from app.admin.router import (
     retry_question_paper_ingestion,
 )
 from app.ai_pipeline.pdf_ingest.pairing import PairingOutcome, PairingResult
+from app.core.config import get_settings
 
 PDF_BYTES = b"%PDF-1.4\nfake but valid enough for the magic-bytes check"
 
@@ -66,7 +67,7 @@ def test_duplicate_file_returns_409_before_any_row_is_created(mock_check, ):
     with pytest.raises(HTTPException) as exc_info:
         _run(
             create_question_paper_ingestion(
-                question_pdf=_upload(), solution_pdf=_upload(), standard="11th", admin=_admin(), db=db
+                question_pdf=_upload(), solution_pdf=_upload(), standard="11th", engine="local", admin=_admin(), db=db
             )
         )
 
@@ -89,7 +90,7 @@ def test_unpairable_files_return_400_before_any_row_is_created(mock_extract, moc
     with pytest.raises(HTTPException) as exc_info:
         _run(
             create_question_paper_ingestion(
-                question_pdf=_upload(), solution_pdf=_upload(), standard="11th", admin=_admin(), db=db
+                question_pdf=_upload(), solution_pdf=_upload(), standard="11th", engine="local", admin=_admin(), db=db
             )
         )
     assert exc_info.value.status_code == 400
@@ -121,7 +122,7 @@ def test_valid_request_creates_test_paper_and_job_and_queues_celery(mock_storage
         result = _run(
             create_question_paper_ingestion(
                 question_pdf=_upload(filename="q.pdf"), solution_pdf=_upload(filename="s.pdf"),
-                standard="11th", admin=_admin(), db=db,
+                standard="11th", engine="local", admin=_admin(), db=db,
             )
         )
 
@@ -132,6 +133,45 @@ def test_valid_request_creates_test_paper_and_job_and_queues_celery(mock_storage
     assert result.status == "queued"
     # Both files staged to storage before the job was queued.
     assert mock_storage.put_bytes.call_count == 2
+
+
+@patch("app.admin.router.check_duplicate_source_documents", return_value=None)
+@patch("app.admin.router.pair_documents", return_value=PAIRED)
+@patch("app.admin.router.extract_text_layer", return_value="irrelevant")
+@patch("app.admin.router.storage")
+def test_no_explicit_engine_falls_back_to_the_configured_default(mock_storage, mock_extract, mock_pair, mock_check):
+    """LOCAL_EXTRACTION_PIPELINE.md Phase 14 — 'Set the default to:
+    DOCUMENT_EXTRACTION_DEFAULT_ENGINE=local' — an admin who doesn't touch
+    the Extraction Engine selector gets the configured default, currently
+    'local'. `engine=None` here (rather than omitting the kwarg) is
+    deliberate: calling this endpoint function directly, as every test in
+    this file does, bypasses FastAPI's HTTP layer, so an omitted `Form(...)`
+    parameter would receive the literal marker object instead of a real
+    Python None — see the other tests in this file for the same note."""
+    db = MagicMock()
+    created_job_id = uuid.uuid4()
+
+    def fake_refresh(obj):
+        if getattr(obj, "id", None) is None:
+            obj.id = created_job_id
+        if getattr(obj, "created_at", None) is None:
+            obj.created_at = datetime.now(timezone.utc)
+
+    db.refresh.side_effect = fake_refresh
+
+    with patch("workers.tasks.run_question_paper_ingestion") as mock_task:
+        mock_task.delay.return_value = MagicMock(id="celery-task-default-engine")
+        _run(
+            create_question_paper_ingestion(
+                question_pdf=_upload(filename="q.pdf"), solution_pdf=_upload(filename="s.pdf"),
+                standard="11th", engine=None, admin=_admin(), db=db,
+            )
+        )
+
+    created_job = next(
+        c.args[0] for c in db.add.call_args_list if type(c.args[0]).__name__ == "QuestionPaperIngestionJob"
+    )
+    assert created_job.extraction_engine == get_settings().document_extraction_engine == "local"
 
 
 def test_get_job_404s_for_a_missing_job():
@@ -145,10 +185,11 @@ def test_get_job_404s_for_a_missing_job():
 # LOCAL_EXTRACTION_PIPELINE.md Phase 10/12 — POST /admin/question-papers/{id}/retry
 
 
-def _failed_job(status="failed"):
+def _failed_job(status="failed", extraction_engine="local"):
     return MagicMock(
         id=uuid.uuid4(), test_paper_id=uuid.uuid4(), status=status,
         question_filename="q.pdf", solution_filename="s.pdf",
+        extraction_engine=extraction_engine,
     )
 
 

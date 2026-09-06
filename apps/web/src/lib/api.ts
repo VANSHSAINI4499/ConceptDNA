@@ -106,6 +106,7 @@ import type {
   QuestionDetailResponse,
   QuestionOption,
   QuestionListFilters,
+  QuestionPaperExtractionEngine,
   QuestionPaperIngestionJob,
   QuestionRejectRequest,
   QuestionUpdate,
@@ -441,12 +442,14 @@ export function createQuestionPaperIngestionWithProgress(
   solutionPdf: File,
   standard: string,
   onProgress: (fraction: number) => void,
+  engine?: QuestionPaperExtractionEngine,
 ): Promise<QuestionPaperIngestionJob> {
   return new Promise((resolve, reject) => {
     const formData = new FormData();
     formData.append("question_pdf", questionPdf);
     formData.append("solution_pdf", solutionPdf);
     formData.append("standard", standard);
+    if (engine) formData.append("engine", engine);
 
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_BASE_URL}/admin/question-papers`);
@@ -506,8 +509,11 @@ export async function getQuestionPaperIngestionJob(
 export async function retryQuestionPaperIngestion(
   accessToken: string,
   jobId: string,
+  engine?: QuestionPaperExtractionEngine,
 ): Promise<QuestionPaperIngestionJob> {
-  const res = await fetch(`${API_BASE_URL}/admin/question-papers/${jobId}/retry`, {
+  const url = new URL(`${API_BASE_URL}/admin/question-papers/${jobId}/retry`);
+  if (engine) url.searchParams.set("engine", engine);
+  const res = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}` },
   });

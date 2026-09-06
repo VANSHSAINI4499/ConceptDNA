@@ -42,8 +42,11 @@ def _text_blocks_ordered(page) -> list:
 def _page_text_from_blocks(page) -> str:
     """One line per text-bearing block, in reading order — matches the
     line-oriented assumptions `question_parser`'s regexes (`^...$`,
-    MULTILINE) make about a text-layer extraction."""
-    return "\n".join(b.text for b in _text_blocks_ordered(page) if b.text)
+    MULTILINE) make about a text-layer extraction. Blank lines (a block
+    with empty text) are kept, not filtered — real bug found via Phase 14's
+    parity diff: dropping them changed the text's line structure enough to
+    make the reused anchor-scoring algorithm miss real questions."""
+    return "\n".join(b.text or "" for b in _text_blocks_ordered(page))
 
 
 def _question_start_reading_order(page, stem_text: str) -> int | None:

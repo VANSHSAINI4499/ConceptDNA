@@ -15,6 +15,13 @@ from app.questions.models import STANDARDS
 # classification_models.py's CLASSIFICATION_JOB_STATUSES vs. ingestion_models
 # .JOB_STATUSES).
 QUESTION_PAPER_INGESTION_JOB_STATUSES = ("queued", "running", "paused", "succeeded", "failed", "cancelled", "partial")
+# Both engines stay, permanently — real, explicit per-job admin choice
+# (LOCAL_EXTRACTION_PIPELINE.md Phase 14, revised per direct user
+# instruction not to remove the Gemini path). "gemini" here is this job
+# table's own naming for the original text-layer/Gemini-vision-fallback
+# pipeline (app/ai_pipeline/pdf_ingest.run_ingestion) — matching the
+# existing `document_extraction_engine` setting's naming exactly.
+QUESTION_PAPER_EXTRACTION_ENGINES = ("local", "gemini")
 
 DOCUMENT_TYPES = ("question_paper", "answer_key_solutions")
 SOURCE_TYPES = ("manual_upload", "google_drive")
@@ -134,6 +141,17 @@ class QuestionPaperIngestionJob(Base):
     )
     test_paper_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("test_papers.id", ondelete="CASCADE"), nullable=False
+    )
+    # LOCAL_EXTRACTION_PIPELINE.md Phase 14 — a real, explicit per-job
+    # choice (not just a global default) between the local OCR/ML engine
+    # and the original text-layer/Gemini-vision-fallback engine. The
+    # worker reads THIS field to decide which pipeline runs — never the
+    # global `document_extraction_engine` setting, which only supplies the
+    # default at job-creation time.
+    extraction_engine: Mapped[str] = mapped_column(
+        Enum(*QUESTION_PAPER_EXTRACTION_ENGINES, name="question_paper_extraction_engine"),
+        nullable=False,
+        default="local",
     )
     # The exact build_report() output (plan §3/§4 shape) once finished.
     report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)

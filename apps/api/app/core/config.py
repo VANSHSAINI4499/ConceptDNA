@@ -230,11 +230,15 @@ class Settings(BaseSettings):
     # Gemini call on one item shouldn't false-positive as "stale" mid-run.
     stale_job_threshold_seconds: int = 300
 
-    # LOCAL_EXTRACTION_PIPELINE.md — which document-extraction engine the
-    # Celery task uses (app/ai_pipeline/engine.py's factory). "gemini" keeps
-    # today's behavior unchanged; "local" runs the PaddleOCR/PP-StructureV3/
-    # PP-FormulaNet + local-ML pipeline with no external AI API call at all.
-    document_extraction_engine: str = "gemini"
+    # LOCAL_EXTRACTION_PIPELINE.md Phase 14 — the DEFAULT engine a new
+    # question-paper upload gets when the admin doesn't explicitly pick one
+    # (per-job override: QuestionPaperIngestionJob.extraction_engine, set at
+    # upload time — see app/admin/router.py's create_question_paper_ingestion
+    # and the "Extraction Engine" selector on the upload form). Both engines
+    # are permanent, real choices, not one replacing the other. "local" is
+    # the default per explicit user direction; "gemini" keeps the original
+    # text-layer/Gemini-vision-fallback pipeline available on demand.
+    document_extraction_engine: str = "local"
 
     # All local-extraction devices default to CPU — this project's dev
     # machine has no CUDA GPU (12GB RAM, AMD integrated graphics per the

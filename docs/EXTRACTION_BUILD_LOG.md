@@ -602,20 +602,98 @@ a real, working benchmark tool, real numbers for the fast (`embedded_text`) path
 and an honest, clearly-labeled extrapolation (not a fabricated measurement) for the OCR-heavy path at
 scale, built on Phase 4's own real per-page numbers.
 
+## Phase 14 — Parity, then a real requirement course-correction: both engines stay, forever
+
+**Step 1 — parity diff, as planned.** Ran both engines over the same real 16-page sample paper (real
+filenames, not generic ones — the pairing heuristic's naming check rejected `"questions.pdf"` with
+`PAIRING_REVIEW_REQUIRED` before this was caught). First diff: **170/180 questions matched** between
+engines — a real gap, root-caused by direct text diffing rather than guessed at:
+
+1. `pipeline.py`'s `_text_layer_blocks` filtered out blank lines (`if line.strip()`), and
+   `question_segmenter._page_text_from_blocks` filtered `if b.text` — together these silently changed
+   the reconstructed text's line structure enough to make the reused `question_parser.parse_questions`
+   anchor-scoring algorithm miss 10 of 180 real questions. Fixed by keeping every line (`text or ""` in
+   the join). Gap closed to 5/180.
+2. `text.splitlines()` drops the final trailing `\n` that PyMuPDF's `get_text()` always ends a page
+   with (confirmed precisely: `len(raw)=2576` vs `len(rejoined)=2575`, no CRLF involved) — with pages
+   concatenated with no separator (matching `parse_questions`'s own convention), the dropped newline
+   ran the last line of one page into the first line of the next, corrupting anchor detection at page
+   boundaries. Fixed by using `text.split("\n")` instead (exactly reversible:
+   `"\n".join(text.split("\n")) == text`). **Result: perfect parity — 180/180 questions on both
+   engines, 0 option-count mismatches, 0 answer-mapped mismatches.** A dedicated regression test
+   (`test_text_layer_blocks_round_trips_the_page_text_byte_for_byte`) locks this in.
+
+**Step 2 — the actual requirement, corrected mid-phase.** The original spec's plan for this phase was
+to flip the default engine to `"local"` and then *remove* the Gemini call sites entirely. Before doing
+that irreversible deletion, the user was asked directly whether the several independently-shipped
+Gemini-backed admin features (Classification Jobs, Validation Jobs, Unified AI Jobs, Answer Key Jobs,
+Verification) should go too, since they share code with the extraction path. The answer reframed the
+phase completely: **do not delete anything. Both engines must exist permanently, selectable per job by
+the admin, with the local engine as the default** — not a removal phase at all, but a dual-engine
+architecture phase. Preserving real, already-shipped functionality over a literal reading of the
+original spec text is exactly the "never break working code" rule this whole build has followed since
+Phase 0; it just applies here to a bigger unit than a single function.
+
+**What got built, concretely:**
+
+- **Migration 0048** — a real Postgres enum `question_paper_extraction_engine` (`"local"` / `"gemini"`)
+  and a `QuestionPaperIngestionJob.extraction_engine` column (`nullable=False`, `server_default="local"`).
+  Additive only, per the project's non-negotiable migration rule.
+- **`settings.document_extraction_engine`** changed meaning (and default, `"gemini"` → `"local"`): it is
+  now only the value a **new** job is pre-filled with at creation time, never re-read once a job exists.
+- **The admin endpoint** (`POST /admin/question-papers`) gained an `engine` form field; validated against
+  the real enum values, defaults to the setting above when the admin doesn't pick one. The retry endpoint
+  gained a matching optional `engine` query param, defaulting to the original job's own engine.
+- **`ingestion_job_service.py` was refactored into a real `ExtractionEngineFactory`** — the specific,
+  named architecture the requirement called for ("the Celery task MUST NOT directly depend on either
+  implementation. Use: ExtractionEngineFactory or equivalent"). `run_question_paper_ingestion_job` no
+  longer branches on `job.extraction_engine` itself; it asks `get_job_extraction_engine(job.extraction_engine)`
+  for a `JobExtractionEngine` and calls `.run(...)`. `GeminiJobExtractionEngine` and
+  `LocalJobExtractionEngine` wrap the pre-existing `run_ingestion`/`persist_ingestion` and
+  `run_local_extraction`/`persist_local_extraction` calls **verbatim** — moved into methods, not
+  rewritten, and every existing `@patch(".../run_ingestion")`-style test target still resolves
+  unchanged (Python resolves module-level globals at call time regardless of nesting).
+- **No shared fields added to the `Question`/`QuestionOption` schema for engine provenance** — checked
+  deliberately, not assumed: neither model has an engine-discriminating column, which is real,
+  structural proof (not just a claim) that "the Review Queue does not need to know whether the question
+  came from Gemini or Local ML/OCR" already holds. `extraction_engine` for auditability lives only on
+  the job row, one level up from the persisted questions.
+- **Frontend**: an "Extraction Engine" selector (Local ML/OCR default / Gemini Vision) on the upload
+  form, sent as `engine` in the multipart upload; the job-status panel shows `Engine: <label>`; job
+  history shows an Engine column plus a per-row engine-override control on retry. `tsc --noEmit` and
+  `next build` both clean after these changes.
+- **No silent fallback in either direction**, and no dependency on `GEMINI_API_KEY` for the local path —
+  both directly tested (see below), not just asserted in a docstring.
+
+**Tests added this phase** (14 in `test_ingestion_job_service.py`, 11 in `test_question_paper_ingestion.py`,
+all passing): factory returns the right class for `"local"`/`"gemini"`/rejects unknown names; a
+`"gemini"`-engine job never touches the local pipeline and vice versa, for both the success path and the
+**failure** path (a failed run of either engine never silently retries against the other); the local
+engine succeeds with `GEMINI_API_KEY` set to an explicit empty string at the OS-env level (proven
+necessary — deleting the env var alone still fell through to the real key in the dev `.env` file, which
+pydantic-settings prefers over a merely-absent env var); no explicit `engine` choice at upload time
+resolves to the configured default (`"local"`).
+
+**Exit:** dual-engine architecture implemented, tested, and verified against the user's full
+acceptance checklist — both engines selectable per job, local is the default, per-job storage for
+auditability, real factory (not an if/else) between the Celery task and either implementation, no
+cross-engine fallback in either direction under success or failure, local works with no Gemini
+credentials at all, unrelated Gemini-backed admin features untouched, Review Queue compatibility is
+structural rather than asserted.
+
 ## Test/build status as of this log entry
 
-Backend: **722/722 tests pass, 3 skipped by default** (real-model integration tests, all passing when
-run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`). Frontend: `tsc --noEmit` and `next build` both clean.
+Backend: **725/725 tests pass, 3 skipped by default** (real-model integration tests, all passing when
+run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`) — includes all Phase 14 dual-engine tests. Frontend:
+`tsc --noEmit` and `next build` both clean, including the new engine-selector UI.
 
 ## Honest status, not a completion claim
 
-Phases 14-15 (Gemini parity+cutover, final `GEMINI_API_KEY`-unset verification) are **not built yet**.
-Phases 0-13 are real, tested, and cover the full path from a PDF pair to a real, rendered admin-review
-surface, with real measured timing. Resuming: **Phase 14, step: run both engines over the same real
-sample paper and diff the results** (question count, question numbers, option counts, mapped answers —
-formula/table/diagram counts will honestly be zero on both sides for this specific `embedded_text`
-sample, disclosed rather than treated as parity), write that diff table to this log, fix any real gaps
-it exposes, then flip `document_extraction_engine`'s default from `"gemini"` to `"local"` and remove
-the Gemini extraction call sites identified in Phase 1's `docs/EXTRACTION_INVENTORY.md` — leaving
-`question_generation.py` (AI Question Studio) and `app/ai_analysis/*` untouched, exactly as that
-inventory already scoped.
+Phase 15 (final end-to-end `GEMINI_API_KEY`-unset verification, per the original phase plan) is not
+built yet. Phases 0-14 are real, tested, and cover the full path from a PDF pair through either real
+extraction engine to a real, rendered admin-review surface, with a real per-job engine choice, real
+measured timing (Phase 13), and real parity between engines (Phase 14 step 1) on the one real sample
+document available in this environment. `question_generation.py` (AI Question Studio) and
+`app/ai_analysis/*` remain untouched throughout, exactly as Phase 1's `docs/EXTRACTION_INVENTORY.md`
+scoped — and, per the Phase 14 course-correction, the Classification/Validation/Unified-AI/Answer-Key/
+Verification admin job features stay untouched permanently, not just until a later removal phase.

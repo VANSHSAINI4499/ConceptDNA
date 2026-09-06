@@ -74,7 +74,12 @@ from app.questions.answer_key_models import AnswerKeyJob
 from app.questions.classification_models import ClassificationJob
 from app.questions.ingestion_models import ExtractionJob, Upload
 from app.questions.models import STANDARDS, Option, Question
-from app.questions.source_document_models import QuestionPaperIngestionJob, SourceDocument, TestPaper
+from app.questions.source_document_models import (
+    QUESTION_PAPER_EXTRACTION_ENGINES,
+    QuestionPaperIngestionJob,
+    SourceDocument,
+    TestPaper,
+)
 from app.questions.unified_ai_models import UnifiedAIJob
 from app.questions.validation_models import ValidationJob
 from app.questions.verification_models import VerificationJob
@@ -355,6 +360,7 @@ def _question_paper_job_response(job: QuestionPaperIngestionJob) -> QuestionPape
     return QuestionPaperIngestionJobResponse(
         id=str(job.id),
         status=job.status,
+        extraction_engine=job.extraction_engine,
         test_paper_id=str(job.test_paper_id),
         report=job.report,
         error_message=job.error_message,
@@ -856,6 +862,7 @@ async def create_question_paper_ingestion(
     question_pdf: UploadFile = File(...),
     solution_pdf: UploadFile = File(...),
     standard: str = Form(...),
+    engine: str | None = Form(default=None),
     admin: Profile = Depends(require_role("admin")),
     db: Session = Depends(get_db),
 ) -> QuestionPaperIngestionJobResponse:
@@ -867,6 +874,11 @@ async def create_question_paper_ingestion(
     or leave a stray tracking row behind. Only once both checks pass does
     this create real rows and hand off to the (comparatively slow)
     extract/map/validate/persist pipeline.
+
+    `engine`: explicit per-job choice ("local" | "gemini") — the "Extraction
+    Engine" selector on the upload form (LOCAL_EXTRACTION_PIPELINE.md
+    Phase 14). Falls back to `settings.document_extraction_engine` (the
+    global default) when the admin doesn't pick one explicitly.
     """
     if standard not in STANDARDS:
         raise HTTPException(
@@ -875,6 +887,17 @@ async def create_question_paper_ingestion(
                 "code": "invalid_standard",
                 "message": f"standard must be one of {STANDARDS}.",
                 "field": "standard",
+            },
+        )
+
+    resolved_engine = engine or get_settings().document_extraction_engine
+    if resolved_engine not in QUESTION_PAPER_EXTRACTION_ENGINES:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "invalid_engine",
+                "message": f"engine must be one of {QUESTION_PAPER_EXTRACTION_ENGINES}.",
+                "field": "engine",
             },
         )
 
@@ -961,6 +984,7 @@ async def create_question_paper_ingestion(
     job = QuestionPaperIngestionJob(
         id=job_id, test_paper_id=test_paper.id, status="queued",
         question_filename=question_filename, solution_filename=solution_filename,
+        extraction_engine=resolved_engine,
     )
     db.add(job)
     db.commit()
@@ -981,14 +1005,21 @@ async def create_question_paper_ingestion(
 @router.post("/question-papers/{job_id}/retry", response_model=QuestionPaperIngestionJobResponse, status_code=201)
 def retry_question_paper_ingestion(
     job_id: uuid.UUID,
+    engine: str | None = None,
     admin: Profile = Depends(require_role("admin")),
     db: Session = Depends(get_db),
 ) -> QuestionPaperIngestionJobResponse:
-    """LOCAL_EXTRACTION_PIPELINE.md Phase 10/12 — re-enqueues a failed or
+    """LOCAL_EXTRACTION_PIPELINE.md Phase 10/12/14 — re-enqueues a failed or
     partial job as a brand-new job row (preserving the original's failure
     history, matching this table's own "retriable, failure-history-
     preserving" convention — see QuestionPaperIngestionJob's docstring),
     reusing the original's staged PDF bytes so the admin never re-uploads.
+
+    `engine`: defaults to reusing the SAME engine the original job ran
+    with — a retry only changes engines when the admin explicitly asks for
+    that (Phase 14's own "only change engines if the admin explicitly
+    creates/retries the job with a different engine" rule); it is never an
+    automatic Local<->Gemini fallback.
 
     Disclosed, real limitation: this reprocesses the **whole** document
     again — it does not resume from already-persisted per-page results
@@ -1015,6 +1046,17 @@ def retry_question_paper_ingestion(
             },
         )
 
+    resolved_engine = engine or original.extraction_engine
+    if resolved_engine not in QUESTION_PAPER_EXTRACTION_ENGINES:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "invalid_engine",
+                "message": f"engine must be one of {QUESTION_PAPER_EXTRACTION_ENGINES}.",
+                "field": "engine",
+            },
+        )
+
     question_bytes = storage.get_bytes(staging_key(original.id, "question"))
     solution_bytes = storage.get_bytes(staging_key(original.id, "solution"))
 
@@ -1025,7 +1067,7 @@ def retry_question_paper_ingestion(
     new_job = QuestionPaperIngestionJob(
         id=new_job_id, test_paper_id=original.test_paper_id, status="queued",
         question_filename=original.question_filename, solution_filename=original.solution_filename,
-        retried_from_job_id=original.id,
+        retried_from_job_id=original.id, extraction_engine=resolved_engine,
     )
     db.add(new_job)
     db.commit()
