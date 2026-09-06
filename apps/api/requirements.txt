@@ -44,3 +44,8 @@ paddleocr==3.7.0
 paddlex[ocr]==3.7.2
 scikit-learn>=1.5
 joblib>=1.4
+
+# LOCAL_EXTRACTION_PIPELINE.md Phase 13 — real peak-RSS measurement in
+# app/ml/benchmark.py. Was already a transitive dependency of paddlex;
+# pinned directly since the benchmark depends on it staying available.
+psutil>=6.0

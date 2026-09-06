@@ -5,7 +5,7 @@ PDFs, not a hand-built fake) so persist.py is verified against genuine
 upstream output, not a shape I imagined."""
 
 import uuid
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import fitz
 import pytest
@@ -45,7 +45,12 @@ def real_pipeline_result():
 def _mock_db():
     from unittest.mock import MagicMock
 
-    return MagicMock()
+    db = MagicMock()
+    # check_duplicate_source_documents's real query — "no duplicate exists
+    # yet" for a MagicMock session has to be stubbed explicitly, or `.all()`
+    # returns a non-iterable MagicMock and the real function raises.
+    db.query.return_value.filter.return_value.all.return_value = []
+    return db
 
 
 @patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
@@ -213,3 +218,67 @@ def test_formulas_tables_and_diagrams_are_serialized_into_extra(mock_put_bytes, 
     assert le["diagrams"][0]["asset_url"] == "https://cdn/local-extraction/job/pages/p0001/i1.png"
     assert questions[1].extra["has_figure"] is True
     assert questions[2].extra["has_figure"] is False
+
+
+# Real bug found running app/ml/benchmark.py against the real sample paper a
+# second time — no duplicate-source-document check existed here at all.
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_rejects_a_genuine_duplicate_upload_for_a_different_paper(mock_put_bytes, real_pipeline_result):
+    from app.ai_pipeline.local_extraction.persist import DuplicateSourceDocumentError
+
+    result, q_pdf, s_pdf = real_pipeline_result
+    db = _mock_db()
+    db.query.return_value.filter.return_value.all.return_value = [(_sha256_hex(q_pdf),)]
+
+    with pytest.raises(DuplicateSourceDocumentError):
+        persist_local_extraction(
+            db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+            solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+            uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+        )
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_reuses_the_existing_source_document_when_retrying_the_same_paper(mock_put_bytes, real_pipeline_result):
+    """A retry (Phase 12) legitimately re-persists the exact same bytes for
+    the exact same TestPaper — that's a reuse, not a rejection, and must not
+    re-upload the PDF to storage a second time."""
+    result, q_pdf, s_pdf = real_pipeline_result
+    db = _mock_db()
+
+    existing_test_paper_id = uuid.uuid4()
+    existing_q_doc = MagicMock(id=uuid.uuid4(), file_hash=_sha256_hex(q_pdf))
+
+    # persist_local_extraction's duplicate-handling makes exactly 3 db.query
+    # calls in a fixed, known order before falling through to its normal
+    # (already-covered-elsewhere) TestPaper/Question persistence: (1)
+    # check_duplicate_source_documents' file_hash lookup, (2) fetching the
+    # matched SourceDocument row, (3) confirming it belongs to
+    # existing_test_paper_id. Sequencing by call order is simpler and more
+    # robust here than introspecting SQLAlchemy's InstrumentedAttribute vs.
+    # mapped-class argument shapes through a MagicMock.
+    query_results = [
+        MagicMock(**{"filter.return_value.all.return_value": [(existing_q_doc.file_hash,)]}),
+        MagicMock(**{"filter.return_value.first.return_value": existing_q_doc}),
+        MagicMock(**{"filter.return_value.first.return_value": MagicMock()}),  # a real match -> belongs to this paper
+    ]
+    db.query.side_effect = [*query_results, db.query.return_value]
+
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+        existing_test_paper_id=existing_test_paper_id,
+    )
+
+    # The existing document's bytes are never re-uploaded to storage.
+    uploaded_keys = [c.args[0] for c in mock_put_bytes.call_args_list]
+    assert not any(k.startswith(f"source_documents/{existing_q_doc.id}/original.pdf") for k in uploaded_keys)
+
+
+def _sha256_hex(data: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()

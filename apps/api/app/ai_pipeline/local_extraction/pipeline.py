@@ -14,6 +14,8 @@ decides what "one page failed" means for the job's overall status
 
 from __future__ import annotations
 
+import time
+from collections import Counter
 from dataclasses import dataclass, field
 
 from app.ai_pipeline.local_extraction.answer_key_mapper import (
@@ -39,6 +41,12 @@ class PageRunResult:
     ocr_confidence: float
     layout_confidence: float
     failed: bool = False
+    # Real wall-clock seconds for each real model/processor call made while
+    # handling this one page — {} for an embedded_text page (no model calls
+    # made). app/ml/benchmark.py (Phase 13) sums these across pages rather
+    # than re-timing anything itself, so the benchmark and the production
+    # pipeline can never silently drift apart on what "OCR time" means.
+    stage_seconds: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -55,6 +63,9 @@ class PipelineResult:
     correct_answers: dict[int, str] = field(default_factory=dict)
     explanations: dict[int, str] = field(default_factory=dict)
     subject_predictions: dict[int, str] = field(default_factory=dict)
+    # Real wall-clock seconds for the document-level stages (everything not
+    # already broken down per-page in page_results[*].stage_seconds).
+    stage_seconds: dict[str, float] = field(default_factory=dict)
 
 
 def _text_layer_blocks(pdf_bytes: bytes, page: Page) -> list:
@@ -89,32 +100,45 @@ def _process_page(pdf_bytes: bytes, page: Page, job_id: str) -> PageRunResult:
         page.blocks = _text_layer_blocks(pdf_bytes, page)
         return PageRunResult(page=page, ocr_confidence=1.0, layout_confidence=1.0)
 
+    stage_seconds: Counter[str] = Counter()
+
+    def _timed(stage: str, fn, *args, **kwargs):
+        t0 = time.perf_counter()
+        result = fn(*args, **kwargs)
+        stage_seconds[stage] += time.perf_counter() - t0
+        return result
+
     rendered = render_page(pdf_bytes, page.page_number, dpi=250)
     image_bytes = rendered.png_bytes
 
-    text_blocks = run_ocr(image_bytes, page.page_number)
-    regions = detect_layout(image_bytes, page.page_number)
+    text_blocks = _timed("ocr", run_ocr, image_bytes, page.page_number)
+    regions = _timed("layout", detect_layout, image_bytes, page.page_number)
     merged_blocks = assign_blocks_to_regions(text_blocks, regions)
 
     final_blocks: list = []
     for block in merged_blocks:
         if block.type == "formula":
-            formula_block, error = recognize_formula(image_bytes, block.bbox, page.page_number, block.id)
+            formula_block, error = _timed(
+                "formula", recognize_formula, image_bytes, block.bbox, page.page_number, block.id,
+            )
             if formula_block is not None:
                 final_blocks.append(formula_block)
             else:
                 page.errors.append(error)
                 final_blocks.append(block)  # keep the raw OCR text as a fallback, never drop the region
         elif block.type == "table":
-            table_block, error = recognize_table(image_bytes, block.bbox, page.page_number, block.id)
+            table_block, error = _timed(
+                "table", recognize_table, image_bytes, block.bbox, page.page_number, block.id,
+            )
             if table_block is not None:
                 final_blocks.append(table_block)
             else:
                 page.errors.append(error)
                 final_blocks.append(block)
         elif block.type == "image":
-            image_block = extract_diagram(
-                image_bytes, block.bbox, page_number=page.page_number, block_id=block.id, job_id=job_id,
+            image_block = _timed(
+                "image", extract_diagram, image_bytes, block.bbox,
+                page_number=page.page_number, block_id=block.id, job_id=job_id,
             )
             final_blocks.append(image_block)
         else:
@@ -123,7 +147,10 @@ def _process_page(pdf_bytes: bytes, page: Page, job_id: str) -> PageRunResult:
     page.blocks = final_blocks
     ocr_confidence = sum(b.confidence for b in text_blocks) / len(text_blocks) if text_blocks else 0.0
     layout_confidence = sum(r.confidence for r in regions) / len(regions) if regions else 0.0
-    return PageRunResult(page=page, ocr_confidence=ocr_confidence, layout_confidence=layout_confidence)
+    return PageRunResult(
+        page=page, ocr_confidence=ocr_confidence, layout_confidence=layout_confidence,
+        stage_seconds=dict(stage_seconds),
+    )
 
 
 def run(
@@ -135,7 +162,9 @@ def run(
     existing_fingerprints: frozenset[str] = frozenset(),
 ) -> PipelineResult:
     errors: list[ExtractionError] = []
+    doc_stage_seconds: Counter[str] = Counter()
 
+    t0 = time.perf_counter()
     try:
         question_document, _ = build_document(question_pdf_bytes, job_id=job_id, file_ref=f"{job_id}/question.pdf")
         solution_document, _ = build_document(solution_pdf_bytes, job_id=job_id, file_ref=f"{job_id}/solution.pdf")
@@ -152,6 +181,7 @@ def run(
             solution_document=Document(job_id=job_id, file_ref="invalid", page_count=0),
             page_results=[], validation=empty_validation, errors=errors, status="failed",
         )
+    doc_stage_seconds["pdf_processing"] += time.perf_counter() - t0
 
     page_results: list[PageRunResult] = []
     any_page_failed = False
@@ -185,9 +215,12 @@ def run(
                 )
             )
 
+    t0 = time.perf_counter()
     questions, segmentation_errors = segment_questions(question_document, expected_max=expected_max)
+    doc_stage_seconds["segmentation"] += time.perf_counter() - t0
     errors.extend(segmentation_errors)
 
+    t0 = time.perf_counter()
     try:
         correct_answers, explanations, mapping_errors = map_answers_and_solutions(
             solution_document, expected_max=expected_max,
@@ -196,7 +229,9 @@ def run(
         correct_answers, explanations = {}, {}
         mapping_errors = [ExtractionError(error_type=ExtractionErrorType.ANSWER_MAPPING_FAILED, message=str(exc))]
         any_page_failed = True
+    doc_stage_seconds["answer_key_mapping"] += time.perf_counter() - t0
 
+    t0 = time.perf_counter()
     subject_classifier = SubjectClassifier()
     subject_loaded = subject_classifier.load()
     classification_confidence: dict[int, float] = {}
@@ -207,10 +242,12 @@ def run(
             classification_confidence[q.question_number] = result.confidence
             if result.label != "unclassified":
                 subject_predictions[q.question_number] = result.label
+    doc_stage_seconds["classification"] += time.perf_counter() - t0
 
     page_ocr_confidence = {r.page.page_number: r.ocr_confidence for r in page_results}
     layout_confidence_by_page = {r.page.page_number: r.layout_confidence for r in page_results}
 
+    t0 = time.perf_counter()
     validation = validate_questions(
         questions,
         correct_answers=correct_answers,
@@ -221,6 +258,7 @@ def run(
         classification_confidence_by_question=classification_confidence,
         existing_fingerprints=existing_fingerprints,
     )
+    doc_stage_seconds["validation"] += time.perf_counter() - t0
     errors.extend(mapping_errors)
 
     # "partial" means a real mix of success and failure — some pages
@@ -241,4 +279,5 @@ def run(
         question_document=question_document, solution_document=solution_document,
         page_results=page_results, validation=validation, errors=errors, status=status,
         correct_answers=correct_answers, explanations=explanations, subject_predictions=subject_predictions,
+        stage_seconds=dict(doc_stage_seconds),
     )

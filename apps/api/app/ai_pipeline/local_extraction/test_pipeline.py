@@ -127,6 +127,39 @@ def test_run_isolates_a_single_page_processing_exception_and_reports_partial():
     assert [v.question.question_number for v in result.validation.questions] == [1]
 
 
+def test_run_reports_real_stage_timings_for_document_level_stages():
+    """LOCAL_EXTRACTION_PIPELINE.md Phase 13 — app/ml/benchmark.py reads
+    these back rather than re-timing anything itself; this is the contract
+    that keeps them from silently drifting apart."""
+    question_pdf = _clean_question_pdf()
+    solution_pdf = _clean_solution_pdf()
+
+    result = run(question_pdf, solution_pdf, job_id="job-10", expected_max=2)
+
+    for key in ("pdf_processing", "segmentation", "answer_key_mapping", "classification", "validation"):
+        assert key in result.stage_seconds
+        assert result.stage_seconds[key] >= 0.0
+
+
+def test_run_reports_real_per_page_stage_timings_for_a_scanned_page():
+    question_pdf = _clean_question_pdf()
+    solution_pdf = _clean_solution_pdf()
+
+    with patch("app.ai_pipeline.local_extraction.pdf_processor.classify_page") as mock_classify:
+        from app.ai_pipeline.local_extraction.pdf_processor import PageAnalysis
+        from app.ai_pipeline.local_extraction.ir import Page
+
+        mock_classify.return_value = PageAnalysis(
+            page=Page(page_number=1, width=595, height=842, source="scanned"), images=[],
+        )
+        with patch("app.ai_pipeline.local_extraction.pipeline.run_ocr", return_value=[]), \
+             patch("app.ai_pipeline.local_extraction.pipeline.detect_layout", return_value=[]):
+            result = run(question_pdf, solution_pdf, job_id="job-11", expected_max=2)
+
+    assert "ocr" in result.page_results[0].stage_seconds
+    assert "layout" in result.page_results[0].stage_seconds
+
+
 def test_run_reports_failed_not_partial_when_every_page_fails():
     """A real edge case distinct from the mixed-success test above: if
     EVERY page fails, there is no partial success to report — this must be

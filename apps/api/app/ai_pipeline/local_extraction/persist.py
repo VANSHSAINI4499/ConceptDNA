@@ -24,6 +24,10 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from app.ai_pipeline.local_extraction.pipeline import PipelineResult
+from app.ai_pipeline.pdf_ingest.persistence import (
+    DuplicateSourceDocumentError,
+    check_duplicate_source_documents,
+)
 from app.ai_pipeline.renderer import render_page
 from app.core import storage
 from app.questions.models import Option, Question
@@ -59,22 +63,66 @@ def persist_local_extraction(
     admin_selected_standard: str,
     existing_test_paper_id: uuid.UUID | None = None,
 ) -> PersistedLocalExtractionResult:
-    q_doc = SourceDocument(
-        id=uuid.uuid4(), file_name=question_file_name, file_hash=_sha256(question_file_bytes),
-        document_type="question_paper", source_type="manual_upload", uploaded_by=uploaded_by,
-        category_at_ingestion=admin_selected_standard, source_page_count=result.question_document.page_count,
-    )
-    s_doc = SourceDocument(
-        id=uuid.uuid4(), file_name=solution_file_name, file_hash=_sha256(solution_file_bytes),
-        document_type="answer_key_solutions", source_type="manual_upload", uploaded_by=uploaded_by,
-        category_at_ingestion=admin_selected_standard, source_page_count=result.solution_document.page_count,
-    )
-    db.add(q_doc)
-    db.add(s_doc)
+    q_hash = _sha256(question_file_bytes)
+    s_hash = _sha256(solution_file_bytes)
+
+    # Real bug found running this module's own benchmark (app/ml/benchmark.py)
+    # against the real sample paper a second time: no duplicate check existed
+    # here at all (unlike the reused pdf_ingest.persistence path), so a
+    # second persist of the same real file crashed on the DB's own unique
+    # index instead of failing cleanly. Reuses the exact check
+    # pdf_ingest.persistence already has — but unlike that module, a retry
+    # (Phase 12) legitimately re-persists the SAME bytes for the SAME
+    # TestPaper, so a match against that specific paper is a reuse, not a
+    # rejection; a match against any OTHER paper still raises.
+    duplicate = check_duplicate_source_documents(db, q_hash, s_hash)
+    existing_q_doc: SourceDocument | None = None
+    existing_s_doc: SourceDocument | None = None
+    if duplicate is not None:
+        matched_hash, which = duplicate
+        matched_doc = db.query(SourceDocument).filter(SourceDocument.file_hash == matched_hash).first()
+        belongs_to_this_paper = existing_test_paper_id is not None and matched_doc is not None and (
+            db.query(TestPaper)
+            .filter(
+                TestPaper.id == existing_test_paper_id,
+                (TestPaper.source_question_document_id == matched_doc.id)
+                | (TestPaper.source_solution_document_id == matched_doc.id),
+            )
+            .first()
+            is not None
+        )
+        if not belongs_to_this_paper:
+            raise DuplicateSourceDocumentError(matched_hash, question_file_name if which == "question" else solution_file_name)
+        if which == "question":
+            existing_q_doc = matched_doc
+        else:
+            existing_s_doc = matched_doc
+
+    if existing_q_doc is not None:
+        q_doc = existing_q_doc
+    else:
+        q_doc = SourceDocument(
+            id=uuid.uuid4(), file_name=question_file_name, file_hash=q_hash,
+            document_type="question_paper", source_type="manual_upload", uploaded_by=uploaded_by,
+            category_at_ingestion=admin_selected_standard, source_page_count=result.question_document.page_count,
+        )
+        db.add(q_doc)
+
+    if existing_s_doc is not None:
+        s_doc = existing_s_doc
+    else:
+        s_doc = SourceDocument(
+            id=uuid.uuid4(), file_name=solution_file_name, file_hash=s_hash,
+            document_type="answer_key_solutions", source_type="manual_upload", uploaded_by=uploaded_by,
+            category_at_ingestion=admin_selected_standard, source_page_count=result.solution_document.page_count,
+        )
+        db.add(s_doc)
     db.flush()
 
-    storage.put_bytes(f"source_documents/{q_doc.id}/original.pdf", question_file_bytes, "application/pdf")
-    storage.put_bytes(f"source_documents/{s_doc.id}/original.pdf", solution_file_bytes, "application/pdf")
+    if existing_q_doc is None:
+        storage.put_bytes(f"source_documents/{q_doc.id}/original.pdf", question_file_bytes, "application/pdf")
+    if existing_s_doc is None:
+        storage.put_bytes(f"source_documents/{s_doc.id}/original.pdf", solution_file_bytes, "application/pdf")
 
     test_paper_fields = dict(
         test_name=question_file_name.rsplit(".", 1)[0] or "Untitled",

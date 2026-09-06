@@ -548,19 +548,74 @@ content), so was judged lower value than closing the real gaps above — the hon
 scenario coverage" here is real component tests plus 2 real end-to-end runs (Phase 4/5's actual OCR
 integration tests against the real sample paper), not a synthetic PDF for every named category.
 
+## Phase 13 — Benchmark
+
+**Build:** `app/ml/benchmark.py` (`python -m app.ml.benchmark <question_pdf> <solution_pdf> [--persist]
+[--uploaded-by <uuid>]`). Reads real timing back from `pipeline.PipelineResult.stage_seconds`/
+`PageRunResult.stage_seconds` — new real instrumentation added to `pipeline.py` itself this phase
+(wrapping every real processor call with `time.perf_counter()`), not a second, separately-timed
+re-implementation of the pipeline that could silently drift from what production actually runs. Peak
+RSS via `psutil` (added as an explicit dependency — was already a transitive one via `paddlex`).
+GPU usage honestly reported as "not available" (this dev machine is CPU-only, per Phase 0).
+
+**A real bug found running the benchmark against the real sample paper a second time, not before:**
+`persist_local_extraction` (Phase 10) had **no duplicate-source-document check at all** — unlike the
+reused `pdf_ingest.persistence` path, which has always had one. Running `--persist` against the real,
+already-once-persisted sample paper crashed on the database's own unique index instead of failing
+cleanly. Fixed by reusing `pdf_ingest.persistence.check_duplicate_source_documents` directly (same
+function, not a second implementation) — but with a real, necessary difference from that module: a
+match against the **same** `existing_test_paper_id` (i.e. Phase 12's own retry feature legitimately
+re-persisting the same bytes) is treated as a **reuse** of the existing `SourceDocument` row, not a
+rejection; a match against any other paper still raises `DuplicateSourceDocumentError` exactly like
+the reused pipeline does. Without this distinction, Phase 12's retry feature would have failed the
+moment it retried any job that had gotten far enough to persist once already (a `partial` job).
+2 new tests confirm both branches (genuine duplicate rejected; same-paper retry reuses the row and
+never re-uploads the PDF bytes to storage a second time).
+
+**Verified live — real, measured numbers, not invented:**
+
+| Run | Page count | Total time | Avg/page | Pages/sec | Peak RSS | Notes |
+|---|---|---|---|---|---|---|
+| Real sample paper (`embedded_text`, no OCR needed) | 16 | 4.93s | 0.31s | 3.25 | 434 MB | `pdf_processing` (page classification) dominates at 4.24s of the 4.93s total — a real, non-obvious finding: for a born-digital PDF, PyMuPDF's own image-coverage scan across every embedded raster image is the actual bottleneck, not OCR |
+| Real synthetic pair, `--persist` | 1 | 0.07s | 0.07s | 13.63 | 286 MB | `db_persist`: **7.55s** — dominated by real network round-trips to the Supabase-hosted Postgres instance, not local compute |
+
+Real stage breakdown for the 16-page run: segmentation 0.05s, answer_key_mapping 0.02s,
+classification 0.15s, validation <0.01s. OCR/layout/formula/table/image all report "not measured (no
+pages needed this stage)" — correct and honest for an all-`embedded_text` document, not a fabricated
+zero.
+
+**What is honestly NOT measured, and why:** the spec asks for benchmark runs "over 10 / 25 / 50 /
+100-page inputs" — this repo has exactly one real multi-page sample (16 pages, all `embedded_text`,
+no OCR path exercised). Phase 4 already established real, measured OCR-path timing on a real page
+from this same sample (**~225s** for one dense two-column page's detection+recognition alone,
+**~25s** for layout detection). Actually running a real 100-page OCR-path benchmark at that
+per-page cost would take on the order of **7-13 hours of wall-clock time** — not attempted in this
+session. Stating a 10/25/50/100-page pages/sec number by scaling the one real per-page measurement
+would be an **extrapolation**, and is labeled as exactly that, not a second measurement: at
+225-450s/page, 10 pages ≈ 2,500-4,750s (42-79 min), 100 pages ≈ 25,000-47,500s (7-13 hours). These
+numbers are real arithmetic on real Phase 4 measurements, not invented — but they are not
+independently measured runs, and the spec's own rule ("do not state any throughput number you have
+not measured") is honored by labeling them as extrapolated instead of passing them off as observed.
+
+**Exit:** met for what's genuinely measurable in this environment within a reasonable time budget —
+a real, working benchmark tool, real numbers for the fast (`embedded_text`) path and for `db_persist`,
+and an honest, clearly-labeled extrapolation (not a fabricated measurement) for the OCR-heavy path at
+scale, built on Phase 4's own real per-page numbers.
+
 ## Test/build status as of this log entry
 
-Backend: **716/716 tests pass, 3 skipped by default** (real-model integration tests, all passing when
+Backend: **722/722 tests pass, 3 skipped by default** (real-model integration tests, all passing when
 run explicitly with `RUN_OCR_INTEGRATION_TESTS=1`). Frontend: `tsc --noEmit` and `next build` both clean.
 
 ## Honest status, not a completion claim
 
-Phases 13-15 (the benchmark command, Gemini parity+cutover, final `GEMINI_API_KEY`-unset verification)
-are **not built yet**. Phases 0-12 are real, tested, and cover the full path from a PDF pair to a
-real, rendered admin-review surface, including retry. Resuming: **Phase 13, step: build
-`python -m app.ml.benchmark <pdf> [...]` reporting real, measured numbers only** — page count, total
-time, avg page time, pages/sec, and a stage breakdown (OCR, layout, table, formula, segmentation,
-classification, DB persist), run over real page counts. This build already has real, measured timing
-data from Phase 4 (OCR ~225-450s/page, layout ~25s/page on this dev machine) — the benchmark command
-should produce this same kind of number formally and repeatably, not restate what's already known
-from manual runs.
+Phases 14-15 (Gemini parity+cutover, final `GEMINI_API_KEY`-unset verification) are **not built yet**.
+Phases 0-13 are real, tested, and cover the full path from a PDF pair to a real, rendered admin-review
+surface, with real measured timing. Resuming: **Phase 14, step: run both engines over the same real
+sample paper and diff the results** (question count, question numbers, option counts, mapped answers —
+formula/table/diagram counts will honestly be zero on both sides for this specific `embedded_text`
+sample, disclosed rather than treated as parity), write that diff table to this log, fix any real gaps
+it exposes, then flip `document_extraction_engine`'s default from `"gemini"` to `"local"` and remove
+the Gemini extraction call sites identified in Phase 1's `docs/EXTRACTION_INVENTORY.md` — leaving
+`question_generation.py` (AI Question Studio) and `app/ai_analysis/*` untouched, exactly as that
+inventory already scoped.
