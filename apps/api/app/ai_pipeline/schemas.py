@@ -115,6 +115,28 @@ class QuestionClassification(BaseModel):
     )
 
 
+class ExtractedExplanation(BaseModel):
+    """One question's worked solution, read from a solutions/answer-key page
+    image — the vision-recovery fallback for when the PDF's text layer is
+    symbol-font/PUA-corrupted (see validation.py's "queued for vision
+    recovery (4b-ii)" reason). Deliberately mirrors ExtractedQuestion's
+    model_confidence/uncertainty_notes shape."""
+
+    question_number: int = Field(description="The question number this explanation is for, as printed.")
+    explanation_text: str = Field(description="The full worked-solution text for this question.")
+    model_confidence: float = Field(
+        ge=0.0, le=1.0,
+        description="Self-reported confidence the explanation was read completely and correctly.",
+    )
+    uncertainty_notes: str = Field(default="", description="What specifically was unclear, if anything.")
+
+
+class SolutionPageExtraction(BaseModel):
+    """Every explanation found on one rendered solutions-PDF page."""
+
+    explanations: list[ExtractedExplanation] = Field(default_factory=list)
+
+
 class QuestionValidationResult(BaseModel):
     """Structured output for the validation pass — a second look at an
     already-extracted, already-classified question against its own stored

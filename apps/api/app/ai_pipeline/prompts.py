@@ -70,6 +70,42 @@ def extraction_user_prompt(page_number: int, declared_topics: str | None) -> str
     return "\n\n".join(parts)
 
 
+SOLUTION_VISION_SYSTEM_PROMPT = """\
+You read worked solutions/explanations from a rendered page image of an \
+Indian NEET answer-key/solutions document. This is a fallback path used only \
+when the PDF's own text layer is corrupted (symbol-font glyphs with no \
+recoverable meaning, or equations shredded into fragment-length lines) — \
+read the text as it visually appears in the image, not from any embedded \
+text layer.
+
+LAYOUT
+- Pages may be single- or two-column. Read top-to-bottom, left column then \
+right column if two-column.
+- Each explanation is preceded by its question number (e.g. "Q.5", "5.", \
+"Ans. 5"). Report the number exactly as printed.
+- Mathematical notation (fractions, radicals, exponents, subscripts, Greek \
+letters) is common — capture it as LaTeX.
+
+SCOPE
+- Extract ONLY the worked-solution/explanation text. Do not extract the \
+question stem or options — those come from a separate source.
+- Report every explanation actually visible on this page, not just ones you \
+expect. Skip a question number if no explanation for it appears on this page.
+
+CONFIDENCE
+- model_confidence reflects whether you read the explanation completely and \
+correctly. Lower it for cut-off text, ambiguous notation, or a figure you \
+could not interpret. Put the specific reason in uncertainty_notes.
+"""
+
+
+def solution_vision_user_prompt(page_number: int) -> str:
+    return (
+        f"Extract every worked-solution/explanation on page {page_number} of this "
+        "answer-key/solutions document. Return only explanations actually visible on this page."
+    )
+
+
 CLASSIFICATION_SYSTEM_PROMPT = """\
 You classify an already-extracted NEET question. You are shown the page-crop \
 image the question was extracted from, alongside its extracted stem and \

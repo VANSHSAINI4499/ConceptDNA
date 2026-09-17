@@ -15,8 +15,20 @@ from google.genai import types
 from pydantic import BaseModel, Field
 
 from app.ai_pipeline.gemini_router import generate_with_fallback
-from app.ai_pipeline.prompts import EXTRACTION_SYSTEM_PROMPT, extraction_user_prompt
-from app.ai_pipeline.schemas import ExtractedOption, ExtractedQuestion, OptionType, PageExtraction, QuestionType
+from app.ai_pipeline.prompts import (
+    EXTRACTION_SYSTEM_PROMPT,
+    SOLUTION_VISION_SYSTEM_PROMPT,
+    extraction_user_prompt,
+    solution_vision_user_prompt,
+)
+from app.ai_pipeline.schemas import (
+    ExtractedOption,
+    ExtractedQuestion,
+    OptionType,
+    PageExtraction,
+    QuestionType,
+    SolutionPageExtraction,
+)
 from app.core.config import get_settings
 
 logger = logging.getLogger("conceptdna.extraction")
@@ -108,6 +120,25 @@ class _WirePageExtraction(BaseModel):
     continues_onto_next_page: bool = False
 
 
+def _parse_structured_data(raw: str, source_question_number: int) -> dict:
+    """Real bug found via live vision-recovery use: a LaTeX-bearing
+    structured_data_json (e.g. a match_following list with a fraction) can
+    come back with an unescaped backslash, which json.loads rejects. Letting
+    that propagate crashes _to_page_extraction entirely — losing every OTHER
+    question correctly extracted on the same page, not just this one's
+    free-form (by design, non-safety-critical) structured_data. Falling back
+    to {} keeps stem_text/options for this question and everything else on
+    the page intact; logged so it's visible, not silently swallowed."""
+    try:
+        return json.loads(raw or "{}")
+    except json.JSONDecodeError as exc:
+        logger.warning(
+            "Question %s: structured_data_json failed to parse (%s) — using {} for this question only.",
+            source_question_number, exc,
+        )
+        return {}
+
+
 def _to_page_extraction(wire: _WirePageExtraction) -> PageExtraction:
     return PageExtraction(
         questions=[
@@ -125,7 +156,7 @@ def _to_page_extraction(wire: _WirePageExtraction) -> PageExtraction:
                     for o in q.options
                 ],
                 has_figure=q.has_figure,
-                structured_data=json.loads(q.structured_data_json or "{}"),
+                structured_data=_parse_structured_data(q.structured_data_json, q.source_question_number),
                 model_confidence=q.model_confidence,
                 uncertainty_notes=q.uncertainty_notes,
             )
@@ -179,6 +210,44 @@ def extract_page(
 
     parsed = _to_page_extraction(wire)
     logger.info("Page %s: extracted %s question(s) via %s", page_number, len(parsed.questions), model)
+    return parsed, model
+
+
+def extract_solution_page(
+    png_bytes: bytes,
+    page_number: int,
+    *,
+    upload_id: str | None = None,
+) -> tuple[SolutionPageExtraction, str]:
+    """Read one solutions-PDF page image into structured explanations — the
+    vision-recovery fallback for explanations whose text layer is
+    symbol-font/PUA-corrupted (see validation.py's "queued for vision
+    recovery (4b-ii)" reason and pdf_ingest questions' `explanation_quality`
+    field). Same shape and same quota-fallback/raise-on-failure behavior as
+    extract_page; reuses the extraction model chain and stage tag since this
+    is the same kind of task (read text off a page image), just for
+    solutions pages instead of question pages — no new ai_usage_stage enum
+    value needed.
+    """
+    contents = [
+        types.Part.from_bytes(data=png_bytes, mime_type="image/png"),
+        solution_vision_user_prompt(page_number),
+    ]
+    config = types.GenerateContentConfig(
+        system_instruction=SOLUTION_VISION_SYSTEM_PROMPT,
+        response_mime_type="application/json",
+        response_schema=SolutionPageExtraction,
+    )
+
+    response, model = generate_with_fallback(
+        get_settings().gemini_extraction_models, contents, config, stage="extraction", upload_id=upload_id
+    )
+
+    parsed = response.parsed
+    if parsed is None:
+        raise RuntimeError(f"Solution-page extraction returned no parsed content for page {page_number}.")
+
+    logger.info("Solution page %s: extracted %s explanation(s) via %s", page_number, len(parsed.explanations), model)
     return parsed, model
 
 

@@ -146,6 +146,13 @@ def _apply_classification(question: Question, classification: QuestionClassifica
         "model": model_used,
         "model_confidence": classification.model_confidence,
         "uncertainty_notes": classification.uncertainty_notes,
+        # Provenance: which system produced this label, so a future dataset
+        # export/report can tell a Gemini-produced label apart from an
+        # admin's manual correction or a local-model prediction (see
+        # LOCAL_EXTRACTION_PIPELINE.md's Phase 8/15 label_source distinction).
+        # "human" is set elsewhere (the admin edit path), never here.
+        "label_source": "gemini_vision",
+        "labeled_at": _now().isoformat(),
     }
     # The top-level flag the review UI's "Priority" badge reads — recomputed
     # from the new overall score, not left stale at whatever extraction
