@@ -21,6 +21,7 @@ import Button from "@/components/Button";
 import QuestionContent from "@/components/content/QuestionContent";
 import OptionContent from "@/components/content/OptionContent";
 import SolutionContent from "@/components/content/SolutionContent";
+import StructuredQuestionContent from "@/components/content/StructuredQuestionContent";
 import OptionImageCropper from "@/components/admin/OptionImageCropper";
 
 const SUBJECTS = ["Physics", "Chemistry", "Botany", "Zoology"];
@@ -620,6 +621,15 @@ export default function QuestionEditor({
             <QuestionContent text={stemText} className="mt-1 block text-sm text-ink" />
           </div>
         )}
+
+        {/* Structured-question-content initiative, Phase 4: read-only
+            preview of question.structured_content (Phase 2/3's canonical
+            column) — editing it isn't built yet, this is visibility only. */}
+        <StructuredQuestionContent
+          questionType={question.question_type}
+          structuredContent={question.structured_content}
+          className="mt-1.5"
+        />
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <label className="block text-sm text-ink-60">

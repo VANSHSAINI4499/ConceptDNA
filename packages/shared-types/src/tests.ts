@@ -87,6 +87,11 @@ export interface StudentQuestionResponse {
   order_index: number;
   question_type: string;
   stem_text: string | null;
+  // Structured-question-content initiative, Phase 4 — see
+  // components/content/StructuredQuestionContent.tsx for the shapes this
+  // takes per question_type. Null whenever question_type is
+  // single_correct or the structure couldn't be confidently parsed.
+  structured_content: Record<string, unknown> | null;
   options: StudentOptionResponse[];
   image_url: string | null;
   explanation: string | null;

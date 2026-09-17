@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -105,6 +105,15 @@ class StudentQuestionResponse(BaseModel):
     order_index: int
     question_type: QuestionTypeLiteral
     stem_text: str | None
+    # Structured-question-content initiative, Phase 4: the type-specific
+    # payload (Phase 2's app.ai_pipeline.question_structure shapes — e.g.
+    # match_following's {"list_i": {...}, "list_ii": {...}}). Safe to show
+    # during an in-progress attempt, same as stem_text/options: it's the
+    # question's own content, never the answer. None whenever
+    # question_type is single_correct or the structure couldn't be
+    # confidently parsed (Phase 2/3) — the frontend falls back to
+    # stem_text-only rendering in that case.
+    structured_content: dict[str, Any] | None = None
     options: list[StudentOptionResponse]
     # None when the source crop is a full-page fallback (crop_source ==
     # "full_page") rather than a real per-question crop ("manual"/"embedded")

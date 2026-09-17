@@ -169,6 +169,11 @@ export interface QuestionDetailResponse {
   question_number: number | null;
   question_type: QuestionType;
   stem_text: string | null;
+  // Structured-question-content initiative, Phase 4. Distinct from
+  // `structured_data` below (the OLD Gemini-vision extraction path's raw
+  // per-question blob) — this is the NEW canonical column populated for
+  // pdf_ingest/local_extraction-sourced questions.
+  structured_content: Record<string, unknown> | null;
   options: QuestionOption[];
   subject: string | null;
   chapter: string | null;

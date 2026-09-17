@@ -32,7 +32,9 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from app.ai_pipeline.local_extraction.pipeline import PipelineResult
+from app.ai_pipeline.local_extraction.text_normalizer import normalize_text
 from app.ai_pipeline.pdf_ingest.persistence import DuplicateSourceDocumentError
+from app.ai_pipeline.question_structure import classify_and_extract
 from app.ai_pipeline.renderer import render_page
 from app.core import storage
 from app.questions.models import Option, Question
@@ -183,24 +185,31 @@ def persist_local_extraction(
             skipped.append(pq.question_number)
             continue
 
-        explanation = result.explanations.get(pq.question_number, "")
+        explanation = normalize_text(result.explanations.get(pq.question_number, ""))
         subject = result.subject_predictions.get(pq.question_number)
         chapter = result.chapter_predictions.get(pq.question_number)
         difficulty = result.difficulty_predictions.get(pq.question_number)
         correct_label = result.correct_answers.get(pq.question_number)
+        # Collapses OCR/text-layer line-wrap breaks into spaces (real
+        # paragraph breaks kept) — applied only here, at persistence, so
+        # question_segmenter's own reading-order position matching (which
+        # needs the raw, unnormalized text) is unaffected. Structure
+        # detection below runs on this SAME normalized text, so
+        # structured_content's parts match what's actually stored/displayed.
+        normalized_stem = normalize_text(pq.stem) or ""
+        has_figure = bool(pq.images)
+        question_type, structured_content, structure_reasons = classify_and_extract(normalized_stem, has_figure)
 
         question = Question(
             id=uuid.uuid4(),
-            # Same convention as pdf_ingest.persistence._question_type_for():
-            # every question this pipeline extracts is a single-correct
-            # 4-option MCQ, regardless of stem style.
-            question_type="single_correct",
+            question_type=question_type,
             subject=subject,
             chapter=chapter,
             difficulty=difficulty,
             standard=admin_selected_standard,
             question_number=pq.question_number,
-            stem_text=pq.stem or None,
+            stem_text=normalized_stem or None,
+            structured_content=structured_content,
             source_page_image_url=page_key,
             status="pending_review",
             confidence_score=v.confidence.overall,
@@ -213,14 +222,15 @@ def persist_local_extraction(
             fingerprint=v.fingerprint or None,
             extra={
                 "answer_key": {"explanation": explanation},
-                "has_figure": bool(pq.images),
+                "has_figure": has_figure,
                 "local_extraction": {
                     "pipeline_version": PIPELINE_VERSION,
-                    "needs_review": v.status == "flagged",
+                    "needs_review": v.status == "flagged" or bool(structure_reasons),
                     "errors": [
                         {"type": e.error_type.value, "message": e.message, "severity": e.severity}
                         for e in v.errors
-                    ],
+                    ]
+                    + [{"type": "structure_detection", "message": r, "severity": "info"} for r in structure_reasons],
                     "is_duplicate": v.is_duplicate,
                     # Chapter/difficulty confidence, kept alongside the
                     # existing subject-only classification_confidence column
@@ -259,7 +269,8 @@ def persist_local_extraction(
         for opt in pq.options:
             db.add(
                 Option(
-                    id=uuid.uuid4(), question_id=question.id, option_type="text", content=opt.text,
+                    id=uuid.uuid4(), question_id=question.id, option_type="text",
+                    content=normalize_text(opt.text),
                     is_correct=(correct_label is not None and opt.label == correct_label),
                     order_index=opt.order, label=opt.label,
                 )

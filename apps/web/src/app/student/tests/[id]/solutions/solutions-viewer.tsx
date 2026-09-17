@@ -10,6 +10,7 @@ import Tabs from "@/components/Tabs";
 import EmptyState from "@/components/EmptyState";
 import QuestionContent from "@/components/content/QuestionContent";
 import OptionContent from "@/components/content/OptionContent";
+import StructuredQuestionContent from "@/components/content/StructuredQuestionContent";
 import SolutionContent from "@/components/content/SolutionContent";
 import FinalAnswer from "@/components/content/FinalAnswer";
 import BookmarkButton from "@/components/BookmarkButton";
@@ -174,6 +175,14 @@ export default function SolutionsViewer({
               </CardHeader>
 
               <CardContent className="space-y-6">
+                {/* Structured content (match_following table / assertion-reason
+                    block / statement list) — supplements stem_text above,
+                    renders nothing when structured_content is null. */}
+                <StructuredQuestionContent
+                  questionType={activeQuestion.question_type}
+                  structuredContent={activeQuestion.structured_content}
+                />
+
                 {/* Diagram / Image Crop */}
                 {activeQuestion.image_url && (
                   <div className="relative w-full aspect-[16/10] max-h-[420px] rounded border border-ink-60/20 bg-paper/60 overflow-hidden flex items-center justify-center p-2">

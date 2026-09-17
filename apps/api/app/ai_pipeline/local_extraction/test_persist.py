@@ -42,6 +42,64 @@ def real_pipeline_result():
     return result, question_pdf, solution_pdf
 
 
+@pytest.fixture
+def assertion_reason_pipeline_result():
+    """A second, separate fixture (Structured-question-content initiative,
+    Phase 2) — the shared `real_pipeline_result` above is deliberately kept
+    plain-only so existing tests pinned to it stay unaffected. This one adds
+    a real assertion/reason-shaped question so question_type detection is
+    verified through the REAL local pipeline (OCR/segmentation included),
+    not just the question_structure unit tests."""
+    question_lines = [
+        "1. What is the SI unit of force?",
+        "(1)Newton", "(2)Joule", "(3)Watt", "(4)Pascal",
+        "2. Given below are two statements: one is labelled as Assertion A "
+        "and the other is labelled as Reason R: Assertion A: Newton's laws "
+        "describe the motion of a body. Reason R: Force equals mass times "
+        "acceleration. In the light of the above statements, choose the "
+        "correct answer from the options given below.",
+        "(1)Both A and R are true", "(2)A is true but R is false",
+        "(3)A is false but R is true", "(4)Both A and R are false",
+        "Filler text to ensure this page has a substantial real text layer. " * 3,
+    ]
+    solution_lines = [
+        "(PHYSICS)", "1. (1)", "2. (1)", "Hints & Solutions",
+        "1. (1) Newton is the SI unit of force by definition, a standard fact.",
+        "2. (1) Both statements are established physical facts, a standard result.",
+        "Filler text to ensure this page has a substantial real text layer. " * 3,
+    ]
+    question_pdf = _text_pdf(question_lines)
+    solution_pdf = _text_pdf(solution_lines)
+    result = run(question_pdf, solution_pdf, job_id="job-persist-structure-1", expected_max=2)
+    return result, question_pdf, solution_pdf
+
+
+@patch("app.ai_pipeline.local_extraction.persist.storage.put_bytes")
+def test_question_type_and_structured_content_detected_through_real_pipeline(
+    mock_put_bytes, assertion_reason_pipeline_result
+):
+    result, q_pdf, s_pdf = assertion_reason_pipeline_result
+    db = _mock_db()
+
+    persist_local_extraction(
+        db, result, question_file_name="q.pdf", question_file_bytes=q_pdf,
+        solution_file_name="s.pdf", solution_file_bytes=s_pdf,
+        uploaded_by=uuid.uuid4(), admin_selected_standard="11th",
+    )
+
+    from app.questions.models import Question
+
+    questions = {q.question_number: q for q in (c.args[0] for c in db.add.call_args_list) if isinstance(q, Question)}
+    assert questions[1].question_type == "single_correct"
+    assert questions[1].structured_content is None
+
+    assert questions[2].question_type == "assertion_reason"
+    assert questions[2].structured_content is not None
+    assert set(questions[2].structured_content.keys()) == {"assertion", "reason"}
+    assert "Newton's laws" in questions[2].structured_content["assertion"]
+    assert "Force equals mass" in questions[2].structured_content["reason"]
+
+
 def _mock_db():
     from unittest.mock import MagicMock
 

@@ -129,6 +129,7 @@ def _detail_question(extra):
         "difficulty", "estimated_time_seconds", "confidence_score", "extraction_confidence",
         "classification_confidence", "validation_confidence", "answer_key_confidence",
         "extraction_model", "verification_confidence", "verification_version", "verified_at",
+        "structured_content",
     ):
         setattr(q, attr, None)
     q.question_type = "single_correct"

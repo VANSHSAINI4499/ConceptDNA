@@ -12,6 +12,7 @@ import Dialog from "@/components/Dialog";
 import ErrorState from "@/components/ErrorState";
 import QuestionContent from "@/components/content/QuestionContent";
 import OptionContent from "@/components/content/OptionContent";
+import StructuredQuestionContent from "@/components/content/StructuredQuestionContent";
 import BookmarkButton from "@/components/BookmarkButton";
 
 interface TestPlayerProps {
@@ -427,6 +428,14 @@ export default function TestPlayer({
             </CardHeader>
 
             <CardContent className="space-y-6">
+              {/* Structured content (match_following table / assertion-reason
+                  block / statement list) — supplements stem_text above,
+                  renders nothing when structured_content is null. */}
+              <StructuredQuestionContent
+                questionType={currentQuestion.question_type}
+                structuredContent={currentQuestion.structured_content}
+              />
+
               {/* Question Diagram / Image Crop */}
               {currentQuestion.image_url && (
                 <div className="relative w-full aspect-[16/10] max-h-[420px] rounded border border-ink-60/20 bg-paper/60 overflow-hidden flex items-center justify-center p-2">

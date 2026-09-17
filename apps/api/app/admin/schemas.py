@@ -351,6 +351,13 @@ class QuestionDetailResponse(BaseModel):
     question_number: int | None
     question_type: QuestionTypeLiteral
     stem_text: str | None
+    # Structured-question-content initiative, Phase 4. Distinct from
+    # `structured_data` below: that field is the OLD Gemini-vision
+    # extraction path's raw per-question blob (extra["structured_data"]);
+    # this is the NEW canonical Question.structured_content column Phases
+    # 1-3 built, populated for pdf_ingest/local_extraction-sourced
+    # questions. Shown read-only in the editor — not yet an editable field.
+    structured_content: dict[str, Any] | None = None
     options: list[OptionResponse]
     subject: str | None
     chapter: str | None

@@ -312,6 +312,7 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
         question_number=q.question_number,
         question_type=q.question_type,
         stem_text=q.stem_text,
+        structured_content=q.structured_content,
         options=[_option_response(o) for o in sorted(q.options, key=lambda o: o.order_index)],
         subject=q.subject,
         chapter=q.chapter,

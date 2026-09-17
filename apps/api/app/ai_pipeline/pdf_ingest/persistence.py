@@ -35,8 +35,10 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session, selectinload
 
+from app.ai_pipeline.local_extraction.text_normalizer import normalize_text
 from app.ai_pipeline.pdf_ingest.fingerprint import compute_fingerprint
 from app.ai_pipeline.pdf_ingest.ingest import IngestionRunResult
+from app.ai_pipeline.question_structure import classify_and_extract
 from app.ai_pipeline.renderer import render_page
 from app.core import storage
 from app.questions.models import Option, Question
@@ -96,16 +98,6 @@ def check_duplicate_source_documents(
     if solution_hash in existing_hashes:
         return solution_hash, "solution"
     return None
-
-
-def _question_type_for() -> str:
-    # Every question this pipeline supports is a single-correct 4-option
-    # MCQ regardless of content style — an assertion/reason or
-    # match-the-following STEM still resolves to picking exactly one of 4
-    # final options. A deliberate, stated simplification (the existing
-    # 7-value question_type enum is not classified further here), not a
-    # silent guess — revisit if a future paper format needs finer typing.
-    return "single_correct"
 
 
 def load_existing_fingerprints(db: Session) -> frozenset[str]:
@@ -258,17 +250,31 @@ def persist_ingestion(
             if validation_outcome and validation_outcome.fingerprint
             else (compute_fingerprint(mq.stem_text, [o.text for o in mq.options]) if mq.stem_text else None)
         )
-        combined_needs_review = mq.needs_review or (
-            validation_outcome.validation_status == "needs_review" if validation_outcome else False
+        # Collapses the PDF text layer's own line-wrap breaks into spaces
+        # (real paragraph breaks kept) — applied after fingerprinting/
+        # quality assessment above already ran on the raw text. Structure
+        # detection below runs on this SAME normalized text, so
+        # structured_content's parts match what's actually stored/displayed
+        # in stem_text, never the raw pre-normalization glyphs.
+        normalized_stem = normalize_text(mq.stem_text) or ""
+        # pdf_ingest has no figure-detection signal of its own (no vision
+        # pass) — image_dependent here is detected purely from stem phrasing
+        # ("the figure shows...", etc.), same as Phase 0's audit classifier.
+        question_type, structured_content, structure_reasons = classify_and_extract(normalized_stem)
+        combined_needs_review = (
+            mq.needs_review
+            or bool(structure_reasons)
+            or (validation_outcome.validation_status == "needs_review" if validation_outcome else False)
         )
 
         question = Question(
             id=uuid.uuid4(),
-            question_type=_question_type_for(),
+            question_type=question_type,
             subject=mq.subject,
             standard=mq.standard,
             question_number=mq.question_number,
-            stem_text=mq.stem_text or None,
+            stem_text=normalized_stem or None,
+            structured_content=structured_content,
             source_page_image_url=page_key,
             status="pending_review",
             confidence_score=mq.answer_mapping_confidence,
@@ -287,11 +293,11 @@ def persist_ingestion(
                 # here as-is and flagged via explanation_quality — the
                 # 4b-ii vision pass replaces the text later, it is never
                 # silently dropped now.
-                "answer_key": {"explanation": mq.explanation_text or ""},
+                "answer_key": {"explanation": normalize_text(mq.explanation_text or "")},
                 "pdf_ingest": {
                     "pipeline_version": "pdf_ingest-v1",
                     "needs_review": combined_needs_review,
-                    "mapping_review_reasons": mq.review_reasons,
+                    "mapping_review_reasons": mq.review_reasons + structure_reasons,
                     "explanation_quality": mq.explanation_quality,
                     "validation_checks_failed": validation_outcome.checks_failed if validation_outcome else [],
                     "validation_reasons": validation_outcome.reasons if validation_outcome else [],
@@ -310,7 +316,7 @@ def persist_ingestion(
                     id=uuid.uuid4(),
                     question_id=question.id,
                     option_type="text",
-                    content=opt.text,
+                    content=normalize_text(opt.text),
                     is_correct=opt.is_correct,
                     order_index=opt.order_index,
                     label=str(opt.order_index),

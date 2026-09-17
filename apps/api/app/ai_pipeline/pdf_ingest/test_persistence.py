@@ -166,6 +166,54 @@ def test_explanation_is_persisted_where_the_student_read_path_expects_it(mock_pu
 
 
 @patch("app.ai_pipeline.pdf_ingest.persistence.storage.put_bytes")
+def test_question_type_and_structured_content_detected_from_real_stems(mock_put_bytes, run_result):
+    """Structured-question-content initiative, Phase 2: question_type is no
+    longer hardcoded single_correct (app.ai_pipeline.question_structure
+    detects it from the real, already-normalized stem_text), and
+    structured_content is populated wherever that detection can be pulled
+    apart with full confidence. Pinned to the real fixture result, same
+    convention as the explanation-quality test above."""
+    db = _mock_db_no_existing_hashes()
+    persist_ingestion(
+        db,
+        run_result,
+        question_file_name=Q_NAME,
+        question_file_bytes=Q_PDF.read_bytes(),
+        solution_file_name=A_NAME,
+        solution_file_bytes=A_PDF.read_bytes(),
+        uploaded_by=uuid.uuid4(),
+        admin_selected_standard="11th",
+    )
+    added_questions = [call.args[0] for call in db.add.call_args_list if type(call.args[0]).__name__ == "Question"]
+    assert len(added_questions) == 180
+
+    by_type: dict[str, int] = {}
+    for q in added_questions:
+        by_type[q.question_type] = by_type.get(q.question_type, 0) + 1
+    assert by_type == {"single_correct": 157, "assertion_reason": 10, "match_following": 6, "statement_pair": 7}
+
+    # Every non-single_correct question on this fixture structures cleanly —
+    # no fabricated/partial structure and no missed one on this real paper.
+    for q in added_questions:
+        if q.question_type == "single_correct":
+            assert q.structured_content is None
+        else:
+            assert q.structured_content, f"Q{q.question_number} ({q.question_type}) missing structured_content"
+
+    match_following = next(q for q in added_questions if q.question_type == "match_following")
+    assert set(match_following.structured_content.keys()) == {"list_i", "list_ii"}
+    assert set(match_following.structured_content["list_i"].keys()) == {"A", "B", "C", "D"}
+    assert set(match_following.structured_content["list_ii"].keys()) == {"I", "II", "III", "IV"}
+
+    assertion_reason = next(q for q in added_questions if q.question_type == "assertion_reason")
+    assert set(assertion_reason.structured_content.keys()) == {"assertion", "reason"}
+
+    statement_pair = next(q for q in added_questions if q.question_type == "statement_pair")
+    assert list(statement_pair.structured_content.keys()) == ["statements"]
+    assert len(statement_pair.structured_content["statements"]) == 2
+
+
+@patch("app.ai_pipeline.pdf_ingest.persistence.storage.put_bytes")
 def test_duplicate_content_is_recorded_on_the_persisted_row(mock_put_bytes):
     """Regression: a real bug found via live verification — an earlier
     version of persist_ingestion only recorded Phase 5's mapping-level

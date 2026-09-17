@@ -100,6 +100,7 @@ def _test_detail_response(db: Session, test: Test) -> TestDetailResponse:
                 order_index=tq.order_index,
                 question_type=q.question_type,
                 stem_text=q.stem_text,
+                structured_content=q.structured_content,
                 options=[
                     StudentOptionResponse(
                         id=str(o.id),

@@ -102,6 +102,14 @@ class Question(Base):
     # Type-specific structured data that doesn't fit the common columns above
     # (e.g. match_following's List-I/List-II pairs, assertion/reason parts).
     extra: Mapped[dict | None] = mapped_column("metadata", JSONB, nullable=True)
+    # Structured-question-content initiative, Phase 1 (migration 0049).
+    # Distinct from `extra` above: `extra` is pipeline/admin bookkeeping
+    # (confidence breakdowns, review reasons, provenance); this is
+    # *student-facing content* for a question whose type needs more than
+    # stem_text + options — e.g. match_following's {"list_i": {...},
+    # "list_ii": {...}}. NULL for every question until Phase 3 backfills it;
+    # nothing reads or writes it yet.
+    structured_content: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     # --- New question-bank pipeline (QUESTION-BANK-PIPELINE-PLAN.md) ---
     # Nullable at the DB level deliberately: the existing 1,811 questions have
     # no standard and backfilling one would be fabricating data the plan's
