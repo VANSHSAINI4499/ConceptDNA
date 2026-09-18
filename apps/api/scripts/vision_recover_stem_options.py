@@ -76,6 +76,13 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true", help="persist guard-passing recoveries (default: dry run)")
     ap.add_argument("--sample", type=int, default=15, help="dry-run: rows to preview")
+    ap.add_argument(
+        "--ids", default=None,
+        help="comma-separated Question.id UUIDs — scope to exactly these rows (question_number alone "
+             "is not unique across papers). Lets a reviewer hand-pick which guard-passing rows from a "
+             "prior dry run to actually --apply, after rejecting others found unsafe on manual review "
+             "(e.g. a duplicate-row content-loss case the automated guard doesn't catch).",
+    )
     args = ap.parse_args()
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -84,7 +91,10 @@ def main() -> int:
 
     db = SessionLocal()
     try:
-        rows = db.query(Question).options(selectinload(Question.options)).all()
+        query = db.query(Question).options(selectinload(Question.options))
+        if args.ids:
+            query = query.filter(Question.id.in_([x.strip() for x in args.ids.split(",")]))
+        rows = query.all()
         affected = [
             q for q in rows
             if _has_pua(q.stem_text or "") or any(_has_pua(o.content or "") for o in q.options)
