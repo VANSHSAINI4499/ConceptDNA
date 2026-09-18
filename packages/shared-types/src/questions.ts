@@ -174,6 +174,10 @@ export interface QuestionDetailResponse {
   // per-question blob) — this is the NEW canonical column populated for
   // pdf_ingest/local_extraction-sourced questions.
   structured_content: Record<string, unknown> | null;
+  // stem_text up to (not including) the content structured_content
+  // already covers — presentation-only (the editor's editable "Question
+  // text" textarea keeps binding to the real, full stem_text).
+  intro_text: string | null;
   options: QuestionOption[];
   subject: string | null;
   chapter: string | null;

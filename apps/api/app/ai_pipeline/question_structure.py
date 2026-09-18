@@ -201,6 +201,50 @@ def _extract_match_following(stem_text: str) -> dict | None:
     return {"list_i": list_i, "list_ii": list_ii}
 
 
+def compute_intro_text(question_type: str, stem_text: str) -> str | None:
+    """The portion of stem_text BEFORE the type-specific content that
+    extract_structured_content() already pulls into structured fields —
+    e.g. "Match List-I with List-II." before the table, or "Given below
+    are two statements..." before the Assertion/Reason boxes.
+
+    Structured-question-content initiative, Phase 4 follow-up: without
+    this, a student sees the SAME content twice — once as an unbroken
+    prose dump, once in the clean table/blocks below it (real user report,
+    2026-09-18). Reuses the exact same boundary regexes as the extractors
+    above, so the cut point can never drift from what was actually pulled
+    out. Callers must only use this to REPLACE stem_text in a display when
+    structured_content is ALSO non-None for that question — it says
+    nothing on its own about whether extraction actually succeeded, and an
+    editable "raw source" view (e.g. the admin editor's edit textarea)
+    must keep showing the real, full stem_text regardless, never this.
+    """
+    text = stem_text or ""
+    if question_type == "assertion_reason":
+        assertion_matches = list(_ASSERTION_LABEL_RE.finditer(text))
+        reason_matches = list(_REASON_LABEL_RE.finditer(text))
+        if not assertion_matches or not reason_matches:
+            return None
+        a_label = assertion_matches[-1]
+        r_label = reason_matches[-1]
+        if a_label.start() >= r_label.start():
+            return None
+        return text[: a_label.start()].strip() or None
+    if question_type in ("statement_pair", "multi_statement_count"):
+        matches = list(_STATEMENT_LABEL_RE.finditer(text))
+        if len(matches) < 2:
+            return None
+        first_pos = min(m.start() for m in matches)
+        return text[:first_pos].strip() or None
+    if question_type == "match_following":
+        positions = [m.start() for m in _MATCH_LETTER_RE.finditer(text)] + [
+            m.start() for m in _MATCH_ROMAN_RE.finditer(text)
+        ]
+        if not positions:
+            return None
+        return text[: min(positions)].strip() or None
+    return None
+
+
 def extract_structured_content(question_type: str, stem_text: str) -> dict | None:
     """Best-effort, deterministic extraction of the type-specific payload
     for `Question.structured_content`. Returns None when the shape can't be

@@ -64,6 +64,7 @@ from app.ai_pipeline.pdf_ingest.ingestion_job_service import staging_key
 from app.ai_pipeline.pdf_ingest.pairing import PairingOutcome, pair_documents
 from app.ai_pipeline.pdf_ingest.persistence import check_duplicate_source_documents
 from app.ai_pipeline.question_generation import generate_question_draft
+from app.ai_pipeline.question_structure import compute_intro_text
 from app.ai_pipeline.renderer import extract_text_layer
 from app.core import storage
 from app.core.config import get_settings
@@ -313,6 +314,7 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
         question_type=q.question_type,
         stem_text=q.stem_text,
         structured_content=q.structured_content,
+        intro_text=compute_intro_text(q.question_type, q.stem_text or "") if q.structured_content else None,
         options=[_option_response(o) for o in sorted(q.options, key=lambda o: o.order_index)],
         subject=q.subject,
         chapter=q.chapter,

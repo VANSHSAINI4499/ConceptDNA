@@ -1,6 +1,7 @@
 from app.ai_pipeline.question_structure import (
     classify_and_extract,
     classify_structure,
+    compute_intro_text,
     extract_structured_content,
     resolve_question_type,
 )
@@ -161,3 +162,24 @@ def test_multi_statement_count_detected_via_three_statements():
 def test_empty_stem_text_is_single_correct_not_an_error():
     assert classify_and_extract("") == ("single_correct", None, [])
     assert classify_and_extract(None) == ("single_correct", None, [])
+
+
+def test_intro_text_cuts_before_the_duplicated_content_match_following():
+    assert compute_intro_text("match_following", MATCH_FOLLOWING_STEM) == "Match List-I with List-II  List-I  List-II"
+
+
+def test_intro_text_cuts_before_the_duplicated_content_assertion_reason():
+    assert compute_intro_text("assertion_reason", ASSERTION_REASON_STEM) == (
+        "Given below are two statements: one is labelled as  Assertion A and the other is labelled"
+        " as Reason R:"
+    )
+
+
+def test_intro_text_cuts_before_the_duplicated_content_statement_pair():
+    assert compute_intro_text("statement_pair", STATEMENT_PAIR_STEM) == "Two statements are given below:"
+
+
+def test_intro_text_is_none_when_no_boundary_found():
+    assert compute_intro_text("match_following", PLAIN_STEM) is None
+    assert compute_intro_text("single_correct", PLAIN_STEM) is None
+    assert compute_intro_text("assertion_reason", "") is None

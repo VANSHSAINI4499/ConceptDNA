@@ -358,6 +358,12 @@ class QuestionDetailResponse(BaseModel):
     # 1-3 built, populated for pdf_ingest/local_extraction-sourced
     # questions. Shown read-only in the editor — not yet an editable field.
     structured_content: dict[str, Any] | None = None
+    # stem_text up to (not including) the content structured_content
+    # already covers — the editor's read-only Preview uses this so it
+    # doesn't repeat the same list/assertion/statement content twice. The
+    # "Question text" textarea above it keeps binding to the real, full
+    # stem_text — this is presentation-only and never the editable source.
+    intro_text: str | None = None
     options: list[OptionResponse]
     subject: str | None
     chapter: str | None

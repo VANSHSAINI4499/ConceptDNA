@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session, selectinload
 
+from app.ai_pipeline.question_structure import compute_intro_text
 from app.auth.models import Profile
 from app.core import storage
 from app.core.db import get_db
@@ -101,6 +102,7 @@ def _test_detail_response(db: Session, test: Test) -> TestDetailResponse:
                 question_type=q.question_type,
                 stem_text=q.stem_text,
                 structured_content=q.structured_content,
+                intro_text=compute_intro_text(q.question_type, q.stem_text or "") if q.structured_content else None,
                 options=[
                     StudentOptionResponse(
                         id=str(o.id),

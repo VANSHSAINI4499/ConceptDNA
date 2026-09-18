@@ -114,6 +114,15 @@ class StudentQuestionResponse(BaseModel):
     # confidently parsed (Phase 2/3) — the frontend falls back to
     # stem_text-only rendering in that case.
     structured_content: dict[str, Any] | None = None
+    # Structured-question-content initiative, Phase 4 follow-up: stem_text
+    # up to (not including) the content structured_content already covers
+    # — e.g. "Match List-I with List-II." rather than the full prose dump
+    # that repeats every list item stem_text also contains. Real user
+    # report, 2026-09-18: without this the same content rendered twice
+    # (once as a wall of text, once in the clean table/blocks). Always
+    # None when structured_content is None — the frontend must fall back
+    # to the full stem_text in that case, never show a truncated question.
+    intro_text: str | None = None
     options: list[StudentOptionResponse]
     # None when the source crop is a full-page fallback (crop_source ==
     # "full_page") rather than a real per-question crop ("manual"/"embedded")

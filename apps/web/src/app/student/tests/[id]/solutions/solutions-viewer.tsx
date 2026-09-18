@@ -143,6 +143,15 @@ export default function SolutionsViewer({
                     <Badge tone="neutral">
                       {QUESTION_TYPE_LABELS[activeQuestion.question_type] || "Multiple Choice"}
                     </Badge>
+                    {/* Real DB id, shown so a broken question can be looked
+                        up directly at /admin/questions/<id> — requested
+                        2026-09-18. */}
+                    <span
+                      className="font-mono text-[10px] font-normal text-ink-60 select-all"
+                      title="Question ID — copy to open in the admin editor"
+                    >
+                      {activeQuestion.id}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -165,10 +174,12 @@ export default function SolutionsViewer({
                   </div>
                 </div>
 
-                {/* Stem Text */}
-                {activeQuestion.stem_text && (
+                {/* Stem Text — intro_text (present only alongside
+                    structured_content) replaces the full prose so the
+                    content below isn't shown twice. */}
+                {(activeQuestion.intro_text ?? activeQuestion.stem_text) && (
                   <QuestionContent
-                    text={activeQuestion.stem_text}
+                    text={activeQuestion.intro_text ?? activeQuestion.stem_text}
                     className="mt-3 block text-base text-ink leading-relaxed font-normal whitespace-pre-line break-words"
                   />
                 )}

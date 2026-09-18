@@ -92,6 +92,12 @@ export interface StudentQuestionResponse {
   // takes per question_type. Null whenever question_type is
   // single_correct or the structure couldn't be confidently parsed.
   structured_content: Record<string, unknown> | null;
+  // stem_text up to (not including) the content structured_content
+  // already covers — use this instead of stem_text when
+  // structured_content is present, so the same content doesn't render
+  // twice (once as prose, once in the table/blocks). Always null when
+  // structured_content is null; fall back to the full stem_text then.
+  intro_text: string | null;
   options: StudentOptionResponse[];
   image_url: string | null;
   explanation: string | null;

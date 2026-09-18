@@ -401,8 +401,17 @@ export default function TestPlayer({
           <Card className="p-6">
             <CardHeader className="mb-4">
               <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-semibold text-ink">
+                <span className="font-mono text-xs font-semibold text-ink flex items-center gap-2">
                   QUESTION {currentIndex + 1}
+                  {/* Real DB id, shown so a broken question can be looked up
+                      directly at /admin/questions/<id> instead of hunting
+                      for it by content — requested 2026-09-18. */}
+                  <span
+                    className="font-mono text-[10px] font-normal text-ink-60 select-all"
+                    title="Question ID — copy to open in the admin editor"
+                  >
+                    {currentQuestion.id}
+                  </span>
                 </span>
                 <div className="flex items-center gap-2">
                   {isCurrentMarked && <Badge tone="signal">Marked for Review</Badge>}
@@ -418,10 +427,14 @@ export default function TestPlayer({
                 </div>
               </div>
 
-              {/* Question Stem Text */}
-              {currentQuestion.stem_text && (
+              {/* Question Stem Text — intro_text (present only alongside
+                  structured_content) replaces the full prose so the
+                  match_following/assertion-reason/statement content below
+                  isn't shown twice; falls back to the full stem_text
+                  whenever there's no structured content to show instead. */}
+              {(currentQuestion.intro_text ?? currentQuestion.stem_text) && (
                 <QuestionContent
-                  text={currentQuestion.stem_text}
+                  text={currentQuestion.intro_text ?? currentQuestion.stem_text}
                   className="mt-3 block text-base text-ink leading-relaxed font-normal whitespace-pre-line break-words"
                 />
               )}

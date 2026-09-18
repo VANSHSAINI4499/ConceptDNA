@@ -618,7 +618,15 @@ export default function QuestionEditor({
         {stemText && (
           <div className="mt-1.5 rounded border border-ink-60/15 bg-ink-60/5 px-3 py-2">
             <div className="text-[10px] uppercase tracking-wide text-ink-60">Preview</div>
-            <QuestionContent text={stemText} className="mt-1 block text-sm text-ink" />
+            {/* intro_text (present only alongside structured_content) so the
+                content the table/blocks below already show isn't repeated
+                here too. Reflects the ORIGINAL stem_text's structure, not
+                live edits — a preview convenience, not the editable source
+                (the textarea above always binds to the real, full stemText). */}
+            <QuestionContent
+              text={question.intro_text ?? stemText}
+              className="mt-1 block text-sm text-ink"
+            />
           </div>
         )}
 
