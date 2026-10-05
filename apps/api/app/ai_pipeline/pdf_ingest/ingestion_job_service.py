@@ -46,7 +46,9 @@ from app.ai_pipeline.local_extraction.persist import persist_local_extraction
 from app.ai_pipeline.local_extraction.pipeline import run as run_local_extraction
 from app.ai_pipeline.pdf_ingest.ingest import UploadedFile, run_ingestion
 from app.ai_pipeline.pdf_ingest.persistence import load_existing_fingerprints, persist_ingestion
+from app.ai_pipeline.pdf_ingest.vision_recovery import default_page_reader
 from app.core import storage
+from app.core.config import get_settings
 from app.questions.source_document_models import QuestionPaperIngestionJob, TestPaper
 
 logger = logging.getLogger("conceptdna.pdf_ingest")
@@ -116,6 +118,8 @@ class GeminiJobExtractionEngine:
             admin_selected_standard=test_paper.standard,
             subject_fixed_range_fallback=SUBJECT_FIXED_RANGE_FALLBACK,
             existing_fingerprints=existing_fingerprints,
+            read_page=default_page_reader,
+            recovery_dpi=get_settings().vision_recovery_dpi,
         )
 
         if not run_result.report.get("success"):

@@ -304,6 +304,7 @@ def persist_ingestion(
                     "is_duplicate": validation_outcome.is_duplicate if validation_outcome else False,
                     "duplicate_of": validation_outcome.duplicate_of if validation_outcome else None,
                     "subject_source": mq.subject_source,
+                    "content_source": mq.content_source,
                 },
             },
         )

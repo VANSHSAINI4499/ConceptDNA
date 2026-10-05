@@ -60,6 +60,7 @@ from app.billing.service import (
     list_all_plans,
     update_plan,
 )
+from app.ai_pipeline.pdf_ingest.content_quality import content_corruption_reasons
 from app.ai_pipeline.pdf_ingest.ingestion_job_service import staging_key
 from app.ai_pipeline.pdf_ingest.pairing import PairingOutcome, pair_documents
 from app.ai_pipeline.pdf_ingest.persistence import check_duplicate_source_documents
@@ -278,6 +279,10 @@ def _stored_explanation(q: Question) -> str:
     ["explanation"], written by the vision pipeline and by pdf_ingest
     (4b-i). Always returns a str so callers can `.strip()` freely."""
     return ((q.extra or {}).get("answer_key") or {}).get("explanation") or ""
+
+
+def _content_corruption(q: Question) -> list[str]:
+    return content_corruption_reasons(q.stem_text, [(o.order_index, o.content) for o in q.options])
 
 
 def _question_detail_response(q: Question) -> QuestionDetailResponse:
@@ -1797,6 +1802,22 @@ def approve_question(
                 "field": "explanation",
             },
         )
+    # Every corrupted question found in the live bank had already been
+    # approved — none of the checks above ever looked at the text itself.
+    # Checked against the CURRENT stored text, so a manual fix clears it.
+    corruption = _content_corruption(question)
+    if corruption:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "content_corrupted",
+                "message": (
+                    "This question's text looks corrupted (" + "; ".join(corruption) + "). "
+                    "Fix the stem/options before approving — students would see it garbled."
+                ),
+                "field": "content",
+            },
+        )
     question.status = "approved"
     log_admin_action(db, admin.id, "question.approve", "question", str(question.id))
     db.commit()
@@ -1864,15 +1885,18 @@ def bulk_approve_questions(
     verified = [q for q in has_correct_option if q.verification_status == "verified"]
     skipped_not_verified = len(has_correct_option) - len(verified)
 
-    approvable = [q for q in verified if _stored_explanation(q).strip()]
-    skipped_no_explanation = len(verified) - len(approvable)
+    with_explanation = [q for q in verified if _stored_explanation(q).strip()]
+    skipped_no_explanation = len(verified) - len(with_explanation)
+
+    approvable = [q for q in with_explanation if not _content_corruption(q)]
+    skipped_content_corrupted = len(with_explanation) - len(approvable)
 
     if body.dry_run:
         sample_ids = [str(q.id) for q in approvable[:20]]
         return BulkApproveResponse(
             dry_run=True, count=len(approvable), sample_question_ids=sample_ids,
             skipped_no_correct_option=skipped_no_correct_option, skipped_not_verified=skipped_not_verified,
-            skipped_no_explanation=skipped_no_explanation,
+            skipped_no_explanation=skipped_no_explanation, skipped_content_corrupted=skipped_content_corrupted,
         )
 
     for q in approvable:
@@ -1886,7 +1910,7 @@ def bulk_approve_questions(
     return BulkApproveResponse(
         dry_run=False, count=len(approvable), sample_question_ids=[],
         skipped_no_correct_option=skipped_no_correct_option, skipped_not_verified=skipped_not_verified,
-        skipped_no_explanation=skipped_no_explanation,
+        skipped_no_explanation=skipped_no_explanation, skipped_content_corrupted=skipped_content_corrupted,
     )
 
 

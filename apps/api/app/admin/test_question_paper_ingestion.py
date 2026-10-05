@@ -171,7 +171,7 @@ def test_no_explicit_engine_falls_back_to_the_configured_default(mock_storage, m
     created_job = next(
         c.args[0] for c in db.add.call_args_list if type(c.args[0]).__name__ == "QuestionPaperIngestionJob"
     )
-    assert created_job.extraction_engine == get_settings().document_extraction_engine == "local"
+    assert created_job.extraction_engine == get_settings().document_extraction_engine == "gemini"
 
 
 def test_get_job_404s_for_a_missing_job():

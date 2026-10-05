@@ -452,6 +452,9 @@ class BulkApproveResponse(BaseModel):
     # Passed all other gates but has no explanation stored — a student's
     # result page / mistake book would render it blank. Never auto-approved.
     skipped_no_explanation: int
+    # Passed every other gate but its stored stem/options still look
+    # corrupted (pdf_ingest/content_quality.py). Never auto-approved.
+    skipped_content_corrupted: int = 0
 
 
 class JobReconcileResponse(BaseModel):

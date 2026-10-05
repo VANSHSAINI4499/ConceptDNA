@@ -16,8 +16,8 @@ import { Card, CardHeader, CardTitle } from "@/components/Card";
 // but the admin can explicitly override it per the retry endpoint's
 // optional `engine` query param.
 const ENGINE_LABELS: Record<QuestionPaperExtractionEngine, string> = {
+  gemini: "Text layer + Vision repair",
   local: "Local ML/OCR",
-  gemini: "Gemini Vision",
 };
 
 // LOCAL_EXTRACTION_PIPELINE.md Phase 10/11 — "partial" (some pages of a

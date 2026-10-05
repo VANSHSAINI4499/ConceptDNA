@@ -12,12 +12,12 @@ import Button from "@/components/Button";
 
 const STANDARDS = ["11th", "12th", "dropper"] as const;
 
-// LOCAL_EXTRACTION_PIPELINE.md Phase 14 — the admin explicitly picks which
-// extraction engine runs this job; "local" (OCR/ML, no Gemini call) is the
-// default, "gemini" uses the existing, preserved Gemini Vision pipeline.
+// The admin picks which extraction engine runs this job. "gemini" (PDF text
+// layer + vision re-read of any corrupted question) is the default; "local"
+// (OCR/ML, no Gemini call) stays available.
 const ENGINES: { value: QuestionPaperExtractionEngine; label: string }[] = [
+  { value: "gemini", label: "Text layer + Vision repair" },
   { value: "local", label: "Local ML/OCR" },
-  { value: "gemini", label: "Gemini Vision" },
 ];
 
 // LOCAL_EXTRACTION_PIPELINE.md Phase 10/11 — "partial" (some pages of a
@@ -46,7 +46,7 @@ export default function QuestionPaperUploadForm({ accessToken }: { accessToken: 
   const [questionPdf, setQuestionPdf] = useState<File | null>(null);
   const [solutionPdf, setSolutionPdf] = useState<File | null>(null);
   const [standard, setStandard] = useState<(typeof STANDARDS)[number]>("11th");
-  const [engine, setEngine] = useState<QuestionPaperExtractionEngine>("local");
+  const [engine, setEngine] = useState<QuestionPaperExtractionEngine>("gemini");
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState(0);
   const [job, setJob] = useState<QuestionPaperIngestionJob | null>(null);

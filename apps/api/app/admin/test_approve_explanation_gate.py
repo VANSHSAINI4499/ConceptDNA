@@ -21,14 +21,16 @@ from app.admin.router import (
 from app.admin.schemas import BulkApproveRequest, QuestionUpdate
 
 
-def _option(correct: bool):
-    return MagicMock(is_correct=correct)
+def _option(correct: bool, order_index: int = 1, content: str = "newton"):
+    return MagicMock(is_correct=correct, order_index=order_index, content=content)
 
 
-def _question(*, explanation, verified=True, correct_option=True, confidence=0.95):
+def _question(*, explanation, verified=True, correct_option=True, confidence=0.95, stem="The SI unit of force is", contents=None):
     q = MagicMock()
     q.id = uuid.uuid4()
-    q.options = [_option(correct_option), _option(False), _option(False), _option(False)]
+    q.stem_text = stem
+    contents = contents or ["newton", "joule", "watt", "pascal"]
+    q.options = [_option(correct_option and i == 0, i + 1, c) for i, c in enumerate(contents)]
     q.verification_status = "verified" if verified else "unverified"
     q.confidence_score = confidence
     q.extra = {"answer_key": {"explanation": explanation}} if explanation is not None else {}
@@ -117,6 +119,40 @@ def test_bulk_approve_dry_run_reports_the_no_explanation_count_without_approving
     assert result.skipped_no_explanation == 2
     assert all(q.status != "approved" for q in cands)
     assert db.commit.called is False
+
+
+def test_approve_rejected_when_stored_text_is_corrupted():
+    db = MagicMock()
+    db.get.return_value = _question(
+        explanation="ok", contents=["( ) 1 2 mg h h +", "joule", "watt", "pascal"]
+    )
+    with pytest.raises(HTTPException) as exc:
+        approve_question(question_id=uuid.uuid4(), admin=MagicMock(), db=db)
+    assert exc.value.detail["code"] == "content_corrupted"
+    assert "option 1" in exc.value.detail["message"]
+    assert db.commit.called is False
+
+
+def test_approve_rejected_when_stem_has_pua_glyph():
+    db = MagicMock()
+    db.get.return_value = _question(explanation="ok", stem="Match List I with List II d - d  bonding")
+    with pytest.raises(HTTPException) as exc:
+        approve_question(question_id=uuid.uuid4(), admin=MagicMock(), db=db)
+    assert exc.value.detail["code"] == "content_corrupted"
+
+
+def test_bulk_approve_skips_and_counts_corrupted_questions():
+    clean = _question(explanation="ok")
+    corrupted = _question(explanation="ok", stem="Out of  4 XeF ,  4 SF and  4 SiF , which is tetrahedral?")
+    db = _bulk_db([clean, corrupted])
+
+    result = bulk_approve_questions(
+        body=BulkApproveRequest(confidence_threshold=0.8, dry_run=False), admin=MagicMock(), db=db
+    )
+    assert result.count == 1
+    assert result.skipped_content_corrupted == 1
+    assert clean.status == "approved"
+    assert corrupted.status != "approved"
 
 
 def _detail_question(extra):

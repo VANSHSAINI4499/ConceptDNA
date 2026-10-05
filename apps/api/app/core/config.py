@@ -235,10 +235,29 @@ class Settings(BaseSettings):
     # (per-job override: QuestionPaperIngestionJob.extraction_engine, set at
     # upload time — see app/admin/router.py's create_question_paper_ingestion
     # and the "Extraction Engine" selector on the upload form). Both engines
-    # are permanent, real choices, not one replacing the other. "local" is
-    # the default per explicit user direction; "gemini" keeps the original
-    # text-layer/Gemini-vision-fallback pipeline available on demand.
-    document_extraction_engine: str = "local"
+    # are permanent, real choices, not one replacing the other. "gemini"
+    # (text-layer parsing + the ingestion quality gate in
+    # pdf_ingest/vision_recovery.py) is the default per explicit user
+    # direction on 2026-10-05, replacing the earlier "local" default: every
+    # question the local engine produced was retired, and on this hardware
+    # it ran out of memory or took tens of minutes per page.
+    document_extraction_engine: str = "gemini"
+
+    # Model chain for ingestion-time vision recovery of corrupted questions
+    # (pdf_ingest/vision_recovery.py). Strongest model first — unlike
+    # gemini_extraction_models, which leads with flash-lite to save quota.
+    # Recovery only runs on the pages that actually hold a corrupted
+    # question, so the extra cost is small. Only model names verified to
+    # respond on this project's keys are listed.
+    gemini_recovery_models: list[str] = [
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-flash-lite-latest",
+    ]
+    # Page render resolution for recovery reads. 300 recovered pages that
+    # failed repeatedly at the default 200 (measured on real stuck pages).
+    vision_recovery_dpi: int = 300
 
     # All local-extraction devices default to CPU — this project's dev
     # machine has no CUDA GPU (12GB RAM, AMD integrated graphics per the

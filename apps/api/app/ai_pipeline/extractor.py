@@ -173,8 +173,16 @@ def extract_page(
     declared_topics: str | None = None,
     *,
     upload_id: str | None = None,
+    models: list[str] | None = None,
 ) -> tuple[PageExtraction, str]:
     """Read one page image into structured questions.
+
+    `models` overrides the fallback chain for this one call (default:
+    settings.gemini_extraction_models). Ingestion-time recovery passes
+    settings.gemini_recovery_models, which leads with the strongest model:
+    the default chain leads with flash-lite to conserve quota, and a lite
+    model returning a valid-but-empty page is not an error, so it never
+    falls through to anything stronger on its own.
 
     Raises on API failure rather than returning empty — a silently empty page
     would look like "this page had no questions", which is indistinguishable
@@ -201,7 +209,7 @@ def extract_page(
     )
 
     response, model = generate_with_fallback(
-        get_settings().gemini_extraction_models, contents, config, stage="extraction", upload_id=upload_id
+        models or get_settings().gemini_extraction_models, contents, config, stage="extraction", upload_id=upload_id
     )
 
     wire = response.parsed

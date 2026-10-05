@@ -68,6 +68,9 @@ class ParsedQuestion:
     review_reasons: list[str] = field(default_factory=list)
     sequence_anomaly: bool = False
     text_quality: TextQuality | None = None
+    # "text_layer" (as parsed) or "vision_recovered" (stem and/or options
+    # rewritten from a vision re-read by vision_recovery.py).
+    content_source: str = "text_layer"
 
 
 def _page_of(offset: int, page_offsets: list[tuple[int, int]]) -> int:

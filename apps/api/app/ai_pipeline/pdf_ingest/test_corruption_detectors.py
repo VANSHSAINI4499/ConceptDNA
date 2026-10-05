@@ -21,6 +21,8 @@ def test_has_pua_detects_every_pua_plane(cp):
         ("( ) 1 2 mg h h +", "empty_parens"),
         ("5 PCl", "leading_subscript_formula"),
         ("1 2 7 0 a a + =", "consecutive_digits"),
+        ("1.66 × 1024", "token_salad"),
+        ("2 3 CO −", "token_salad"),
         ("Among  2 2 2 CaH ,BeH ,BaH , the order of ionic  character is;", "consecutive_digits"),
         ("Out of  4 XeF ,  4 SF and  4 SiF , which has tetrahedral structure ?", "inline_digit_formula"),
     ],
@@ -41,6 +43,10 @@ def test_real_corruption_is_flagged(text, expected):
         "Given : K L M N 2 8 11 2 The number of electrons present in l = 2 is:",
         "Hybridisation of carbon in formic acid is:",
         "None of these",
+        "1 - 2 μm.",
+        "10 - 20 µm.",
+        "R - CH2 - X",
+        "C6H5 - CO - C6H5",
     ],
 )
 def test_legitimate_content_is_not_flagged(text):

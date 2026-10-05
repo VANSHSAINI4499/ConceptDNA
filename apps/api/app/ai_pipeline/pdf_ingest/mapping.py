@@ -44,6 +44,7 @@ class MappedQuestion:
     # perfectly-extracted MCQ. Drives needs_review and the 4b-ii vision
     # recovery queue; never a numbered validation-check failure.
     explanation_quality: str = "clean"
+    content_source: str = "text_layer"
 
 
 @dataclass(frozen=True)
@@ -174,6 +175,7 @@ def map_extraction(
                 needs_review=bool(reasons) or explanation_quality != "clean",
                 review_reasons=reasons,
                 explanation_quality=explanation_quality,
+                content_source=q.content_source if q else "text_layer",
             )
         )
 

@@ -40,6 +40,9 @@ _UNIT_TOKENS = {
     "kg", "cm", "mm", "km", "Hz", "Pa", "rad", "mol", "ml", "nm", "pm", "eV",
     "atm", "bar", "min", "cal", "erg", "ppm", "kJ", "kcal", "amu", "sec",
     "ohm", "Wb", "lx", "lm", "Å", "M", "L",
+    # micro-prefixed units, in both the Greek mu and the micro-sign
+    # codepoints PDFs use (real false positive: Q94 "1 - 2 μm.").
+    "μm", "µm", "μs", "µs", "μg", "µg", "μL", "µL", "Ω", "kΩ", "mL",
 }
 
 # One or more bare leading integers (a subscript that printed before its
@@ -148,10 +151,20 @@ def _token_salad(text: str) -> bool:
         return False
     if any(t.strip(".,?!()").lower() in _STOPWORDS for t in tokens):
         return False
-    if any(t in _UNIT_TOKENS for t in tokens):
+    if any(t.strip(".,;:") in _UNIT_TOKENS for t in tokens):
         return False  # a unit token anywhere means this is a real quantity, not salad
+    if any(_INTACT_FORMULA_RE.match(t.strip(".,;:()")) for t in tokens):
+        return False
     fragment_ratio = sum(1 for t in tokens if _is_fragment_token(t)) / len(tokens)
     return fragment_ratio >= 0.75
+
+
+# A formula token whose subscript digits are still attached to their atoms
+# ("CH2", "C6H5", "H2SO4") is exactly what corruption destroys — the
+# corrupted form prints those digits as separate tokens. Real false positive
+# this exempts: "R - CH2 - X", a correct condensed formula where the hyphens
+# are bonds.
+_INTACT_FORMULA_RE = re.compile(r"^(?=[A-Za-z]*\d)(?:[A-Z][a-z]?\d*){2,}$")
 
 
 def classify_equation_corruption(text: str) -> str | None:

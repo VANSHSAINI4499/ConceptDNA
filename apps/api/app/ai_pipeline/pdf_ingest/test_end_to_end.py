@@ -60,6 +60,18 @@ EXPECTED_REPORT = {
     "explanation_quality": {"clean": 117, "corrupted": 62, "empty": 1},
     "duplicates": 0,
     "needs_review": 66,  # see module docstring — the plan's own example shows 0
+    # Ingestion content gate (vision_recovery.py). These tests run without a
+    # page reader (no paid API calls), so all 38 corrupted questions are
+    # flagged and left for review; in production they are re-read by vision.
+    # (All 38 confirmed real corruption by inspection, e.g. Q7's
+    # "P = a^3 b^2 / cd" parsed as "3 2\na b\nP\ncd\n=".)
+    "content_recovery": {
+        "flagged": 38,
+        "recovered": 0,
+        "unrecovered": 38,
+        "pages_read": 0,
+        "page_failures": {str(p): "vision recovery not enabled for this run" for p in range(2, 9)},
+    },
 }
 
 

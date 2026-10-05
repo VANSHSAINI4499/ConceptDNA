@@ -9,14 +9,16 @@ matching the plan's "file pairing" requirement being meaningful rather than
 a formality.
 """
 
+import dataclasses
 from dataclasses import dataclass
 
 from app.ai_pipeline.pdf_ingest.mapping import MappingResult, map_extraction
 from app.ai_pipeline.pdf_ingest.pairing import PairingOutcome, PairingResult, pair_documents
 from app.ai_pipeline.pdf_ingest.pipeline import ExtractionResult, extract
 from app.ai_pipeline.pdf_ingest.report import build_report
-from app.ai_pipeline.renderer import extract_text_layer
 from app.ai_pipeline.pdf_ingest.validation import ValidationSummary, validate_extraction
+from app.ai_pipeline.pdf_ingest.vision_recovery import PageReader, recover_corrupted_questions
+from app.ai_pipeline.renderer import extract_text_layer
 
 
 @dataclass(frozen=True)
@@ -42,7 +44,13 @@ def run_ingestion(
     subject_fixed_range_fallback: dict[str, tuple[int, int]] | None = None,
     expected_max: int = 180,
     existing_fingerprints: frozenset[str] = frozenset(),
+    read_page: PageReader | None = None,
+    recovery_dpi: int = 300,
 ) -> IngestionRunResult:
+    """`read_page`: vision reader for the content quality gate
+    (vision_recovery.py). Corruption detection always runs; pass a reader
+    (production: vision_recovery.default_page_reader) to also re-read and
+    repair flagged questions. Without one they are marked needs_review."""
     pairing = pair_documents(
         file_a.filename, extract_text_layer(file_a.content, 1), file_b.filename, extract_text_layer(file_b.content, 1)
     )
@@ -65,6 +73,10 @@ def run_ingestion(
     solution_bytes = files[pairing.solution_document_index].content
 
     extraction = extract(question_bytes, solution_bytes, expected_max_questions=expected_max)
+    gated_questions, recovery = recover_corrupted_questions(
+        extraction.questions, question_bytes, read_page=read_page, dpi=recovery_dpi
+    )
+    extraction = dataclasses.replace(extraction, questions=gated_questions)
     mapping = map_extraction(
         extraction,
         admin_selected_standard=admin_selected_standard,
@@ -75,6 +87,7 @@ def run_ingestion(
         mapping, pairing, expected_max=expected_max, existing_fingerprints=existing_fingerprints
     )
     report = build_report(mapping, validation)
+    report["content_recovery"] = recovery.as_report()
 
     return IngestionRunResult(
         report=report, pairing=pairing, extraction=extraction, mapping=mapping, validation=validation
