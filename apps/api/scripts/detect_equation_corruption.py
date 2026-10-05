@@ -71,6 +71,8 @@ def main() -> int:
             "empty_parens": [],
             "leading_subscript_formula": [],
             "token_salad": [],
+            "consecutive_digits": [],
+            "inline_digit_formula": [],
         }
         flagged_question_ids: set = set()
         skipped_pua = 0

@@ -52,6 +52,26 @@ _LEADING_SUBSCRIPT_FORMULA_RE = re.compile(
     r"([A-Z][A-Za-z]{0,3})?\s*[-+]?\s*$"
 )
 
+# The two signals above require the WHOLE field to be just the corrupted
+# formula. Real stems instead embed the same corruption inside an otherwise
+# normal English sentence — e.g. "Among 2 2 2 CaH ,BeH ,BaH , the order of
+# ionic character is;" — where the stopword guard in _token_salad
+# (correctly) refuses to flag a full sentence, and the ^...$ anchors above
+# never match a substring. Two narrow, search-based (not full-match)
+# signals for that case, found against a real PDF upload (questions 48, 69,
+# 72 of the same paper) where the options alone looked fine but the stem
+# didn't:
+#   * 3+ consecutive bare-digit tokens, found together anywhere in the
+#     text ("2 2 2", "2 3 4 3 2") — ordinary English essentially never
+#     strings together 3 bare numbers with nothing else between them.
+#   * 2+ separate occurrences of "digit(s) immediately followed by a
+#     Capitalized 2-4-letter token" in the same text ("4 XeF ... 4 SF ...
+#     4 SiF") — a single such substring could coincidentally be a
+#     reference number before a capitalized word, but seeing the same
+#     shape repeat is the actual corruption signature, not coincidence.
+_CONSECUTIVE_DIGITS_RE = re.compile(r"\b[0-9]+(?:\s+[0-9]+){2,}\b")
+_INLINE_DIGIT_FORMULA_RE = re.compile(r"\b[0-9]+\s+[A-Z][A-Za-z]{1,3}[0-9]*\b")
+
 
 def has_pua(text: str) -> bool:
     return bool(_PUA_RE.search(text or ""))
@@ -127,10 +147,11 @@ def _token_salad(text: str) -> bool:
 
 def classify_equation_corruption(text: str) -> str | None:
     """Returns a signal name ('empty_parens' / 'leading_subscript_formula' /
-    'token_salad') if `text` looks like PUA-free equation-editor corruption,
-    else None. Never matches text that also has PUA — that's has_pua's job,
-    and the two detectors are kept non-overlapping by convention (callers
-    should check has_pua first and skip this if it already matched)."""
+    'token_salad' / 'consecutive_digits' / 'inline_digit_formula') if `text`
+    looks like PUA-free equation-editor corruption, else None. Never matches
+    text that also has PUA — that's has_pua's job, and the two detectors
+    are kept non-overlapping by convention (callers should check has_pua
+    first and skip this if it already matched)."""
     if not text or not text.strip():
         return None
     if "( )" in text:
@@ -140,6 +161,10 @@ def classify_equation_corruption(text: str) -> str | None:
         return "leading_subscript_formula"
     if _token_salad(text):
         return "token_salad"
+    if _CONSECUTIVE_DIGITS_RE.search(text):
+        return "consecutive_digits"
+    if len(_INLINE_DIGIT_FORMULA_RE.findall(text)) >= 2:
+        return "inline_digit_formula"
     return None
 
 
