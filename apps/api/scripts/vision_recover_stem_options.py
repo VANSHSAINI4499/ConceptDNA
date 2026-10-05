@@ -1,8 +1,24 @@
 """Vision recovery for questions whose STEM or OPTIONS (not explanations —
 see vision_recover_explanations.py for that) came back corrupted from a
-text-layer/OCR read of the QUESTION paper: Private-Use-Area glyphs from an
-equation-editor font with no recoverable meaning, the same corruption class
-that motivated the vision-first pipeline in the first place.
+text-layer/OCR read of the QUESTION paper.
+
+Two independent, non-overlapping corruption classes, selected with
+--source (default: pua, the original behavior of this script):
+
+  * --source pua (default): Private-Use-Area glyphs from an equation-editor
+    font with no recoverable meaning, the corruption class that motivated
+    the vision-first pipeline in the first place.
+  * --source equation: the symbol was dropped entirely instead of
+    substituted — plain-ASCII "token salad" (bare digits, 1-3 letter
+    fragments, standalone operators) or a chemical subscript printed before
+    its element instead of after it. Found and scoped by
+    scripts/detect_equation_corruption.py; run that first to review the
+    flagged set before recovering it here.
+  * --source all: either class.
+
+Both classes share everything downstream of detection: the same
+extract_page vision call, the same text_quality.assess guard, the same
+position-matched option rewrite, the same --ids scoping.
 
 Unlike vision_recover_explanations.py, this does NOT blind-scan every page
 of the source document — each affected question already has its own stored
@@ -37,19 +53,20 @@ SCOPE — enforced, not just intended:
     structured_data, status, confidence_score, verification_*, standard,
     subject, chapter, or difficulty.
 
-    python -m scripts.vision_recover_stem_options              # dry run, sample diff
-    python -m scripts.vision_recover_stem_options --sample 25  # bigger dry-run sample
-    python -m scripts.vision_recover_stem_options --apply      # persist
+    python -m scripts.vision_recover_stem_options                       # dry run, PUA, sample diff
+    python -m scripts.vision_recover_stem_options --sample 25           # bigger dry-run sample
+    python -m scripts.vision_recover_stem_options --source equation     # dry run, equation-corruption class
+    python -m scripts.vision_recover_stem_options --source all --apply  # persist both classes
 """
 
 import argparse
-import re
 import sys
 
 from sqlalchemy import update
 from sqlalchemy.orm import selectinload
 
 from app.ai_pipeline.extractor import extract_page
+from app.ai_pipeline.pdf_ingest.corruption_detectors import has_equation_corruption, has_pua
 from app.ai_pipeline.pdf_ingest.text_quality import assess
 from app.ai_pipeline.renderer import render_page
 from app.core import storage
@@ -58,13 +75,16 @@ from app.questions.models import Option, Question
 
 RENDER_DPI = 200
 
-# Same three Private-Use-Area ranges text_quality.py's corruption detector
-# uses — BMP PUA plus the two supplementary PUA planes.
-_PUA_RE = re.compile("[-\U000F0000-\U000FFFFD\U00100000-\U0010FFFD]")
 
-
-def _has_pua(text: str) -> bool:
-    return bool(_PUA_RE.search(text or ""))
+def _make_is_corrupted(source: str):
+    """Returns the predicate --source selects. 'all' matches either class;
+    kept as OR (not a merge) since the two classes are already disjoint in
+    practice (see corruption_detectors.py's module docstring)."""
+    if source == "pua":
+        return has_pua
+    if source == "equation":
+        return has_equation_corruption
+    return lambda text: has_pua(text) or has_equation_corruption(text)
 
 
 def _preview(s: str, n: int = 90) -> str:
@@ -77,11 +97,31 @@ def main() -> int:
     ap.add_argument("--apply", action="store_true", help="persist guard-passing recoveries (default: dry run)")
     ap.add_argument("--sample", type=int, default=15, help="dry-run: rows to preview")
     ap.add_argument(
+        "--source", choices=["pua", "equation", "all"], default="pua",
+        help="which corruption class to recover: 'pua' (default, original behavior), "
+             "'equation' (scripts/detect_equation_corruption.py's flagged set — dropped-symbol "
+             "token salad, no PUA glyphs), or 'all' (either).",
+    )
+    ap.add_argument(
         "--ids", default=None,
         help="comma-separated Question.id UUIDs — scope to exactly these rows (question_number alone "
              "is not unique across papers). Lets a reviewer hand-pick which guard-passing rows from a "
              "prior dry run to actually --apply, after rejecting others found unsafe on manual review "
              "(e.g. a duplicate-row content-loss case the automated guard doesn't catch).",
+    )
+    ap.add_argument(
+        "--dpi", type=int, default=RENDER_DPI,
+        help=f"page render resolution for this run (default: {RENDER_DPI}). A denser page that "
+             "consistently returns 0 questions from vision may need a higher DPI to read clearly.",
+    )
+    ap.add_argument(
+        "--model", default=None,
+        help="move this Gemini model to the FRONT of the extraction fallback chain for this run only "
+             "(e.g. gemini-3.6-flash). The live ingestion pipeline's default order (flash-lite first, "
+             "to conserve free-tier per-model quota — see config.py) is NOT changed; this only mutates "
+             "the in-process cached Settings for this script's process. Useful because a page returning "
+             "a valid-but-empty question list is not a 429 and never triggers the existing quota-based "
+             "fallback/key-rotation — only a stronger model up front actually helps that failure mode.",
     )
     args = ap.parse_args()
     try:
@@ -89,18 +129,29 @@ def main() -> int:
     except Exception:
         pass
 
+    if args.model:
+        from app.core.config import get_settings as _get_settings
+
+        settings = _get_settings()
+        settings.gemini_extraction_models = [args.model] + [
+            m for m in settings.gemini_extraction_models if m != args.model
+        ]
+        print(f"model chain for this run: {settings.gemini_extraction_models}")
+
+    is_corrupted = _make_is_corrupted(args.source)
+
     db = SessionLocal()
     try:
-        query = db.query(Question).options(selectinload(Question.options))
+        query = db.query(Question).options(selectinload(Question.options)).filter(Question.is_retired.is_(False))
         if args.ids:
             query = query.filter(Question.id.in_([x.strip() for x in args.ids.split(",")]))
         rows = query.all()
         affected = [
             q for q in rows
-            if _has_pua(q.stem_text or "") or any(_has_pua(o.content or "") for o in q.options)
+            if is_corrupted(q.stem_text or "") or any(is_corrupted(o.content or "") for o in q.options)
         ]
         if not affected:
-            print("No PUA-corrupted stems/options found — nothing to do.")
+            print(f"No corrupted ({args.source}) stems/options found — nothing to do.")
             return 0
 
         unlocatable = [q for q in affected if q.source_document_id is None or q.source_page_number is None]
@@ -124,7 +175,7 @@ def main() -> int:
             print(f"\nFetching {key} ({len(pages)} page(s) needed)")
             pdf_bytes = storage.get_bytes(key)
             for p in sorted(pages):
-                png = render_page(pdf_bytes, p, dpi=RENDER_DPI).png_bytes
+                png = render_page(pdf_bytes, p, dpi=args.dpi).png_bytes
                 try:
                     page_ext, model = extract_page(png, p)
                 except RuntimeError as exc:
@@ -200,13 +251,13 @@ def main() -> int:
                 plan.append((q, None, [], False, "still fails text_quality.assess (" + "; ".join(tq.reasons) + ")"))
                 continue
 
-            new_stem = eq.stem_text if _has_pua(q.stem_text or "") else None
+            new_stem = eq.stem_text if is_corrupted(q.stem_text or "") else None
             old_sorted = sorted(q.options, key=lambda o: o.order_index)
             new_sorted = sorted(eq.options, key=lambda o: o.order_index)
             option_updates = [
                 (old_opt, new_opt.content)
                 for old_opt, new_opt in zip(old_sorted, new_sorted)
-                if _has_pua(old_opt.content or "")
+                if is_corrupted(old_opt.content or "")
             ]
             plan.append((q, new_stem, option_updates, True, "ok"))
 

@@ -1,0 +1,147 @@
+"""Shared corruption-detection predicates for stem_text/options.content,
+used by both scripts/detect_equation_corruption.py (diagnostic only) and
+scripts/vision_recover_stem_options.py (the actual vision-recovery flow).
+Kept in one place so a calibration change to either detector fixes both
+callers at once instead of drifting apart.
+
+Two independent corruption classes, found to never overlap in practice:
+
+  * PUA — a symbol-font glyph substituted with a Private-Use-Area codepoint
+    with no recoverable meaning (has_pua).
+  * EQUATION — the symbol was dropped entirely (no PUA codepoint at all),
+    leaving plain ASCII "token salad": bare digits, 1-3 letter fragments,
+    standalone operators, or a chemical subscript number printed before its
+    element instead of after it (classify_equation_corruption).
+"""
+
+import re
+
+# Same three Private-Use-Area ranges text_quality.py's corruption detector
+# uses — BMP PUA plus the two supplementary PUA planes.
+_PUA_RE = re.compile("[-\U000F0000-\U000FFFFD\U00100000-\U0010FFFD]")
+
+_STOPWORDS = {
+    "a", "an", "the", "is", "are", "of", "in", "on", "at", "to", "and", "or",
+    "only", "none", "both", "all", "not", "can", "will", "than", "from",
+    "for", "by", "as", "which", "correct", "incorrect", "above", "below",
+    "these", "this", "that", "with", "statement", "statements", "list",
+}
+
+_INT_RE = re.compile(r"^[0-9]+(\.[0-9]+)?$")
+_OP_RE = re.compile(r"^[+\-=×÷±/]+$")
+_SHORT_ALPHA_RE = re.compile(r"^[A-Za-z]+$")
+
+# A bare "<number> <unit>" answer (e.g. "5 N", "28 u", "2 cm", "10 V") is
+# completely normal NEET-MCQ content, not corruption. Excluded whenever a
+# token is one of these (SI/physics/chem units actually seen in this
+# question bank).
+_UNIT_TOKENS = {
+    "N", "V", "A", "W", "J", "C", "K", "m", "s", "g", "u", "T", "F", "H", "S",
+    "kg", "cm", "mm", "km", "Hz", "Pa", "rad", "mol", "ml", "nm", "pm", "eV",
+    "atm", "bar", "min", "cal", "erg", "ppm", "kJ", "kcal", "amu", "sec",
+    "ohm", "Wb", "lx", "lm", "Å", "M", "L",
+}
+
+# One or more bare leading integers (a subscript that printed before its
+# element instead of after) followed by a short Capitalized formula-looking
+# token, optionally with a trailing charge sign — e.g. "5 PCl", "2 7 Cl O",
+# "4 AsH +", "3 NO-". Requires the formula token to be at least 2 characters
+# (excludes bare unit symbols like "N", "V").
+_LEADING_SUBSCRIPT_FORMULA_RE = re.compile(
+    r"^\s*[0-9]+(\s+[0-9]+)*\s+([A-Z][A-Za-z]{1,3}[0-9]*)\s*[-+]?\s*"
+    r"([A-Z][A-Za-z]{0,3})?\s*[-+]?\s*$"
+)
+
+
+def has_pua(text: str) -> bool:
+    return bool(_PUA_RE.search(text or ""))
+
+
+def _is_fragment_token(tok: str) -> bool:
+    stripped = tok.strip("()")
+    if stripped == "":
+        return True  # bare "(" or ")"
+    if _INT_RE.match(stripped):
+        return True
+    if _OP_RE.match(stripped):
+        return True
+    if len(stripped) <= 3 and _SHORT_ALPHA_RE.match(stripped):
+        return True
+    return False
+
+
+# A genetics cross like "TT × Tt" or "AaBb × aabb" is exactly 3 whitespace
+# tokens — genotype, a bare "×"/"x" operator, genotype — which is also
+# exactly the shape _is_fragment_token flags as salad (short all-letter
+# tokens + a bare operator, ratio 1.0, no stopwords). Found as a real false
+# positive (Q125, a test-cross question: "TT × Tt" / "Tt × tt" / etc. were
+# already correct — nothing to recover). A genotype token is letters only,
+# each an allele letter possibly doubled-case (Aa, TT, aabb, AaBb...), so
+# this only exempts that narrow shape, not any 3-token letters-op-letters
+# string in general.
+_GENOTYPE_RE = re.compile(r"^[A-Za-z]{1,8}$")
+
+
+def _is_genotype_cross(tokens: list[str]) -> bool:
+    if len(tokens) != 3:
+        return False
+    left, op, right = tokens
+    return op in ("×", "x", "X") and bool(_GENOTYPE_RE.match(left)) and bool(_GENOTYPE_RE.match(right))
+
+
+# A short variable-value statement like "e = 0" or "a = g" — exactly 3
+# tokens, a short variable name, a bare "=", and either a number or another
+# short variable — is a complete, correct physics/chem answer, not
+# corruption. Found as a real false positive (Q13: "e = 0", the coefficient
+# of restitution for a perfectly inelastic collision — already correct).
+# Scoped to the same narrow 3-token shape as the genotype-cross exemption
+# above, not a general relaxation of token_salad.
+_VARIABLE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,3}$")
+_VALUE_RE = re.compile(r"^-?[0-9]+(\.[0-9]+)?$")
+
+
+def _is_variable_equation(tokens: list[str]) -> bool:
+    if len(tokens) != 3:
+        return False
+    left, op, right = tokens
+    if op != "=":
+        return False
+    if not _VARIABLE_RE.match(left):
+        return False
+    return bool(_VALUE_RE.match(right)) or bool(_VARIABLE_RE.match(right))
+
+
+def _token_salad(text: str) -> bool:
+    tokens = text.split()
+    if len(tokens) < 3:
+        return False  # a bare "<number> <unit>" pair is normal, not salad
+    if _is_genotype_cross(tokens) or _is_variable_equation(tokens):
+        return False
+    if any(t.strip(".,?!()").lower() in _STOPWORDS for t in tokens):
+        return False
+    if any(t in _UNIT_TOKENS for t in tokens):
+        return False  # a unit token anywhere means this is a real quantity, not salad
+    fragment_ratio = sum(1 for t in tokens if _is_fragment_token(t)) / len(tokens)
+    return fragment_ratio >= 0.75
+
+
+def classify_equation_corruption(text: str) -> str | None:
+    """Returns a signal name ('empty_parens' / 'leading_subscript_formula' /
+    'token_salad') if `text` looks like PUA-free equation-editor corruption,
+    else None. Never matches text that also has PUA — that's has_pua's job,
+    and the two detectors are kept non-overlapping by convention (callers
+    should check has_pua first and skip this if it already matched)."""
+    if not text or not text.strip():
+        return None
+    if "( )" in text:
+        return "empty_parens"
+    m = _LEADING_SUBSCRIPT_FORMULA_RE.match(text.strip())
+    if m and not any(g in _UNIT_TOKENS for g in m.groups() if g):
+        return "leading_subscript_formula"
+    if _token_salad(text):
+        return "token_salad"
+    return None
+
+
+def has_equation_corruption(text: str) -> bool:
+    return classify_equation_corruption(text) is not None
