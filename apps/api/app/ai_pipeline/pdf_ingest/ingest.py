@@ -88,6 +88,9 @@ def run_ingestion(
     )
     report = build_report(mapping, validation)
     report["content_recovery"] = recovery.as_report()
+    report["section_titles_removed"] = [
+        {"page": t.page, "text": t.text} for t in extraction.section_titles_removed
+    ]
 
     return IngestionRunResult(
         report=report, pairing=pairing, extraction=extraction, mapping=mapping, validation=validation

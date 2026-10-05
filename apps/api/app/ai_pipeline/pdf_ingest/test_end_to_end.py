@@ -72,6 +72,19 @@ EXPECTED_REPORT = {
         "pages_read": 0,
         "page_failures": {str(p): "vision recovery not enabled for this run" for p in range(2, 9)},
     },
+    # Subject-section titles removed before parsing (section_titles.py) —
+    # each previously ended up inside Q45/Q90/Q135's option 4.
+    "section_titles_removed": [
+        {"page": 2, "text": "Units and Measurements, Mathematical Tools"},
+        {"page": 5, "text": "Structure of Atom"},
+        {
+            "page": 9,
+            "text": "Fundamentals of Botany (9th & 10th Class Based Concepts), Cell - The Unit of Life (Part Test)-, "
+            "What is a Cell? Discovery of The Cell, Microscopy, Cell Theory, Overview of Cell,",
+        },
+        {"page": 9, "text": "Types of Cell, Structure Prokaryotic Cell, Prokaryotic Cells, Eukaryotic Cells"},
+        {"page": 12, "text": "Structural Organisation in Animals – Tissue only (Part)"},
+    ],
 }
 
 

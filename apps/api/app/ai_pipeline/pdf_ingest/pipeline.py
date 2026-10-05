@@ -17,11 +17,12 @@ real Gemini quota, which stays an explicit, later decision, not something a
 Phase 4 extraction run does on its own.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.ai_pipeline.pdf_ingest.answer_key_parser import AnswerKeyParseResult, parse_answer_key
 from app.ai_pipeline.pdf_ingest.metadata_parser import ParsedMetadata, parse_metadata
 from app.ai_pipeline.pdf_ingest.question_parser import ParsedQuestion, parse_questions
+from app.ai_pipeline.pdf_ingest.section_titles import StrippedTitle, cover_topics, strip_section_titles
 from app.ai_pipeline.pdf_ingest.solution_parser import ParsedSolution, parse_solutions
 from app.ai_pipeline.renderer import extract_text_layer, page_count
 
@@ -43,6 +44,7 @@ class ExtractionResult:
     solutions: list[ParsedSolution]
     question_pdf_page_count: int
     solution_pdf_page_count: int
+    section_titles_removed: list[StrippedTitle] = field(default_factory=list)
 
 
 def _all_pages_text(pdf_bytes: bytes) -> list[tuple[int, str]]:
@@ -75,7 +77,13 @@ def extract(question_pdf_bytes: bytes, solution_pdf_bytes: bytes, expected_max_q
         total_questions=meta_from_questions.total_questions or meta_from_solutions.total_questions,
     )
 
-    questions = parse_questions(question_pages, expected_max=expected_max_questions)
+    # Subject-section titles ("Structure of Atom" at the top of the page
+    # where Chemistry starts) would otherwise be glued onto the previous
+    # question's last option. See section_titles.py.
+    question_pages_for_parsing, section_titles_removed = strip_section_titles(
+        question_pages, cover_topics(question_pages[0][1]) if question_pages else []
+    )
+    questions = parse_questions(question_pages_for_parsing, expected_max=expected_max_questions)
 
     split_pos = solution_full_text.find(HINTS_HEADER_RE)
     if split_pos == -1:
@@ -98,4 +106,5 @@ def extract(question_pdf_bytes: bytes, solution_pdf_bytes: bytes, expected_max_q
         solutions=solutions,
         question_pdf_page_count=len(question_pages),
         solution_pdf_page_count=len(solution_pages),
+        section_titles_removed=section_titles_removed,
     )

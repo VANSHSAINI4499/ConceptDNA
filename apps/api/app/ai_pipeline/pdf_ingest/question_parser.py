@@ -26,7 +26,11 @@ from app.ai_pipeline.pdf_ingest.text_quality import TextQuality, assess
 # stem's first words on the same line (confirmed live: Physics/Chemistry
 # questions put the stem on the next line; Botany/Zoology questions in this
 # same document put it on the same line — both are real, both must parse).
-ANCHOR_RE = re.compile(r"^(?P<num>\d{1,3})\.[ \t]*(?P<same_line>\S.*)?$", re.MULTILINE)
+# Leading spaces allowed: some papers print " 91." (real case, two live
+# papers), and a line-start-only match missed that question entirely — its
+# whole stem and options were swallowed into the previous question's last
+# option.
+ANCHOR_RE = re.compile(r"^[ \t]*(?P<num>\d{1,3})\.[ \t]*(?P<same_line>\S.*)?$", re.MULTILINE)
 
 # An option marker: "(1)".."(4)" alone at the start of a line. Deliberately
 # anchored to line-start, not searched mid-line, so a coordinate pair like
@@ -284,7 +288,7 @@ def parse_questions(pages: list[tuple[int, str]], expected_max: int = 180) -> li
         block_start = pos
         block = combined[block_start:end]
         # Strip the leading "N." token from the block before stem/option split.
-        block = re.sub(r"^\d{1,3}\.[ \t]*", "", block, count=1)
+        block = re.sub(r"^[ \t]*\d{1,3}\.[ \t]*", "", block, count=1)
 
         stem, options, split_reasons = _split_options(block)
         quality = assess(stem + " " + " ".join(o.text for o in options))
