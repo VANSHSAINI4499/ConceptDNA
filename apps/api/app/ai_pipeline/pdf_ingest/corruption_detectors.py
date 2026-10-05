@@ -72,6 +72,15 @@ _LEADING_SUBSCRIPT_FORMULA_RE = re.compile(
 _CONSECUTIVE_DIGITS_RE = re.compile(r"\b[0-9]+(?:\s+[0-9]+){2,}\b")
 _INLINE_DIGIT_FORMULA_RE = re.compile(r"\b[0-9]+\s+[A-Z][A-Za-z]{1,3}[0-9]*\b")
 
+# Real false positive (Q85): electron-shell notation legitimately writes
+# "K L M N 2 8 11 2" (shell letters, then each shell's electron count) —
+# exactly a run of bare digits, but not corruption. Narrow to the specific
+# shape: 2+ consecutive single-letter shell labels (K/L/M/N/O/P/Q, the only
+# letters ever used this way) immediately followed by the digit run.
+_SHELL_NOTATION_RE = re.compile(
+    r"\b(?:K|L|M|N|O|P|Q)(?:\s+(?:K|L|M|N|O|P|Q)){1,}\s+[0-9]+(?:\s+[0-9]+){1,}\b"
+)
+
 
 def has_pua(text: str) -> bool:
     return bool(_PUA_RE.search(text or ""))
@@ -161,7 +170,9 @@ def classify_equation_corruption(text: str) -> str | None:
         return "leading_subscript_formula"
     if _token_salad(text):
         return "token_salad"
-    if _CONSECUTIVE_DIGITS_RE.search(text):
+    if _SHELL_NOTATION_RE.search(text):
+        pass  # legitimate electron-shell notation, not corruption
+    elif _CONSECUTIVE_DIGITS_RE.search(text):
         return "consecutive_digits"
     if len(_INLINE_DIGIT_FORMULA_RE.findall(text)) >= 2:
         return "inline_digit_formula"
