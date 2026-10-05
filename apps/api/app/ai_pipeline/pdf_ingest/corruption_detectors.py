@@ -18,7 +18,7 @@ import re
 
 # Same three Private-Use-Area ranges text_quality.py's corruption detector
 # uses — BMP PUA plus the two supplementary PUA planes.
-_PUA_RE = re.compile("[-\U000F0000-\U000FFFFD\U00100000-\U0010FFFD]")
+_PUA_RE = re.compile("[\uE000-\uF8FF\U000F0000-\U000FFFFD\U00100000-\U0010FFFD]")
 
 _STOPWORDS = {
     "a", "an", "the", "is", "are", "of", "in", "on", "at", "to", "and", "or",
