@@ -190,3 +190,60 @@ test("already-structured numbered/bulleted solutions keep their original wording
     assert.equal(textJoined(firstBlock.segments).trim(), "Given flux increases linearly.");
   }
 });
+
+// ---- Phase 4 (extraction quality): environments, unsupported text
+// commands, and the readable fallback. Real strings from live explanations
+// (String.raw so every LaTeX backslash is literal).
+
+test("a matrix environment stays one math segment instead of being split at '|' and line breaks", () => {
+  const raw = String.raw`(2) \text{(a) } \begin{matrix} \text{H} \\ | \\ B^{-} \\ / \quad \backslash \\ \text{H} \quad \text{H} \end{matrix} \quad \text{lp} = 0`;
+  const maths = mathContents(splitSegments(raw));
+  const withEnv = maths.filter((m) => m.includes(String.raw`\begin{matrix}`));
+  assert.equal(withEnv.length, 1);
+  assert.ok(withEnv[0].includes(String.raw`\end{matrix}`), "begin and end must land in the same segment");
+});
+
+test("a vmatrix (cross-product determinant) is kept whole", () => {
+  const raw = String.raw`\vec{\tau} = \begin{vmatrix} \hat{i} & \hat{j} & \hat{k} \\ 50 & 0 & 0 \\ 0.2 & 0.3 & 0 \end{vmatrix}. Then`;
+  const maths = mathContents(splitSegments(raw));
+  assert.ok(maths.some((m) => m.includes(String.raw`\begin{vmatrix}`) && m.includes(String.raw`\end{vmatrix}`)));
+});
+
+test("textgreater / textless (unsupported by KaTeX) become plain comparison signs", () => {
+  assert.equal(normalizeContent(String.raw`A \textgreater B \textless C`), "A > B < C");
+});
+
+test("readable fallback unwraps commands, keeps content, never shows backslashes", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { latexToReadable } = require("../latexFallback");
+  assert.equal(latexToReadable(String.raw`\text{:\ddot{F}:} \quad \text{:\ddot{Cl}:}`), ":F: :Cl:");
+  assert.equal(latexToReadable(String.raw`\frac{h\nu}{\lambda}`), "(hν)/(λ)");
+  assert.equal(latexToReadable(String.raw`\sqrt{2gh_1} \times 10^{-3}`), "√(2gh₁) × 10⁻³");
+  assert.equal(latexToReadable(String.raw`\text{B}^- \quad \text{H}_2\text{O}`), "B⁻ H₂O");
+  assert.equal(latexToReadable("round-yellow(R_Y_)"), "round-yellow(R_Y_)"); // genotype blanks untouched
+});
+
+test("every previously-failing live explanation segment now renders, or falls back without raw source", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const katex = require("katex");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { latexToReadable } = require("../latexFallback");
+  const live = [
+    String.raw`\text{(I) } \text{Cl}-\text{Be}-\text{Cl} \quad \text{(II) } \begin{matrix} \text{Cl} \\ | \\ \text{B} \\ / \quad \backslash \\ \text{Cl} \quad \text{Cl} \end{matrix}`,
+    String.raw`\begin{matrix} \text{H} \\ | \\ \text{C} \end{matrix} \textgreater 0`,
+    String.raw`\text{(b) } \begin{matrix} \text{:\ddot{F}:} \\ | \\ \text{B}^- \end{matrix}`,
+  ];
+  let rendered = 0;
+  for (const raw of live) {
+    for (const seg of splitSegments(raw).filter((s) => s.type === "math")) {
+      try {
+        katex.renderToString(seg.content, { throwOnError: true });
+        rendered++;
+      } catch {
+        const shown = latexToReadable(seg.content);
+        assert.ok(!shown.includes("\\"), shown);
+      }
+    }
+  }
+  assert.ok(rendered >= 2, "the two valid live strings must now render as real math");
+});

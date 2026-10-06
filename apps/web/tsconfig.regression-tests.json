@@ -14,6 +14,7 @@
     "src/lib/content/normalize.ts",
     "src/lib/content/mathSegments.ts",
     "src/lib/content/solutionParser.ts",
+    "src/lib/content/latexFallback.ts",
     "src/lib/content/__tests__/regression.test.ts"
   ]
 }

@@ -41,10 +41,21 @@ const BARE_BACKSLASH_SPACE = /(?<!\\)\\(?=\s|$)/g;
 // newlines, so paragraph breaks are unaffected.
 const REPEATED_SPACES = /[ \t]{2,}/g;
 
+// Text-mode LaTeX commands KaTeX doesn't support at all (real case: an
+// explanation containing "\textgreater", rendered as red error text). The
+// plain characters mean exactly the same in text and in math.
+const TEXT_COMPARISON_COMMANDS: [RegExp, string][] = [
+  [/\\textgreater(?![a-zA-Z])/g, ">"],
+  [/\\textless(?![a-zA-Z])/g, "<"],
+];
+
 export function normalizeContent(raw: string): string {
   if (!raw) return raw;
   let text = raw;
   text = text.replace(LITERAL_NEWLINE, "\n");
+  for (const [pattern, replacement] of TEXT_COMPARISON_COMMANDS) {
+    text = text.replace(pattern, replacement);
+  }
   text = text.replace(BARE_BACKSLASH_SPACE, " ");
   text = text.replace(REPEATED_SPACES, " ");
   return text.trim();

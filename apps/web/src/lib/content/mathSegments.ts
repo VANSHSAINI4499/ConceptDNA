@@ -57,6 +57,12 @@ function splitSegmentsRaw(text: string): Segment[] {
 // data) don't get mistaken for a \right / \left delimiter.
 const LEFT_CMD = /\\left(?![a-zA-Z])/g;
 const RIGHT_CMD = /\\right(?![a-zA-Z])/g;
+// Same idea for environments: tokens inside "\begin{matrix} ... \end{matrix}"
+// such as "|", "/" or "\\" don't look like LaTeX on their own, and ending
+// the math run there split the environment into pieces KaTeX can't parse
+// (real case: Lewis-structure explanations rendered as red source text).
+const BEGIN_ENV = /\\begin\{[^}]*\}/g;
+const END_ENV = /\\end\{[^}]*\}/g;
 
 function countMatches(re: RegExp, s: string): number {
   re.lastIndex = 0;
@@ -79,15 +85,18 @@ function splitAutoMath(text: string): Segment[] {
   const isMath: boolean[] = [];
   let braceDepth = 0;
   let leftRightDepth = 0;
+  let envDepth = 0;
   for (const tok of tokens) {
     const word = tok[0];
-    isMath.push(AUTO_TRIGGER.test(word) || braceDepth > 0 || leftRightDepth > 0);
+    isMath.push(AUTO_TRIGGER.test(word) || braceDepth > 0 || leftRightDepth > 0 || envDepth > 0);
     for (const ch of word) {
       if (ch === "{") braceDepth++;
       else if (ch === "}") braceDepth = Math.max(0, braceDepth - 1);
     }
     leftRightDepth += countMatches(LEFT_CMD, word) - countMatches(RIGHT_CMD, word);
     if (leftRightDepth < 0) leftRightDepth = 0;
+    envDepth += countMatches(BEGIN_ENV, word) - countMatches(END_ENV, word);
+    if (envDepth < 0) envDepth = 0;
   }
 
   const segments: Segment[] = [];
