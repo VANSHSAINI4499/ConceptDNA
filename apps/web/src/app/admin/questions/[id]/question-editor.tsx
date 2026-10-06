@@ -298,6 +298,23 @@ export default function QuestionEditor({
         </div>
         <p className="mt-1 text-xs text-ink-60">Question source page</p>
 
+        {question.figure_image_url && (
+          <>
+            <div className="relative mt-4 aspect-[4/3] w-full overflow-hidden rounded border border-ink-60/20 bg-white">
+              <Image
+                src={question.figure_image_url}
+                alt="Question figure"
+                fill
+                className="object-contain"
+                unoptimized
+              />
+            </div>
+            <p className="mt-1 text-xs text-ink-60">
+              Figure shown to students — detected automatically; check it matches this question
+            </p>
+          </>
+        )}
+
         {question.solution_image_url && (
           <>
             <div className="relative mt-4 aspect-[3/4] w-full overflow-hidden rounded border border-ink-60/20 bg-ink-60/5">

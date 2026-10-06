@@ -203,6 +203,8 @@ export interface QuestionDetailResponse {
   // Rendered SOLUTION-PDF page for a pdf_ingest question's worked solution;
   // shown in the editor as the reference for a manual explanation fix.
   solution_image_url: string | null;
+  // Auto-detected question figure (what students see); null when none.
+  figure_image_url?: string | null;
   validation_model: string | null;
   validation_notes: ValidationNotes | null;
   answer_key_model: string | null;

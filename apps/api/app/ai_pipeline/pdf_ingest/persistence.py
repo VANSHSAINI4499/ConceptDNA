@@ -30,12 +30,14 @@ separate, later concern, untouched here.
 """
 
 import hashlib
+import logging
 import uuid
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session, selectinload
 
 from app.ai_pipeline.local_extraction.text_normalizer import normalize_text
+from app.ai_pipeline.pdf_ingest.figures import find_question_figures, render_figure
 from app.ai_pipeline.pdf_ingest.fingerprint import compute_fingerprint
 from app.ai_pipeline.pdf_ingest.ingest import IngestionRunResult
 from app.ai_pipeline.question_structure import classify_and_extract
@@ -43,6 +45,32 @@ from app.ai_pipeline.renderer import render_page
 from app.core import storage
 from app.questions.models import Option, Question
 from app.questions.source_document_models import SourceDocument, TestPaper
+
+logger = logging.getLogger(__name__)
+
+def _store_question_figures(question_file_bytes: bytes, document_id: uuid.UUID, run_result: IngestionRunResult) -> dict[int, str]:
+    """Detects each question's figure (figures.py), renders it, stores it,
+    and returns {question_number: storage key}. A failure here must never
+    fail the upload — questions are still usable without their figure, and
+    the admin can still see the full page."""
+    questions_by_page: dict[int, set[int]] = {}
+    for mq in run_result.mapping.questions:
+        if mq.source_page:
+            questions_by_page.setdefault(mq.source_page, set()).add(mq.question_number)
+    try:
+        figures = find_question_figures(question_file_bytes, questions_by_page)
+    except Exception:
+        logger.exception("figure detection failed for document %s", document_id)
+        return {}
+    keys: dict[int, str] = {}
+    for figure in figures:
+        try:
+            key = f"source_documents/{document_id}/figures/q-{figure.question_number:03d}.png"
+            storage.put_bytes(key, render_figure(question_file_bytes, figure), "image/png")
+            keys[figure.question_number] = key
+        except Exception:
+            logger.exception("figure render/upload failed for document %s question %s", document_id, figure.question_number)
+    return keys
 
 
 class DuplicateSourceDocumentError(Exception):
@@ -219,6 +247,8 @@ def persist_ingestion(
         storage.put_bytes(key, rendered.png_bytes, "image/png")
         page_image_urls[page_number] = key
 
+    figure_keys = _store_question_figures(question_file_bytes, q_doc.id, run_result)
+
     # Real bug found via live verification (see Memory.md-style note): an
     # earlier version of this function only recorded Phase 5's
     # mapping-level review_reasons and silently dropped Phase 6's
@@ -306,6 +336,7 @@ def persist_ingestion(
                     "subject_source": mq.subject_source,
                     "content_source": mq.content_source,
                 },
+                **({"figure_image_key": figure_keys[mq.question_number]} if mq.question_number in figure_keys else {}),
             },
         )
         db.add(question)

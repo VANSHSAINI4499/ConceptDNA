@@ -347,6 +347,7 @@ def _question_detail_response(q: Question) -> QuestionDetailResponse:
             if (_solution_page_image_key := (extra.get("pdf_ingest") or {}).get("solution_page_image_key"))
             else None
         ),
+        figure_image_url=storage.presigned_url(extra["figure_image_key"]) if extra.get("figure_image_key") else None,
         validation_model=validation.get("model"),
         validation_notes=ValidationNotes(**validation) if validation else None,
         answer_key_model=answer_key.get("model"),

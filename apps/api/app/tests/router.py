@@ -47,6 +47,18 @@ router = APIRouter(prefix="/tests", tags=["tests"])
 SHOWABLE_CROP_SOURCES = {"manual", "embedded"}
 
 
+def _question_figure_url(q: Question) -> str | None:
+    """The figure a student sees with this question: an auto-detected figure
+    crop (pdf_ingest/figures.py, stored under extra["figure_image_key"]) if
+    there is one, else the older per-question crop — never a full page."""
+    extra = q.extra or {}
+    if extra.get("figure_image_key"):
+        return storage.presigned_url(extra["figure_image_key"])
+    if extra.get("crop_source") in SHOWABLE_CROP_SOURCES:
+        return storage.presigned_url(q.source_page_image_url)
+    return None
+
+
 def _test_response(test: Test) -> TestResponse:
     latest_attempt = max(test.attempts, key=lambda a: a.started_at) if test.attempts else None
     latest_report = latest_attempt.report if latest_attempt else None
@@ -88,12 +100,7 @@ def _test_detail_response(db: Session, test: Test) -> TestDetailResponse:
     questions = []
     for tq in tqs:
         q = questions_by_id[tq.question_id]
-        crop_source = (q.extra or {}).get("crop_source")
-        image_url = (
-            storage.presigned_url(q.source_page_image_url)
-            if crop_source in SHOWABLE_CROP_SOURCES
-            else None
-        )
+        image_url = _question_figure_url(q)
         explanation = (q.extra or {}).get("answer_key", {}).get("explanation") if reveal_answers else None
         questions.append(
             StudentQuestionResponse(
@@ -395,10 +402,7 @@ def get_mistake_book(
         options_by_id = {o.id: o for o in q.options}
         selected = options_by_id.get(answer.selected_option_id)
         correct = next((o for o in q.options if o.is_correct), None)
-        crop_source = (q.extra or {}).get("crop_source")
-        image_url = (
-            storage.presigned_url(q.source_page_image_url) if crop_source in SHOWABLE_CROP_SOURCES else None
-        )
+        image_url = _question_figure_url(q)
         explanation = (q.extra or {}).get("answer_key", {}).get("explanation")
 
         items.append(

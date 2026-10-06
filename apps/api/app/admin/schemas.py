@@ -391,6 +391,9 @@ class QuestionDetailResponse(BaseModel):
     # The editor shows it as the reference when an explanation needs a
     # manual fix; null for old vision-pipeline questions.
     solution_image_url: str | None = None
+    # The auto-detected question figure students see (pdf_ingest/figures.py);
+    # null when the question has none.
+    figure_image_url: str | None = None
     validation_model: str | None
     validation_notes: ValidationNotes | None
     answer_key_model: str | None
