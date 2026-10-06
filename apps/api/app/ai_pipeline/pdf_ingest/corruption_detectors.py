@@ -143,11 +143,44 @@ def _is_variable_equation(tokens: list[str]) -> bool:
     return bool(_VALUE_RE.match(right)) or bool(_VARIABLE_RE.match(right))
 
 
+# "P - Q", "A – B": two letter tokens joined by a dash — a correct option
+# (real false positives once stored text had "–" normalised to "-"). Same
+# narrow 3-token shape as the two exemptions above.
+_DASH_OPS = ("-", "–", "−")
+
+
+def _is_dash_pair(tokens: list[str]) -> bool:
+    if len(tokens) != 3:
+        return False
+    left, op, right = tokens
+    return op in _DASH_OPS and bool(_GENOTYPE_RE.match(left)) and bool(_GENOTYPE_RE.match(right))
+
+
+# A real word (4+ letters, at least 3 of them a lowercase run: "Conc",
+# "micrometer") never survives equation-editor corruption, which leaves
+# only symbols and 1-3 letter fragments. Real false positives:
+# "Zn - Hg/Conc. HCl", "10 - 15 micrometer.". Checked against every stem
+# and option in the 15 stored papers plus the live bank (12,606 texts):
+# it unflags 5 of 196 token_salad hits, all correct text. Capitalised
+# formula runs like "COCl" have no lowercase run of 3, so they still count.
+_WORD_RE = re.compile(r"[A-Za-z]?[a-z]{3,}")
+
+
+def _has_real_word(tokens: list[str]) -> bool:
+    return any(
+        len(part) >= 4 and _WORD_RE.fullmatch(part)
+        for t in tokens
+        for part in re.split(r"[^A-Za-z]+", t)
+    )
+
+
 def _token_salad(text: str) -> bool:
     tokens = text.split()
     if len(tokens) < 3:
         return False  # a bare "<number> <unit>" pair is normal, not salad
-    if _is_genotype_cross(tokens) or _is_variable_equation(tokens):
+    if _is_genotype_cross(tokens) or _is_variable_equation(tokens) or _is_dash_pair(tokens):
+        return False
+    if _has_real_word(tokens):
         return False
     if any(t.strip(".,?!()").lower() in _STOPWORDS for t in tokens):
         return False

@@ -128,6 +128,22 @@ class _DigitMismatch(Exception):
     pass
 
 
+_MINUS_RE = re.compile(r"[-−–]")
+# A minus that is a SIGN (unary), not a hyphen/bond between two terms:
+# preceded by start, space or an opening/operator character.
+_SIGN_MINUS_RE = re.compile(r"(?:^|(?<=[\s({\[=^,:]))[-−–]")
+_MARKDOWN_TABLE_RE = re.compile(r"\|\s*:?-{3,}")
+
+
+def _invents_sign(text_layer: str, vision: str) -> bool:
+    """Corruption moves a minus sign (it lands as a separate "−" token) but
+    never deletes it. So a vision read that adds a sign to a field whose
+    text layer has no minus at all is a misread. Real case: live
+    0fc2e53b Q69, option 1 "1.66 × 10^24" read as "1.66 × 10^{-24}" — the
+    same as option 2, and digit conservation can't see a sign change."""
+    return not _MINUS_RE.search(text_layer) and bool(_SIGN_MINUS_RE.search(_LATEX_CMD_RE.sub(" ", vision)))
+
+
 def _choose(text_layer: str, vision: str, label: str) -> str:
     """Digit conservation applies to every replacement. Text-layer
     corruption scrambles digit ORDER and drops SYMBOLS (radicals, fraction
@@ -139,6 +155,8 @@ def _choose(text_layer: str, vision: str, label: str) -> str:
     configuration, and a different correct answer."""
     same_digits = _digits(text_layer) == _digits(vision)
     if field_corruption(text_layer):
+        if _invents_sign(text_layer, vision):
+            raise _DigitMismatch(f"vision re-read of {label} adds a minus sign the page doesn't have — likely a misread")
         if not same_digits:
             raise _DigitMismatch(
                 f"vision re-read of {label} changes its numbers "
@@ -147,7 +165,7 @@ def _choose(text_layer: str, vision: str, label: str) -> str:
             )
         return vision
     a, b = _canonical(text_layer), _canonical(vision)
-    if a and b and same_digits and SequenceMatcher(None, a, b).ratio() >= _SAME_CONTENT_RATIO:
+    if a and b and same_digits and not _invents_sign(text_layer, vision) and SequenceMatcher(None, a, b).ratio() >= _SAME_CONTENT_RATIO:
         return vision
     return text_layer
 
@@ -160,6 +178,10 @@ def _try_recover(pq: ParsedQuestion, eq: ExtractedQuestion | None) -> tuple[Pars
         return None, f"vision re-read found {len(eq.options)} options, parsed text has {len(pq.options)}"
     if eq.structured_data:
         return None, "vision re-read moved content into structured data (e.g. a match list); needs manual review"
+    # The student UI renders LaTeX, not Markdown: a table comes out as raw
+    # "| :--- |" (real case: live e8859dee Q178's gas-pressure table).
+    if any(_MARKDOWN_TABLE_RE.search(t) for t in [eq.stem_text] + [o.content for o in eq.options]):
+        return None, "vision re-read returned a Markdown table, which the student view can't render"
 
     try:
         new_stem = _choose(pq.stem_text, eq.stem_text, "the stem")
@@ -177,6 +199,12 @@ def _try_recover(pq: ParsedQuestion, eq: ExtractedQuestion | None) -> tuple[Pars
             new_options.append(ParsedOption(order_index=old.order_index, text=text))
     except _DigitMismatch as exc:
         return None, str(exc)
+
+    # Two options must never become the same answer (see _invents_sign's
+    # real case, where option 1 turned into a copy of option 2).
+    canon = [_canonical(o.text) for o in new_options]
+    if len(set(canon)) < len(canon) and len(set(_canonical(o.text) for o in old_sorted)) == len(old_sorted):
+        return None, "vision re-read makes two options identical — likely a misread"
 
     still_bad = content_corruption_reasons(new_stem, [(o.order_index, o.text) for o in new_options])
     if still_bad:

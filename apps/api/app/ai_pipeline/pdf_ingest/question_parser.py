@@ -30,7 +30,10 @@ from app.ai_pipeline.pdf_ingest.text_quality import TextQuality, assess
 # papers), and a line-start-only match missed that question entirely — its
 # whole stem and options were swallowed into the previous question's last
 # option.
-ANCHOR_RE = re.compile(r"^[ \t]*(?P<num>\d{1,3})\.[ \t]*(?P<same_line>\S.*)?$", re.MULTILINE)
+# A digit straight after the "." makes it a decimal, never an anchor: real
+# case, a match list's "5.6 L of O2 at STP" line was taken as question 5,
+# won against the real Q5, and cut the real Q71 short.
+ANCHOR_RE = re.compile(r"^[ \t]*(?P<num>\d{1,3})\.(?!\d)[ \t]*(?P<same_line>\S.*)?$", re.MULTILINE)
 
 # An option marker: "(1)".."(4)" alone at the start of a line. Deliberately
 # anchored to line-start, not searched mid-line, so a coordinate pair like
@@ -54,6 +57,14 @@ OPTION_RE = re.compile(r"^\((?P<num>[1-4])\)[ \t]*", re.MULTILINE)
 # immediately followed by the next instructions item, well before any real
 # option marker, so it now correctly scores 0.
 ANCHOR_LOOKAHEAD_CHARS = 900
+
+# Rescue pass (see _rescue_candidates) only: option markers that are
+# indented, and options lettered (A)-(D) instead of numbered. Neither is
+# accepted by the main pass — a stem's own match list is full of "(A)"
+# lines — so they're only consulted for a question number that would
+# otherwise be missing entirely.
+_INDENTED_OPTION_RE = re.compile(r"^[ \t]*\((?P<num>[1-4])\)", re.MULTILINE)
+_LETTER_OPTION_RE = re.compile(r"^[ \t]*\((?P<letter>[A-D])\)[ \t]*", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -101,6 +112,66 @@ def _candidate_score(combined: str, pos: int, window_end: int) -> int:
         else:
             break
     return score
+
+
+def _letter_options_as_numbers(block: str) -> str | None:
+    """Rewrites a block whose options are lettered "(A)".."(D)" to use
+    "(1)".."(4)", or returns None. Only the LAST run of A, B, C, D (in that
+    order, each at a line start) is treated as the options, so an earlier
+    "(A)" in the stem is left alone. Real case: a live paper's Q127
+    (Assertion-Reason) printed its options as (A)-(D)."""
+    matches = list(_LETTER_OPTION_RE.finditer(block))
+    starts = [i for i, m in enumerate(matches) if m.group("letter") == "A"]
+    for i in reversed(starts):
+        run = [matches[i]]
+        for m in matches[i + 1:]:
+            if m.group("letter") == "BCD"[len(run) - 1]:
+                run.append(m)
+                if len(run) == 4:
+                    break
+        if len(run) == 4:
+            out = block
+            for k, m in reversed(list(enumerate(run, start=1))):
+                out = out[: m.start()] + f"({k}) " + out[m.end():]
+            return out
+    return None
+
+
+def _rescue_candidates(
+    combined: str, raw_anchors: list[tuple[int, int]], have: set[int]
+) -> dict[int, tuple[int, bool]]:
+    """Second chance for question numbers with NO candidate after the main
+    pass (they would otherwise be silently missing). Returns
+    {number: (position, uses_letter_options)}.
+
+    Three real causes, all from live papers, each of which ended the main
+    pass's scoring window before the question's own options:
+      * a decimal in the stem read as an anchor ("5.6 L of O2" -> "5.",
+        "3.0 ampere" -> "3.");
+      * an equation fragment read as an anchor (a lone "7." inside Q29's
+        garbled formula);
+      * indented option markers ("          (1) S. L. Miller").
+    The window here runs to the next raw anchor with a HIGHER number, so a
+    lower-numbered fragment can't cut it short. That rule is only safe in
+    this pass: in the main pass it would let a page-1 instructions item
+    "9." see every real question's options and win the tie-break against
+    the real Q9 — here a number is only considered when nothing else
+    claims it, so there is nothing for it to win against."""
+    rescued: dict[int, tuple[int, bool]] = {}
+    for i, (n, pos) in enumerate(raw_anchors):
+        if n in have or n in rescued:
+            continue
+        end = next(
+            (p for k, p in raw_anchors[i + 1:] if k > n),
+            min(pos + ANCHOR_LOOKAHEAD_CHARS, len(combined)),
+        )
+        window = combined[pos:end]
+        found = {m.group("num") for m in _INDENTED_OPTION_RE.finditer(window)}
+        if found >= {"1", "2", "3", "4"}:
+            rescued[n] = (pos, False)
+        elif _letter_options_as_numbers(window) is not None:
+            rescued[n] = (pos, True)
+    return rescued
 
 
 # A real option never legitimately contains a URL or a run of 3+ separator
@@ -274,10 +345,16 @@ def parse_questions(pages: list[tuple[int, str]], expected_max: int = 180) -> li
             if score > best_by_number[n][1]:
                 best_by_number[n] = (pos, score)
 
+    rescued = _rescue_candidates(combined, raw_anchors, set(best_by_number))
+    letter_numbers = {n for n, (_pos, letters) in rescued.items() if letters}
+
     # Pass 3: sort by STREAM POSITION (not number) to carve contiguous
     # blocks — a question's own position, whatever its printed number, is
     # what bounds its real text in the document.
-    ordered = sorted(((pos, n) for n, (pos, _score) in best_by_number.items()))
+    ordered = sorted(
+        [(pos, n) for n, (pos, _score) in best_by_number.items()]
+        + [(pos, n) for n, (pos, _letters) in rescued.items()]
+    )
 
     results: list[ParsedQuestion] = []
     prev_number = 0
@@ -289,6 +366,8 @@ def parse_questions(pages: list[tuple[int, str]], expected_max: int = 180) -> li
         block = combined[block_start:end]
         # Strip the leading "N." token from the block before stem/option split.
         block = re.sub(r"^[ \t]*\d{1,3}\.[ \t]*", "", block, count=1)
+        if n in letter_numbers:
+            block = _letter_options_as_numbers(block) or block
 
         stem, options, split_reasons = _split_options(block)
         quality = assess(stem + " " + " ".join(o.text for o in options))

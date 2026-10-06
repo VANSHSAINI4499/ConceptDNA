@@ -40,6 +40,7 @@ from app.ai_pipeline.local_extraction.text_normalizer import normalize_text
 from app.ai_pipeline.pdf_ingest.figures import find_question_figures, render_figure
 from app.ai_pipeline.pdf_ingest.fingerprint import compute_fingerprint
 from app.ai_pipeline.pdf_ingest.ingest import IngestionRunResult
+from app.ai_pipeline.pdf_ingest.mapping import MappedQuestion
 from app.ai_pipeline.question_structure import classify_and_extract
 from app.ai_pipeline.renderer import render_page
 from app.core import storage
@@ -273,87 +274,17 @@ def persist_ingestion(
             skipped.append(mq.question_number)
             continue
 
-        page_key = page_image_urls[mq.source_page]
-        validation_outcome = validation_by_number.get(mq.question_number)
-        fingerprint = (
-            validation_outcome.fingerprint
-            if validation_outcome and validation_outcome.fingerprint
-            else (compute_fingerprint(mq.stem_text, [o.text for o in mq.options]) if mq.stem_text else None)
-        )
-        # Collapses the PDF text layer's own line-wrap breaks into spaces
-        # (real paragraph breaks kept) — applied after fingerprinting/
-        # quality assessment above already ran on the raw text. Structure
-        # detection below runs on this SAME normalized text, so
-        # structured_content's parts match what's actually stored/displayed
-        # in stem_text, never the raw pre-normalization glyphs.
-        normalized_stem = normalize_text(mq.stem_text) or ""
-        # pdf_ingest has no figure-detection signal of its own (no vision
-        # pass) — image_dependent here is detected purely from stem phrasing
-        # ("the figure shows...", etc.), same as Phase 0's audit classifier.
-        question_type, structured_content, structure_reasons = classify_and_extract(normalized_stem)
-        combined_needs_review = (
-            mq.needs_review
-            or bool(structure_reasons)
-            or (validation_outcome.validation_status == "needs_review" if validation_outcome else False)
-        )
-
-        question = Question(
-            id=uuid.uuid4(),
-            question_type=question_type,
-            subject=mq.subject,
-            standard=mq.standard,
-            question_number=mq.question_number,
-            stem_text=normalized_stem or None,
-            structured_content=structured_content,
-            source_page_image_url=page_key,
-            status="pending_review",
-            confidence_score=mq.answer_mapping_confidence,
-            answer_mapping_confidence=mq.answer_mapping_confidence,
-            source_document_id=q_doc.id,
-            source_page_number=mq.source_page,
-            fingerprint=fingerprint,
-            extra={
-                # 4b-i: persist the worked solution the mapping stage
-                # already parsed, verbatim (plan §0: "explanations are
-                # preserved verbatim — never summarized, never rewritten").
-                # Written to the SAME key the old vision pipeline uses and
-                # the student result page / mistake book already read
-                # (app/tests/router.py), so no read-path change is needed.
-                # A "corrupted" or "empty" explanation is still written
-                # here as-is and flagged via explanation_quality — the
-                # 4b-ii vision pass replaces the text later, it is never
-                # silently dropped now.
-                "answer_key": {"explanation": normalize_text(mq.explanation_text or "")},
-                "pdf_ingest": {
-                    "pipeline_version": "pdf_ingest-v1",
-                    "needs_review": combined_needs_review,
-                    "mapping_review_reasons": mq.review_reasons + structure_reasons,
-                    "explanation_quality": mq.explanation_quality,
-                    "validation_checks_failed": validation_outcome.checks_failed if validation_outcome else [],
-                    "validation_reasons": validation_outcome.reasons if validation_outcome else [],
-                    "is_duplicate": validation_outcome.is_duplicate if validation_outcome else False,
-                    "duplicate_of": validation_outcome.duplicate_of if validation_outcome else None,
-                    "subject_source": mq.subject_source,
-                    "content_source": mq.content_source,
-                },
-                **({"figure_image_key": figure_keys[mq.question_number]} if mq.question_number in figure_keys else {}),
-            },
+        question, options = build_question_rows(
+            mq,
+            document_id=q_doc.id,
+            page_key=page_image_urls[mq.source_page],
+            validation_outcome=validation_by_number.get(mq.question_number),
+            figure_key=figure_keys.get(mq.question_number),
         )
         db.add(question)
         db.flush()
-
-        for opt in mq.options:
-            db.add(
-                Option(
-                    id=uuid.uuid4(),
-                    question_id=question.id,
-                    option_type="text",
-                    content=normalize_text(opt.text),
-                    is_correct=opt.is_correct,
-                    order_index=opt.order_index,
-                    label=str(opt.order_index),
-                )
-            )
+        for option in options:
+            db.add(option)
 
         question_ids[mq.question_number] = question.id
 
@@ -365,3 +296,94 @@ def persist_ingestion(
         question_ids=question_ids,
         skipped_question_numbers=skipped,
     )
+
+
+def build_question_rows(
+    mq: MappedQuestion,
+    *,
+    document_id: uuid.UUID,
+    page_key: str,
+    validation_outcome,
+    figure_key: str | None,
+) -> tuple[Question, list[Option]]:
+    """One mapped question -> its Question row and Option rows (not yet
+    added to a session). Shared by persist_ingestion and the Phase 6 repair
+    script (scripts/phase6_repair_live_bank.py), which inserts questions
+    the old parser missed — so both write exactly the same row shape."""
+    fingerprint = (
+        validation_outcome.fingerprint
+        if validation_outcome and validation_outcome.fingerprint
+        else (compute_fingerprint(mq.stem_text, [o.text for o in mq.options]) if mq.stem_text else None)
+    )
+    # Collapses the PDF text layer's own line-wrap breaks into spaces
+    # (real paragraph breaks kept) — applied after fingerprinting/
+    # quality assessment above already ran on the raw text. Structure
+    # detection below runs on this SAME normalized text, so
+    # structured_content's parts match what's actually stored/displayed
+    # in stem_text, never the raw pre-normalization glyphs.
+    normalized_stem = normalize_text(mq.stem_text) or ""
+    # pdf_ingest has no figure-detection signal of its own (no vision
+    # pass) — image_dependent here is detected purely from stem phrasing
+    # ("the figure shows...", etc.), same as Phase 0's audit classifier.
+    question_type, structured_content, structure_reasons = classify_and_extract(normalized_stem)
+    combined_needs_review = (
+        mq.needs_review
+        or bool(structure_reasons)
+        or (validation_outcome.validation_status == "needs_review" if validation_outcome else False)
+    )
+
+    question = Question(
+        id=uuid.uuid4(),
+        question_type=question_type,
+        subject=mq.subject,
+        standard=mq.standard,
+        question_number=mq.question_number,
+        stem_text=normalized_stem or None,
+        structured_content=structured_content,
+        source_page_image_url=page_key,
+        status="pending_review",
+        confidence_score=mq.answer_mapping_confidence,
+        answer_mapping_confidence=mq.answer_mapping_confidence,
+        source_document_id=document_id,
+        source_page_number=mq.source_page,
+        fingerprint=fingerprint,
+        extra={
+            # 4b-i: persist the worked solution the mapping stage
+            # already parsed, verbatim (plan §0: "explanations are
+            # preserved verbatim — never summarized, never rewritten").
+            # Written to the SAME key the old vision pipeline uses and
+            # the student result page / mistake book already read
+            # (app/tests/router.py), so no read-path change is needed.
+            # A "corrupted" or "empty" explanation is still written
+            # here as-is and flagged via explanation_quality — the
+            # 4b-ii vision pass replaces the text later, it is never
+            # silently dropped now.
+            "answer_key": {"explanation": normalize_text(mq.explanation_text or "")},
+            "pdf_ingest": {
+                "pipeline_version": "pdf_ingest-v1",
+                "needs_review": combined_needs_review,
+                "mapping_review_reasons": mq.review_reasons + structure_reasons,
+                "explanation_quality": mq.explanation_quality,
+                "validation_checks_failed": validation_outcome.checks_failed if validation_outcome else [],
+                "validation_reasons": validation_outcome.reasons if validation_outcome else [],
+                "is_duplicate": validation_outcome.is_duplicate if validation_outcome else False,
+                "duplicate_of": validation_outcome.duplicate_of if validation_outcome else None,
+                "subject_source": mq.subject_source,
+                "content_source": mq.content_source,
+            },
+            **({"figure_image_key": figure_key} if figure_key else {}),
+        },
+    )
+    options = [
+        Option(
+            id=uuid.uuid4(),
+            question_id=question.id,
+            option_type="text",
+            content=normalize_text(opt.text),
+            is_correct=opt.is_correct,
+            order_index=opt.order_index,
+            label=str(opt.order_index),
+        )
+        for opt in mq.options
+    ]
+    return question, options

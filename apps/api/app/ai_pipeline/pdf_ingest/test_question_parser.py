@@ -220,3 +220,71 @@ def test_trailing_boilerplate_that_swallows_the_whole_option_is_flagged():
     assert q180.options[3].text == ""
     assert q180.needs_review is True
     assert any("boilerplate" in r for r in q180.review_reasons)
+
+
+def _q(n, stem, opts=("w", "x", "y", "z")):
+    return f"{n}.\n{stem}\n" + "".join(f"({i}) {o}\n" for i, o in enumerate(opts, 1))
+
+
+def test_decimal_with_letters_is_not_an_anchor_and_does_not_steal_a_number():
+    # Live case: "5.6 L of O2 at STP" inside Q71's match list was taken as
+    # question 5, beat the real Q5, and cut Q71 off before its options.
+    pages = _pages(
+        _q(4, "Q4 stem") + _q(5, "A car travels half the distance."),
+        "71.\nMatch List-I and List-II:\n(A)\n88 g of CO2\n(C)\n5.6 L of O2 at\nSTP\n(D)\n96 g\n"
+        "(1) A-II\n(2) A-I\n(3) A-III\n(4) A-IV\n" + _q(72, "Q72 stem"),
+    )
+    by_n = {q.question_number: q for q in parse_questions(pages, expected_max=72)}
+    assert "car travels" in by_n[5].stem_text
+    assert [o.text for o in by_n[71].options] == ["A-II", "A-I", "A-III", "A-IV"]
+    assert by_n[4].options[-1].text == "z"
+
+
+def test_lower_numbered_fragment_inside_stem_does_not_lose_the_question():
+    # Live case: a lone "7." inside Q29's garbled formula ended Q29's
+    # scoring window before its options; Q29 vanished and its options were
+    # swallowed into Q28's last option.
+    pages = _pages(
+        _q(7, "Real Q7 stem") + _q(28, "Q28 stem")
+        + "29.\nThe flux varies with time as\n2\n10\n7.\nt\n=\nThe current at t = 7s is\n"
+        "(1) 10 A\n(2) 20 A\n(3) 30 A\n(4) 40 A\n" + _q(30, "Q30 stem")
+    )
+    by_n = {q.question_number: q for q in parse_questions(pages, expected_max=30)}
+    assert [o.text for o in by_n[29].options] == ["10 A", "20 A", "30 A", "40 A"]
+    assert by_n[28].options[-1].text == "z"
+    assert "Real Q7" in by_n[7].stem_text
+
+
+def test_indented_option_markers_are_rescued():
+    # Live case: "          (1) S. L. Miller" — Q178 went missing.
+    pages = _pages(
+        _q(177, "Q177 stem")
+        + "178. Which scientist disproved spontaneous generation?\n"
+        "          (1) S. L. Miller\n          (2) Louis Pasteur.\n(3) Charles Darwin\n(4) J. B Haldane\n"
+        + _q(179, "Q179 stem")
+    )
+    by_n = {q.question_number: q for q in parse_questions(pages, expected_max=179)}
+    assert [o.text for o in by_n[178].options] == ["S. L. Miller", "Louis Pasteur.", "Charles Darwin", "J. B Haldane"]
+    assert by_n[177].options[-1].text == "z"
+
+
+def test_letter_labelled_options_are_rescued_as_1_to_4():
+    # Live case: Q127 printed its Assertion-Reason options as (A)-(D).
+    pages = _pages(
+        _q(126, "Q126 stem")
+        + "127. Assertion A: x. Reason R: y.\n(A) Both true, R explains A.\n(B) Both true, R does not.\n"
+        "(C) A true, R false.\n(D) A false, R true.\n" + _q(128, "Q128 stem")
+    )
+    by_n = {q.question_number: q for q in parse_questions(pages, expected_max=128)}
+    q = by_n[127]
+    assert [o.order_index for o in q.options] == [1, 2, 3, 4]
+    assert q.options[2].text == "A true, R false."
+    assert by_n[126].options[-1].text == "z"
+
+
+def test_match_list_letters_in_a_normal_question_are_untouched():
+    # The (A)-(D) fallback must never apply when (1)-(4) options exist.
+    page = _q(1, "Match:\n(A) alpha\n(B) beta\n(C) gamma\n(D) delta", ("A-I", "A-II", "A-III", "A-IV"))
+    q = parse_questions(_pages(page), expected_max=1)[0]
+    assert "(A) alpha" in q.stem_text
+    assert [o.text for o in q.options] == ["A-I", "A-II", "A-III", "A-IV"]

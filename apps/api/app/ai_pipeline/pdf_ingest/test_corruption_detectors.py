@@ -23,6 +23,7 @@ def test_has_pua_detects_every_pua_plane(cp):
         ("1 2 7 0 a a + =", "consecutive_digits"),
         ("1.66 × 1024", "token_salad"),
         ("2 3 CO −", "token_salad"),
+        ("3 3 3 CH COCl,H PO", "token_salad"),  # "COCl" is not a real word
         ("Among  2 2 2 CaH ,BeH ,BaH , the order of ionic  character is;", "consecutive_digits"),
         ("Out of  4 XeF ,  4 SF and  4 SiF , which has tetrahedral structure ?", "inline_digit_formula"),
     ],
@@ -47,6 +48,10 @@ def test_real_corruption_is_flagged(text, expected):
         "10 - 20 µm.",
         "R - CH2 - X",
         "C6H5 - CO - C6H5",
+        "P - Q",
+        "Zn - Hg/Conc. HCl",
+        "10 - 15 micrometer.",
+        "Tt RR × ttrr.",
     ],
 )
 def test_legitimate_content_is_not_flagged(text):

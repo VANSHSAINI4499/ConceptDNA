@@ -266,3 +266,31 @@ def test_three_line_stacked_fraction_option_is_replaced():
     out, summary = recover_corrupted_questions([q30], b"pdf", read_page=_reader(read))
     assert summary.recovered == 1, out[0].review_reasons
     assert out[0].options[2].text == r"\frac{1}{n^2}\text{ cm}"
+
+
+def test_vision_adding_a_minus_sign_is_rejected():
+    # Live 0fc2e53b Q69: option 1 "1.66 × 10^24" read as "1.66 × 10^{-24}",
+    # identical to option 2. Same digits, so only a sign check catches it.
+    q = _pq(69, "The mass of 1 amu is", ["1.66 × 1024", "1.66 × 10-24", "1.66 × 10-27", "9.1 × 10-28"])
+    read = _eq(69, "The mass of 1 amu is", [r"1.66 \times 10^{-24}", r"1.66 \times 10^{-24}", r"1.66 \times 10^{-27}", r"9.1 \times 10^{-28}"])
+    out, summary = recover_corrupted_questions([q], b"pdf", read_page=_reader(read))
+    assert summary.recovered == 0
+    assert any("minus sign" in r for r in out[0].review_reasons)
+    assert out[0].options[0].text == "1.66 × 1024"
+
+
+def test_sign_check_allows_a_minus_the_text_layer_already_had():
+    q = _pq(13, "Find the acceleration.", ["2\n8 m/s\n−", "1 m/s", "2 m/s", "3 m/s"])
+    read = _eq(13, "Find the acceleration.", [r"-8\text{ m/s}^2", "1 m/s", "2 m/s", "3 m/s"])
+    out, summary = recover_corrupted_questions([q], b"pdf", read_page=_reader(read))
+    assert summary.recovered == 1, out[0].review_reasons
+    assert out[0].options[0].text == r"-8\text{ m/s}^2"
+
+
+def test_vision_markdown_table_is_rejected():
+    # Live e8859dee Q178: the student view renders LaTeX, not Markdown.
+    q = _pq(178, "Partial pressures are given below.\nGas\nA\nB\nO2\n159\n104", ["a", "b", "c", "d"])
+    read = _eq(178, "Partial pressures are given below. | Gas | A | B |\n| :--- | :--- | :--- |\n| O2 | 159 | 104 |", ["a", "b", "c", "d"])
+    out, summary = recover_corrupted_questions([q], b"pdf", read_page=_reader(read))
+    assert summary.recovered == 0
+    assert any("Markdown table" in r for r in out[0].review_reasons)
