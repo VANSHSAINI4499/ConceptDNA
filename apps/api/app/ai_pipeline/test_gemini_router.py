@@ -347,3 +347,130 @@ def test_extraction_style_call_with_fresh_tracker_behaves_as_before(monkeypatch)
 
     assert model_used == "gemini-3.5-flash-lite"
     assert call_log == ["gemini-3.5-flash-lite"]
+
+
+# --- generate_model_first -------------------------------------------------
+
+from app.ai_pipeline.gemini_router import NoAcceptableResponseError, generate_model_first  # noqa: E402
+
+
+def _patch_keyed_client(monkeypatch, outcome_for):
+    """outcome_for(api_key, model, call_number) -> Exception or response.
+    Logs (api_key, model) per call so key/model ORDER can be asserted."""
+    call_log = []
+
+    def make_client(api_key):
+        def fake_generate_content(*, model, contents, config):
+            call_log.append((api_key, model))
+            outcome = outcome_for(api_key, model, len(call_log))
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return outcome
+
+        client = MagicMock()
+        client.models.generate_content.side_effect = fake_generate_content
+        return client
+
+    monkeypatch.setattr(gemini_router.genai, "Client", make_client)
+    return call_log
+
+
+def _page_response(n_questions):
+    return SimpleNamespace(
+        parsed=SimpleNamespace(questions=[object()] * n_questions),
+        usage_metadata=SimpleNamespace(prompt_token_count=1, candidates_token_count=1, thoughts_token_count=0),
+    )
+
+
+
+def test_model_first_tries_strong_model_on_every_key_before_weaker_model(monkeypatch):
+    # The real failure this replaces: a 503 on the strong model fell straight
+    # to a lite model on the SAME key. Here the strong model 503s on k0 and
+    # k1 but serves on k2 — the weak model must never be called.
+    def outcome(key, model, _n):
+        if model == "strong" and key in ("k0", "k1"):
+            return _server_error()
+        return _page_response(3)
+
+    log = _patch_keyed_client(monkeypatch, outcome)
+    _, model = generate_model_first(["strong", "weak"], "x", None, key_pool=GeminiKeyPool(["k0", "k1", "k2"]),
+                                    cooldown_tracker=ModelCooldownTracker())
+    assert model == "strong"
+    assert log == [("k0", "strong"), ("k1", "strong"), ("k2", "strong")]
+
+
+def test_model_first_rejected_response_moves_on(monkeypatch):
+    # Empty page read = failure, not success.
+    def outcome(key, model, _n):
+        return _page_response(0 if model == "strong" else 2)
+
+    log = _patch_keyed_client(monkeypatch, outcome)
+    response, model = generate_model_first(
+        ["strong", "next"], "x", None, accept=lambda r: len(r.parsed.questions) > 0,
+        key_pool=GeminiKeyPool(["k0", "k1"]), cooldown_tracker=ModelCooldownTracker(),
+    )
+    assert model == "next"
+    assert len(response.parsed.questions) == 2
+    assert log == [("k0", "strong"), ("k1", "strong"), ("k0", "next")]
+
+
+def test_model_first_caps_attempts(monkeypatch):
+    log = _patch_keyed_client(monkeypatch, lambda *_: _server_error())
+    with pytest.raises(NoAcceptableResponseError):
+        generate_model_first(["a", "b", "c"], "x", None, max_attempts=4,
+                             key_pool=GeminiKeyPool(["k0", "k1", "k2"]), cooldown_tracker=ModelCooldownTracker())
+    assert len(log) == 4
+
+
+def test_model_first_raises_when_chain_exhausted(monkeypatch):
+    log = _patch_keyed_client(monkeypatch, lambda *_: _page_response(0))
+    with pytest.raises(NoAcceptableResponseError, match="rejected"):
+        generate_model_first(["a"], "x", None, accept=lambda r: len(r.parsed.questions) > 0,
+                             key_pool=GeminiKeyPool(["k0", "k1"]), cooldown_tracker=ModelCooldownTracker())
+    assert len(log) == 2
+
+
+def test_model_first_skips_cooling_down_pairs_and_marks_quota(monkeypatch):
+    cooldowns = ModelCooldownTracker()
+    cooldowns.mark_cooldown("k0", "strong", 600)
+
+    def outcome(key, model, _n):
+        if key == "k1":
+            return _client_error(429, "RESOURCE_EXHAUSTED")
+        return _page_response(1)
+
+    log = _patch_keyed_client(monkeypatch, outcome)
+    _, model = generate_model_first(["strong", "weak"], "x", None,
+                                    key_pool=GeminiKeyPool(["k0", "k1"]), cooldown_tracker=cooldowns)
+    # k0/strong skipped (cooling), k1/strong 429 -> cooled, then weak on k0.
+    assert log == [("k1", "strong"), ("k0", "weak")]
+    assert model == "weak"
+    assert cooldowns.is_cooling_down("k1", "strong")
+
+
+def test_model_first_non_fallback_error_raises_immediately(monkeypatch):
+    log = _patch_keyed_client(monkeypatch, lambda *_: _client_error(400, "INVALID_ARGUMENT"))
+    with pytest.raises(ClientError):
+        generate_model_first(["a", "b"], "x", None, key_pool=GeminiKeyPool(["k0", "k1"]),
+                             cooldown_tracker=ModelCooldownTracker())
+    assert len(log) == 1
+
+
+def test_model_first_starts_at_current_key_and_never_advances_pool(monkeypatch):
+    pool = GeminiKeyPool(["k0", "k1", "k2"])
+    pool.advance(0)  # shared pointer now at k1
+    log = _patch_keyed_client(monkeypatch, lambda key, model, _n: _server_error() if key == "k1" else _page_response(1))
+    generate_model_first(["m"], "x", None, key_pool=pool, cooldown_tracker=ModelCooldownTracker())
+    assert log == [("k1", "m"), ("k2", "m")]
+    assert pool.current_index() == 1
+
+
+def test_model_first_keys_per_model_cap_reaches_every_model(monkeypatch):
+    # Live case: an overloaded model 503s on every key at once; without the
+    # per-model cap the budget was spent on it and the next model barely ran.
+    log = _patch_keyed_client(monkeypatch, lambda key, model, _n: _server_error() if model != "c" else _page_response(1))
+    _, model = generate_model_first(["a", "b", "c"], "x", None, max_attempts=12, max_keys_per_model=2,
+                                    key_pool=GeminiKeyPool([f"k{i}" for i in range(7)]),
+                                    cooldown_tracker=ModelCooldownTracker())
+    assert model == "c"
+    assert log == [("k0", "a"), ("k1", "a"), ("k0", "b"), ("k1", "b"), ("k0", "c")]

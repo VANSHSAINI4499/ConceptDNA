@@ -62,6 +62,7 @@ import logging
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from google import genai
@@ -222,6 +223,11 @@ class GeminiKeyPool:
 
     def key_count(self) -> int:
         return len(self._keys)
+
+    def key_at(self, index: int) -> str:
+        """Read-only access by position, for model-first routing (which walks
+        every key without moving the shared current-key pointer)."""
+        return self._keys[index]
 
     def advance(self, from_index: int) -> bool:
         """Moves past `from_index` to the next key, but only if the pool is
@@ -445,3 +451,109 @@ def generate_with_fallback(
             "All %d model(s) exhausted for API key #%d — switching to key #%d",
             len(models), key_index, pool.current_index(),
         )
+
+
+class NoAcceptableResponseError(RuntimeError):
+    """Every attempt either failed with a fall-back-able error or returned a
+    response the caller's `accept` check rejected (e.g. a page read that came
+    back with zero questions)."""
+
+
+def generate_model_first(
+    models: list[str],
+    contents: Any,
+    config: Any,
+    *,
+    accept: "Callable[[Any], bool] | None" = None,
+    max_attempts: int = 8,
+    max_keys_per_model: int | None = None,
+    key_pool: GeminiKeyPool | None = None,
+    cooldown_tracker: "ModelCooldownTracker | None" = None,
+    stage: str | None = None,
+    upload_id: "uuid.UUID | None" = None,
+) -> tuple[Any, str]:
+    """Model-major routing for calls where answer QUALITY matters more than
+    saving quota (ingestion-time vision recovery): the strongest model is
+    tried on every key before dropping to the next model, instead of
+    generate_with_fallback's key-major order, which on a momentary 503 for
+    the strong model falls straight to a weak model on the SAME key.
+    Measured live (2026-10-06): 503s on gemini-3.6/3.7/3.8-flash land on a
+    random key each time, never consistently on one, so the next key
+    usually serves the same model fine.
+
+    Also treats a successful-but-unusable response as a failure when
+    `accept` is given (real case: flash-lite returning a valid page read
+    with zero questions for a page that clearly has questions — previously
+    counted as success, so nothing else was ever tried).
+
+    A transient 5xx moves straight to the next key (no in-place sleep/retry:
+    another key is the faster retry). Quota/404 mark the (key, model) pair
+    cooling down, same as generate_with_fallback. Stateless with respect
+    to the pool's shared "current key" pointer — it starts from the current
+    key and wraps around, but never advances the pointer, so it can't
+    disturb other callers' key-major rotation. At most `max_attempts`
+    HTTP calls are made, bounding the cost of a genuinely unreadable input.
+
+    `max_keys_per_model` caps the calls spent on one model before moving
+    to the next. Measured on a live fixture run (2026-10-06): when a model
+    is overloaded it 503s on EVERY key at that moment, so without this cap
+    7 keys x 1 model used up the whole attempt budget and the next strong
+    model was tried once at most (2 of 7 pages lost that way).
+    """
+    if not models:
+        raise ValueError("models must be a non-empty list.")
+    pool = key_pool or get_default_key_pool()
+    cooldowns = cooldown_tracker or get_default_cooldown_tracker()
+    settings = get_settings()
+    start = pool.current_index()
+    key_order = [(start + i) % pool.key_count() for i in range(pool.key_count())]
+
+    attempts = 0
+    last_problem = "no attempt made"
+    for model in models:
+        model_attempts = 0
+        for key_index in key_order:
+            if max_keys_per_model is not None and model_attempts >= max_keys_per_model:
+                break
+            if attempts >= max_attempts:
+                raise NoAcceptableResponseError(f"no acceptable response after {attempts} attempts ({last_problem})")
+            api_key = pool.key_at(key_index)
+            if cooldowns.is_cooling_down(api_key, model):
+                continue
+            attempts += 1
+            model_attempts += 1
+            client = genai.Client(api_key=api_key)  # bound first — see generate_with_fallback
+            started = time.monotonic()
+            try:
+                response = client.models.generate_content(model=model, contents=contents, config=config)
+            except (ClientError, ServerError) as exc:
+                _record_usage_event(
+                    stage=stage, upload_id=upload_id, key_index=key_index, model=model, contents=contents,
+                    response_time_ms=int((time.monotonic() - started) * 1000), success=False,
+                    error_type=type(exc).__name__,
+                )
+                if not _should_fall_back_to_next_model(exc):
+                    raise
+                if _is_quota_exhausted(exc):
+                    cooldowns.mark_cooldown(api_key, model, settings.gemini_model_cooldown_quota_seconds)
+                elif _is_model_unavailable_for_key(exc):
+                    cooldowns.mark_cooldown(api_key, model, settings.gemini_model_cooldown_unavailable_seconds)
+                last_problem = f"key #{key_index} {model}: {type(exc).__name__} {getattr(exc, 'code', '')}"
+                logger.warning("model-first: %s — trying next", last_problem)
+                continue
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            if accept is not None and not accept(response):
+                _record_usage_event(
+                    stage=stage, upload_id=upload_id, key_index=key_index, model=model, contents=contents,
+                    response_time_ms=elapsed_ms, success=False, usage_metadata=response.usage_metadata,
+                    error_type="UnacceptableResponse",
+                )
+                last_problem = f"key #{key_index} {model}: response rejected by accept check"
+                logger.warning("model-first: %s — trying next", last_problem)
+                continue
+            _record_usage_event(
+                stage=stage, upload_id=upload_id, key_index=key_index, model=model, contents=contents,
+                response_time_ms=elapsed_ms, success=True, usage_metadata=response.usage_metadata,
+            )
+            return response, model
+    raise NoAcceptableResponseError(f"no acceptable response after {attempts} attempts ({last_problem})")

@@ -22,9 +22,14 @@ def _is_vertically_fragmented(text: str) -> bool:
     =\\n+\\nF\\nA\\nBx..." (real case: fixture Q2's stem, which no
     token-level signal caught because the sentence around it is normal
     English). Needs several lines so a short single-line option like "5 N"
-    never qualifies."""
+    never qualifies. Three is enough: a stacked fraction in an option is
+    exactly three lines ("2\\n1 cm\\nn" for 1/n^2 cm, fixture Q30 — shipped
+    garbled inside a "recovered" question while the floor was four).
+    Measured on all 15 live papers' raw text (11,595 fields): lowering the
+    floor to three adds 41 flags, every one a real stacked fraction,
+    subscript or formula, and no false positives."""
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    if len(lines) < 4:
+    if len(lines) < 3:
         return False
     return sum(1 for ln in lines if len(ln) <= 3) / len(lines) >= 0.5
 

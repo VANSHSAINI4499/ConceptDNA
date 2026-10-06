@@ -114,17 +114,40 @@ def test_unsafe_reads_are_rejected_and_flagged(read, expected_reason):
     assert any(expected_reason in r for r in out[0].review_reasons)
 
 
-def test_empty_page_is_retried_once_then_succeeds():
-    responses = [PageExtraction(questions=[]), PageExtraction(questions=[RECOVERED_READ])]
+def test_empty_page_read_once_and_flagged_not_retried_here():
+    # Retrying an empty read is the router's job (generate_model_first with
+    # an accept check); a second retry layer here would multiply API calls.
     calls = []
 
-    def flaky(png, page):
+    def empty(png, page):
         calls.append(page)
-        return responses[len(calls) - 1]
+        return PageExtraction(questions=[])
 
-    out, summary = recover_corrupted_questions([CORRUPT], b"pdf", read_page=flaky)
-    assert len(calls) == 2
-    assert summary.recovered == 1
+    out, summary = recover_corrupted_questions([CORRUPT], b"pdf", read_page=empty)
+    assert len(calls) == 1
+    assert summary.recovered == 0 and summary.unrecovered == 1
+    assert out[0].needs_review
+    assert any("no questions" in r for r in out[0].review_reasons)
+
+
+def test_default_page_reader_requires_questions_from_strong_chain(monkeypatch):
+    from app.ai_pipeline import extractor
+    from app.ai_pipeline.pdf_ingest import vision_recovery
+    from app.core.config import get_settings
+
+    seen = {}
+
+    def fake_extract_page(png, page, **kwargs):
+        seen.update(kwargs)
+        return PageExtraction(questions=[RECOVERED_READ]), "gemini-3.6-flash"
+
+    monkeypatch.setattr(extractor, "extract_page", fake_extract_page)
+    vision_recovery.default_page_reader(b"png", 3)
+    assert seen["require_questions"] is True
+    assert seen["models"] == get_settings().gemini_recovery_models
+    assert seen["max_attempts"] == get_settings().vision_recovery_max_attempts
+    assert seen["max_keys_per_model"] == get_settings().vision_recovery_keys_per_model
+    assert not any("lite" in m for m in seen["models"])
 
 
 def test_vertically_fragmented_stem_is_detected_and_replaced():
@@ -219,3 +242,27 @@ def test_reader_errors_never_crash_the_upload():
     assert out[0].needs_review is True
     assert any("quota exhausted" in r for r in out[0].review_reasons)
     assert summary.page_failures == {3: "RuntimeError: quota exhausted"}
+
+
+def test_three_line_stacked_fraction_option_is_replaced():
+    # Fixture Q30: option 3 is 1/n^2 cm, text layer "2\n1 cm\nn". With a
+    # 4-line floor it went undetected and shipped garbled in a "recovered"
+    # question (the similarity rule rightly refused to swap an unflagged field).
+    from app.ai_pipeline.pdf_ingest.content_quality import field_corruption
+
+    assert field_corruption("2\n1 cm\nn") == "fragmented_layout"
+    assert field_corruption("5\n6\n−") == "fragmented_layout"
+    # Not fragmentation: short single/two-line options and ordinary multi-line stems.
+    assert field_corruption("5 N") is None
+    assert field_corruption("10 m\n20 m") is None
+    assert field_corruption("Statement I: A is true.\nStatement II: B is false.\nChoose the correct answer.") is None
+
+    q30 = _pq(30, "The least count of the Vernier scale calipers is:", [
+        "1/((n+1)(n-1)) cm", "1/n cm", "2\n1 cm\nn", "1/(n(n+1)) cm",
+    ], page=3)
+    read = _eq(30, "The least count of the Vernier scale calipers is:", [
+        r"\frac{1}{(n+1)(n-1)}\text{ cm}", r"\frac{1}{n}\text{ cm}", r"\frac{1}{n^2}\text{ cm}", r"\frac{1}{n(n+1)}\text{ cm}",
+    ])
+    out, summary = recover_corrupted_questions([q30], b"pdf", read_page=_reader(read))
+    assert summary.recovered == 1, out[0].review_reasons
+    assert out[0].options[2].text == r"\frac{1}{n^2}\text{ cm}"

@@ -13,8 +13,9 @@ recovered is never silently kept clean-looking: it is marked needs_review
 with the specific reasons, which also lowers its confidence in mapping.
 
 Guards (each one a real failure mode seen while repairing the live bank):
-  * one vision read per distinct page, retried once — a page can come back
-    as a valid but empty question list on one call and full on the next;
+  * one vision read per distinct page; an empty read counts as a failure
+    and the router moves on to the next key/model (a page can come back as
+    a valid but empty question list on one call and full on the next);
   * the question number must appear on its recorded page;
   * option count must match exactly, and options are matched by POSITION
     (vision order_index is 0-based, parsed is 1-based);
@@ -78,24 +79,29 @@ def default_page_reader(png_bytes: bytes, page_number: int) -> PageExtraction:
     from app.ai_pipeline.extractor import extract_page
     from app.core.config import get_settings
 
-    extraction, model = extract_page(png_bytes, page_number, models=get_settings().gemini_recovery_models)
+    settings = get_settings()
+    extraction, model = extract_page(
+        png_bytes, page_number,
+        models=settings.gemini_recovery_models,
+        require_questions=True,
+        max_attempts=settings.vision_recovery_max_attempts,
+        max_keys_per_model=settings.vision_recovery_keys_per_model,
+    )
     logger.info("vision recovery: page %s read via %s", page_number, model)
     return extraction
 
 
-def _read_page_with_retry(read_page: PageReader, png: bytes, page_number: int) -> PageExtraction:
-    last_error: Exception | None = None
-    for _attempt in range(2):
-        try:
-            extraction = read_page(png, page_number)
-        except Exception as exc:  # any API/parse failure — retried once, then reported, never fatal to the upload
-            last_error = exc
-            continue
-        if extraction.questions:
-            return extraction
-    if last_error is not None:
-        raise RuntimeError(f"{type(last_error).__name__}: {last_error}")
-    raise RuntimeError("vision returned no questions for this page (twice)")
+def _read_page(read_page: PageReader, png: bytes, page_number: int) -> PageExtraction:
+    """One read. Retrying is the router's job (default_page_reader routes
+    model-first across every key and treats an empty read as a failure), so
+    retrying here too would multiply the cost of an unreadable page."""
+    try:
+        extraction = read_page(png, page_number)
+    except Exception as exc:  # any API/parse failure is reported, never fatal to the upload
+        raise RuntimeError(f"{type(exc).__name__}: {exc}") from exc
+    if not extraction.questions:
+        raise RuntimeError("vision returned no questions for this page")
+    return extraction
 
 
 _LATEX_CMD_RE = re.compile(r"\\[a-zA-Z]+")
@@ -210,7 +216,7 @@ def recover_corrupted_questions(
             continue
         try:
             png = render_page(question_pdf_bytes, page, dpi=dpi).png_bytes
-            extraction = _read_page_with_retry(read_page, png, page)
+            extraction = _read_page(read_page, png, page)
             page_reads[page] = {eq.source_question_number: eq for eq in extraction.questions}
         except Exception as exc:
             page_failures[page] = str(exc)

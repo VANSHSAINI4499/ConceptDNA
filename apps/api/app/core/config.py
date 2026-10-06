@@ -46,15 +46,15 @@ class Settings(BaseSettings):
     # back to the single gemini_api_key above, so existing single-key setups
     # work unchanged with zero config migration.
     gemini_api_keys: list[str] = []
+    # The gemini-2.0-flash family is retired: verified live 2026-10-06 that
+    # no configured key lists it any more, so every call to it was a wasted
+    # 404 before the next model was tried. Removed from both chains below
+    # (gemini_pricing.py keeps its prices for historical usage rows).
     gemini_extraction_models: list[str] = [
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
         "gemini-2.5-flash-lite",
-        "gemini-2.0-flash-lite",
-        "gemini-2.0-flash-lite-001",
         "gemini-flash-lite-latest",
-        "gemini-2.0-flash",
-        "gemini-2.0-flash-001",
         "gemini-2.5-flash",
         "gemini-flash-latest",
         "gemini-3.6-flash",
@@ -80,11 +80,9 @@ class Settings(BaseSettings):
         "gemini-3-flash-preview",
         "gemini-2.5-pro",
         "gemini-2.5-flash",
-        "gemini-2.0-flash",
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
         "gemini-2.5-flash-lite",
-        "gemini-2.0-flash-lite",
     ]
 
     # Cross-call cooldown for a (key, model) pair just observed unavailable
@@ -244,17 +242,27 @@ class Settings(BaseSettings):
     document_extraction_engine: str = "gemini"
 
     # Model chain for ingestion-time vision recovery of corrupted questions
-    # (pdf_ingest/vision_recovery.py). Strongest model first — unlike
-    # gemini_extraction_models, which leads with flash-lite to save quota.
-    # Recovery only runs on the pages that actually hold a corrupted
-    # question, so the extra cost is small. Only model names verified to
-    # respond on this project's keys are listed.
+    # (pdf_ingest/vision_recovery.py), routed model-first across every key
+    # (gemini_router.generate_model_first). Strong models only — no lite
+    # model: recovery reads equations, and flash-lite returning empty or
+    # misread pages was the main cause of unrecovered questions. Recovery
+    # only runs on pages that hold a corrupted question, so the cost is
+    # small. Order from a live probe of every model on all 7 keys
+    # (2026-10-06): 3.6-flash 7/7, 3.8-flash 5/7, 3.7-flash 6/7,
+    # 3.5-flash 7/7 (the misses were transient 503s, not 404s).
     gemini_recovery_models: list[str] = [
         "gemini-3.6-flash",
-        "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite",
-        "gemini-flash-lite-latest",
+        "gemini-3.8-flash",
+        "gemini-3.7-flash",
+        "gemini-3.5-flash",
     ]
+    # Hard cap on API calls per recovered page, across all models and keys,
+    # so one unreadable page can't burn through every key's quota — and a
+    # per-model cap, so an overloaded model (live: 503 on every key at
+    # once) can't use the whole budget before the next model is tried.
+    # 3 keys x 4 models = 12.
+    vision_recovery_max_attempts: int = 12
+    vision_recovery_keys_per_model: int = 3
     # Page render resolution for recovery reads. 300 recovered pages that
     # failed repeatedly at the default 200 (measured on real stuck pages).
     vision_recovery_dpi: int = 300

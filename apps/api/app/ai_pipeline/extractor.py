@@ -14,7 +14,7 @@ import logging
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from app.ai_pipeline.gemini_router import generate_with_fallback
+from app.ai_pipeline.gemini_router import generate_model_first, generate_with_fallback
 from app.ai_pipeline.prompts import (
     EXTRACTION_SYSTEM_PROMPT,
     SOLUTION_VISION_SYSTEM_PROMPT,
@@ -174,15 +174,23 @@ def extract_page(
     *,
     upload_id: str | None = None,
     models: list[str] | None = None,
+    require_questions: bool = False,
+    max_attempts: int = 8,
+    max_keys_per_model: int | None = None,
 ) -> tuple[PageExtraction, str]:
     """Read one page image into structured questions.
 
     `models` overrides the fallback chain for this one call (default:
-    settings.gemini_extraction_models). Ingestion-time recovery passes
-    settings.gemini_recovery_models, which leads with the strongest model:
-    the default chain leads with flash-lite to conserve quota, and a lite
-    model returning a valid-but-empty page is not an error, so it never
-    falls through to anything stronger on its own.
+    settings.gemini_extraction_models).
+
+    `require_questions=True` is for callers that KNOW the page has questions
+    (ingestion-time recovery): routing switches to
+    gemini_router.generate_model_first — strongest model across every key
+    before any weaker one — and a read with zero questions counts as a
+    failure that moves on, instead of being returned as success (real case:
+    flash-lite returning empty pages that clearly had questions, so nothing
+    stronger was ever tried). At most `max_attempts` calls are made, and at
+    most `max_keys_per_model` on any one model.
 
     Raises on API failure rather than returning empty — a silently empty page
     would look like "this page had no questions", which is indistinguishable
@@ -208,9 +216,16 @@ def extract_page(
         response_schema=_WirePageExtraction,
     )
 
-    response, model = generate_with_fallback(
-        models or get_settings().gemini_extraction_models, contents, config, stage="extraction", upload_id=upload_id
-    )
+    chain = models or get_settings().gemini_extraction_models
+    if require_questions:
+        response, model = generate_model_first(
+            chain, contents, config,
+            accept=lambda r: r.parsed is not None and len(r.parsed.questions) > 0,
+            max_attempts=max_attempts, max_keys_per_model=max_keys_per_model,
+            stage="extraction", upload_id=upload_id,
+        )
+    else:
+        response, model = generate_with_fallback(chain, contents, config, stage="extraction", upload_id=upload_id)
 
     wire = response.parsed
     if wire is None:
