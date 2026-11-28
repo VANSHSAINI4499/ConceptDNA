@@ -9,6 +9,13 @@ const supabaseHostname = process.env.NEXT_PUBLIC_SUPABASE_URL
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@conceptdna/shared-types"],
+  // The technical-walkthrough deck is a separate Vite build copied into
+  // public/presentation (presentation/scripts/sync-to-web.mjs). Static files
+  // there are served as /presentation/<file>, but the bare /presentation has
+  // no route of its own, so point it at the deck's index.
+  async rewrites() {
+    return [{ source: "/presentation", destination: "/presentation/index.html" }];
+  },
   images: {
     remotePatterns: supabaseHostname
       ? [{ protocol: "https", hostname: supabaseHostname, pathname: "/storage/v1/object/sign/**" }]

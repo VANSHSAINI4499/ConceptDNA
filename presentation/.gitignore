@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.smoke/
+_dev.log
+# Intermediate web build; the published copy lives in apps/web/public/presentation
+dist-web/
+*.tsbuildinfo

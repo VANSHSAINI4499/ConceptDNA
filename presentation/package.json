@@ -1,0 +1,33 @@
+{
+  "name": "conceptdna-presentation",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "notes": "node --experimental-strip-types scripts/speaker-notes.ts",
+    "check": "node --experimental-strip-types scripts/check-content.ts",
+    "smoke": "vite build --ssr scripts/smoke.tsx --outDir .smoke --logLevel warn && node .smoke/smoke.js",
+    "verify": "tsc -b && npm run check && npm run smoke",
+    "build:web": "tsc -b && vite build --base=/presentation/ --outDir dist-web",
+    "deploy:web": "npm run build:web && node scripts/sync-to-web.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@fontsource-variable/inter": "^5.1.0",
+    "@fontsource/jetbrains-mono": "^5.1.1",
+    "framer-motion": "^12.0.0",
+    "lucide-react": "^1.83.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0"
+  }
+}
