@@ -44,7 +44,9 @@ export default function Presenter({
 
   // Cumulative budget up to and including this section, so you can tell at a
   // glance whether you are ahead or behind the plan.
-  const budgetSoFar = sections.slice(0, sectionIndex + 1).reduce((n, s) => n + s.seconds, 0);
+  const budgetSoFar = sections
+    .slice(0, sectionIndex + 1)
+    .reduce((n, s) => n + s.seconds + (s.demoAfter?.seconds ?? 0), 0);
   const elapsed = PRESENTER.talkSeconds - remaining;
   const drift = elapsed - budgetSoFar;
 
@@ -74,6 +76,23 @@ export default function Presenter({
             <li key={note}>{note}</li>
           ))}
         </ul>
+
+        {/* The deck does not move during a demo, so this is the only thing
+            reminding you to leave it. It is styled loudly on purpose. */}
+        {section.demoAfter && (
+          <div className="presenter-demo">
+            <div className="presenter-demo-head">
+              {section.demoAfter.label}
+              <span>{section.demoAfter.seconds}s</span>
+            </div>
+            <div className="presenter-demo-url">{section.demoAfter.url}</div>
+            <ol>
+              {section.demoAfter.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
+        )}
       </div>
 
       <div className="presenter-ctl">

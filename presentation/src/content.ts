@@ -24,7 +24,7 @@ export const PRESENTER = {
   project: "ConceptDNA",
   tagline:
     "NEET is moving online, and almost nothing exists to prepare students for it. ConceptDNA turns every attempt into a profile of what a student actually knows.",
-  talkSeconds: 210,
+  talkSeconds: 300,
 };
 
 /* ========================================================================== */
@@ -529,6 +529,19 @@ export type SectionKind =
   | "milestone"
   | "closing";
 
+/**
+ * A live-app break that follows a section. The deck does not navigate
+ * anywhere; this is a cue for the presenter to switch to the browser, and it
+ * is surfaced in presenter mode and in SPEAKER_NOTES.md so the timing stays
+ * honest about the minutes spent outside the deck.
+ */
+export interface DemoBreak {
+  label: string;
+  seconds: number;
+  url: string;
+  steps: string[];
+}
+
 export interface Section {
   id: string;
   kind: SectionKind;
@@ -536,6 +549,7 @@ export interface Section {
   steps: number;
   seconds: number;
   notes: string[];
+  demoAfter?: DemoBreak;
 }
 
 export const sections: Section[] = [
@@ -544,11 +558,11 @@ export const sections: Section[] = [
     kind: "hero",
     label: "Intro",
     steps: 2,
-    seconds: 10,
+    seconds: 15,
     notes: [
-      "That is ConceptDNA, the platform you just saw running.",
+      "This is ConceptDNA, an adaptive NEET preparation platform I built end to end.",
       "About twenty students are testing on it, against a bank of roughly six thousand verified questions.",
-      "Let me show you why I built it and how it works underneath.",
+      "I will walk through how it works, and stop twice along the way to show you the real thing running.",
     ],
   },
   {
@@ -556,7 +570,7 @@ export const sections: Section[] = [
     kind: "problem",
     label: "Problem",
     steps: 4,
-    seconds: 24,
+    seconds: 25,
     notes: [
       "NEET is moving to computer based testing over the next few years. Students who have only ever practised on paper are going to sit it on a screen.",
       "And there is very little built for that. Plenty of video libraries and PDF dumps, but very few platforms that actually run the test, mark it, and tell the student what to do next.",
@@ -569,7 +583,7 @@ export const sections: Section[] = [
     kind: "product",
     label: "Product",
     steps: 3,
-    seconds: 18,
+    seconds: 15,
     notes: [
       "There are two sides to the product.",
       "The student sits tests and gets a report broken down by subject, topic and time spent on each question.",
@@ -596,7 +610,7 @@ export const sections: Section[] = [
     kind: "appflow",
     label: "Journey",
     steps: 9,
-    seconds: 28,
+    seconds: 22,
     notes: [
       "This is the actual path through the application.",
       "Someone lands with no account and no reason to trust it yet.",
@@ -607,14 +621,28 @@ export const sections: Section[] = [
       "They sit a test. Answers save as they are picked, and the countdown is checked against the server clock, so closing the laptop does not buy extra time.",
       "They get a full report, subject by subject and question by question, with time spent on each.",
       "And progress is the screen that answers the thing a raw score cannot: are they actually getting better.",
+      "Rather than describe it, let me show you the real thing.",
     ],
+    demoAfter: {
+      label: "LIVE: the student side",
+      seconds: 50,
+      url: "https://concept-dna-eta.vercel.app/demo",
+      steps: [
+        "Switch to the tab already sitting on /demo. Say: no account, no email, straight into a real test.",
+        "Type a name, press Start. The questions are real ones from the bank, not samples.",
+        "Point at the timer. Say: that countdown is checked against the server, so closing the laptop does not buy more time.",
+        "Point at the question palette on the right, then answer one question and press Save and Next. Say: every answer saves as it is picked.",
+        "Press Submit Test. Land on the result and point at the subject breakdown.",
+        "Say: that breakdown is the thing a raw score never gives you. Then switch back to the deck.",
+      ],
+    },
   },
   {
     id: "pipeline",
     kind: "pipeline",
     label: "Ingestion",
     steps: 9,
-    seconds: 36,
+    seconds: 32,
     notes: [
       "None of that works without questions, so this is the admin side.",
       "An admin drops in a hundred or more NEET papers in one go, each a question PDF with its solutions PDF.",
@@ -625,7 +653,21 @@ export const sections: Section[] = [
       "Only the pages that came out broken get re rendered at higher resolution and sent to Gemini, so recovery stays cheap.",
       "Then each question gets tagged with subject, chapter, topic, difficulty and an estimated time.",
       "And finally it is verified and approved. Anything under nought point seven confidence is held for review. That is where the admin's job ends and the student's begins.",
+      "Here is that running for real.",
     ],
+    demoAfter: {
+      label: "LIVE: the admin side",
+      seconds: 45,
+      url: "/admin/question-papers",
+      steps: [
+        "Switch to the admin tab, which is already logged in. Do not log in on stage.",
+        "Point at the two file pickers. Say: a question paper and its answer key go in as a pair, and the pairing is what makes the mapping possible.",
+        "Point at the standard and extraction engine selectors.",
+        "Scroll to Past ingestion jobs. Point at a succeeded row: sixteen of sixteen pages, a hundred and eighty questions.",
+        "Say: that is one paper turned into a hundred and eighty mapped, verified questions without anyone typing them.",
+        "Switch back to the deck.",
+      ],
+    },
   },
   {
     id: "adaptive",

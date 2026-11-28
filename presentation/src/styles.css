@@ -1690,6 +1690,49 @@ h1 .mark {
   color: var(--ink);
 }
 
+.presenter-demo {
+  margin-top: calc(var(--u) * 0.5);
+  border: 1px solid var(--clay);
+  background: #fdf6ef;
+  border-radius: calc(var(--u) * 0.4);
+  padding: calc(var(--u) * 0.6) calc(var(--u) * 0.7);
+}
+
+.presenter-demo-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--u) * 0.5);
+  font-size: calc(var(--u) * 0.72);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #8a6236;
+  margin-bottom: calc(var(--u) * 0.3);
+}
+
+.presenter-demo-url {
+  font-family: var(--mono);
+  font-size: calc(var(--u) * 0.64);
+  color: var(--ink-55);
+  margin-bottom: calc(var(--u) * 0.45);
+  word-break: break-all;
+}
+
+.presenter-demo ol {
+  margin: 0;
+  padding-left: calc(var(--u) * 1);
+}
+
+.presenter-demo li {
+  font-size: calc(var(--u) * 0.78);
+  line-height: 1.45;
+  color: var(--ink-70);
+  border-left: 0;
+  padding-left: 0;
+  margin-bottom: calc(var(--u) * 0.34);
+  list-style: decimal;
+}
+
 .presenter-ctl {
   display: flex;
   gap: calc(var(--u) * 0.4);

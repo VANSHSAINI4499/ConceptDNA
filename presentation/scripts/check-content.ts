@@ -122,10 +122,21 @@ for (const section of sections) {
   if (section.notes.length === 0) failures.push(`section "${section.id}": no speaker notes`);
 }
 
-// The pacing budget must actually fit the countdown.
-const budget = sections.reduce((n, s) => n + s.seconds, 0);
+// The pacing budget must actually fit the countdown. Time spent in a live
+// demo counts: it is time off the clock whether or not the deck is on screen.
+const sectionBudget = sections.reduce((n, s) => n + s.seconds, 0);
+const demoBudget = sections.reduce((n, s) => n + (s.demoAfter?.seconds ?? 0), 0);
+const budget = sectionBudget + demoBudget;
 if (budget > PRESENTER.talkSeconds) {
-  failures.push(`section budgets total ${budget}s, over the ${PRESENTER.talkSeconds}s countdown`);
+  failures.push(
+    `budget totals ${budget}s (${sectionBudget}s deck + ${demoBudget}s demos), over the ${PRESENTER.talkSeconds}s countdown`,
+  );
+}
+// A demo cue with no steps is a cue you cannot follow on stage.
+for (const section of sections) {
+  if (section.demoAfter && section.demoAfter.steps.length === 0) {
+    failures.push(`section "${section.id}": demo break has no steps`);
+  }
 }
 
 // House style: no em dashes anywhere in the content file's string literals.
@@ -145,5 +156,6 @@ if (failures.length) {
 }
 
 console.log(
-  `OK - ${sections.length} sections, ${totalSteps} steps, ${budget}s of ${PRESENTER.talkSeconds}s budgeted, no em dashes.`,
+  `OK - ${sections.length} sections, ${totalSteps} steps, ${budget}s of ${PRESENTER.talkSeconds}s ` +
+    `(${sectionBudget}s deck + ${demoBudget}s live demos), no em dashes.`,
 );

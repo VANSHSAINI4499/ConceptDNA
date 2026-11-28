@@ -24,16 +24,20 @@ lines.push(
 );
 lines.push("");
 lines.push(
-  `**Total budget:** ${mmss(sections.reduce((n, s) => n + s.seconds, 0))} of ${mmss(PRESENTER.talkSeconds)}. Press \`P\` during the talk to see these on screen with the countdown.`,
+  `**Total budget:** ${mmss(sections.reduce((n, s) => n + s.seconds + (s.demoAfter?.seconds ?? 0), 0))} of ${mmss(PRESENTER.talkSeconds)}. Press \`P\` during the talk to see these on screen with the countdown, including the live-demo cues.`,
 );
 lines.push("");
-lines.push("| # | Section | Budget | Running |");
-lines.push("|---|---------|--------|---------|");
+lines.push("| # | Part | Budget | Running |");
+lines.push("|---|------|--------|---------|");
 
 let running = 0;
 sections.forEach((section, i) => {
   running += section.seconds;
   lines.push(`| ${i + 1} | ${section.label} | ${section.seconds}s | ${mmss(running)} |`);
+  if (section.demoAfter) {
+    running += section.demoAfter.seconds;
+    lines.push(`| | **${section.demoAfter.label}** | **${section.demoAfter.seconds}s** | **${mmss(running)}** |`);
+  }
 });
 
 lines.push("");
@@ -54,8 +58,39 @@ sections.forEach((section, i) => {
     lines.push(`- ${note}`);
   }
   lines.push("");
+
+  if (section.demoAfter) {
+    const d = section.demoAfter;
+    running += d.seconds;
+    lines.push(`### ${d.label} (${d.seconds}s)`);
+    lines.push("");
+    lines.push(`> Leave the deck. \`${d.url}\``);
+    lines.push("");
+    d.steps.forEach((step, n) => lines.push(`${n + 1}. ${step}`));
+    lines.push("");
+  }
 });
 
+lines.push("---");
+lines.push("");
+lines.push("## Before you start");
+lines.push("");
+lines.push(
+  "**Warm the API first.** It runs on Render's free plan, which sleeps after about 15 minutes idle. A cold first request takes roughly a minute, which would eat a fifth of the talk in dead air. Five minutes before you present, open the demo page once and let it load. Re-open it if you then wait around.",
+);
+lines.push("");
+lines.push("Three tabs, in this order, all opened and settled before you begin:");
+lines.push("");
+lines.push("| Tab | URL | State |");
+lines.push("|-----|-----|-------|");
+lines.push("| 1 | `/presentation` | the deck, on the first slide, fullscreen with `F` |");
+lines.push("| 2 | `/demo` | loaded, name field empty, ready to type |");
+lines.push("| 3 | `/admin/question-papers` | **already logged in**, never log in on stage |");
+lines.push("");
+lines.push(
+  "If the venue network fails, the deck still runs offline from `presentation/dist/`. The two live demos do not, so have the Product slide ready to talk over instead.",
+);
+lines.push("");
 lines.push("---");
 lines.push("");
 lines.push("## Keys");
